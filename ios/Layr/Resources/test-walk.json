@@ -1,0 +1,135 @@
+{
+  "formatVersion": 1,
+  "id": "test-walk",
+  "title": "Test walk around you",
+  "summary": "A five-stop loop, about 250 m, that moves to your location.",
+  "origin": {
+    "latitude": 38.8,
+    "longitude": -77.2
+  },
+  "progression": "ordered",
+  "stops": [
+    {
+      "id": "start",
+      "title": "Start here",
+      "location": {
+        "latitude": 38.8,
+        "longitude": -77.2
+      },
+      "trigger": {
+        "radius": 12
+      },
+      "level": 1,
+      "content": [
+        {
+          "type": "text",
+          "title": "Welcome to the test walk",
+          "body": "This walk is moved to wherever you are, so you can test Layr at home. Each stop fires when you walk into its circle. On a real walk, this is where a short audio story would start."
+        }
+      ]
+    },
+    {
+      "id": "corner",
+      "title": "The corner",
+      "location": {
+        "latitude": 38.8,
+        "longitude": -77.1993076
+      },
+      "trigger": {
+        "radius": 12
+      },
+      "level": 1,
+      "content": [
+        {
+          "type": "text",
+          "title": "Stop 2",
+          "body": "Stops fire in order on this walk. If you skip ahead, the next one waits until you have visited this one."
+        },
+        {
+          "type": "audio",
+          "asset": "corner-story.m4a",
+          "title": "Corner story (placeholder)"
+        }
+      ]
+    },
+    {
+      "id": "look-north",
+      "title": "Look north",
+      "location": {
+        "latitude": 38.8005396,
+        "longitude": -77.1993076
+      },
+      "trigger": {
+        "radius": 15,
+        "facing": 0,
+        "facingTolerance": 60
+      },
+      "level": 2,
+      "content": [
+        {
+          "type": "text",
+          "title": "Facing trigger",
+          "body": "This stop only fires when you face roughly north. It is how a walk can say: look at the building in front of you."
+        }
+      ]
+    },
+    {
+      "id": "pause",
+      "title": "Pause here",
+      "location": {
+        "latitude": 38.8005396,
+        "longitude": -77.2
+      },
+      "trigger": {
+        "radius": 12,
+        "dwellSeconds": 5
+      },
+      "level": 2,
+      "content": [
+        {
+          "type": "text",
+          "title": "Dwell trigger",
+          "body": "This stop waits until you have stood here for five seconds, so people walking past are not interrupted."
+        },
+        {
+          "type": "thenNow",
+          "thenAsset": "then-placeholder.jpg",
+          "caption": "A then-and-now photo will go here.",
+          "year": "1790"
+        }
+      ]
+    },
+    {
+      "id": "finish",
+      "title": "Back to the start",
+      "location": {
+        "latitude": 38.800045,
+        "longitude": -77.2000577
+      },
+      "trigger": {
+        "radius": 12
+      },
+      "level": 4,
+      "content": [
+        {
+          "type": "text",
+          "title": "Walk complete",
+          "body": "That is the whole loop. Next, try the precise positioning test to place a 3D marker on an exact spot."
+        },
+        {
+          "type": "model",
+          "asset": "marker",
+          "placement": {
+            "coordinate": {
+              "latitude": 38.8000719,
+              "longitude": -77.2000577
+            },
+            "heightAboveGround": 0,
+            "heading": 180
+          },
+          "scale": 1
+        }
+      ]
+    }
+  ]
+}
