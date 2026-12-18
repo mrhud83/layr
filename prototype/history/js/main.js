@@ -35,6 +35,7 @@ const S = {
   s: 0, era: eraAt(0), mode: "map", modern: 1, modernTarget: 1, view3d: false,
   selected: null, card: null, route: null, routeMode: "walk", tour: null, show: null, busy: false,
   sheets: [], sheetOn: true,
+  tales: [], taleI: -1,
 };
 let map, ground, dial, frame = 0, watchId = null;
 
@@ -98,7 +99,10 @@ function applyTime() {
   if (shown.bar !== bar) { shown.bar = bar; document.querySelector('meta[name="theme-color"]').content = bar; }
   if (body.contains("print") !== e.serif > 0.5) body.toggle("print", e.serif > 0.5);
   dial?.setInk(e.text, rgb(e.accent));
-  if (S.selected && S.card === "find" && presence(S.selected, S.s) < 0.15) select(null);
+  if (S.selected && S.card === "find") { // a find leaves with its time, except while the dial is still on its way to it
+    const k = presence(S.selected, S.s);
+    if (S.heading === S.selected) { if (k >= 0.6) S.heading = null; } else if (k < 0.15) select(null);
+  }
 }
 /** Latitude of this spot at a past time, read between the plate-model samples. Null outside what was fetched. */
 function latitudeThen(ya) {
@@ -184,7 +188,8 @@ function select(f, opts = {}) {
   S.selected = f;
   map?.setSelected(f); ground?.setSelected(f);
   if (!f) { if (S.card === "find") showCard(null); return; }
-  if (presence(f, S.s) < 0.6) dial.go(Math.min(f.win[1], Math.max(f.win[0], (f.win[0] + Math.min(f.win[1], f.win[0] + 0.1)) / 2)));
+  S.heading = null;
+  if (presence(f, S.s) < 0.6) { S.heading = f; dial.go(Math.min(f.win[1], Math.max(f.win[0], (f.win[0] + Math.min(f.win[1], f.win[0] + 0.1)) / 2))); }
   showCard("find");
   if (S.mode === "map" && !f.underfoot && opts.fly !== false) map.showFind(f, { top: 150, bottom: Math.min(innerHeight * 0.55, dockH() + 230), left: 30, right: 30 });
   if (S.mode === "ground" && !f.underfoot) ground.lookAt(f.bearing);
@@ -195,14 +200,15 @@ const dockH = () => $("#dock").offsetHeight;
 function showCard(kind) {
   S.card = kind;
   const el = $("#card");
-  if (!kind) { el.hidden = true; $("#overviewBtn").hidden = !S.res; layoutInsets(); return; }
-  $("#overviewBtn").hidden = true;
+  if (!kind) { el.hidden = true; headBtns(!!S.res); layoutInsets(); return; }
+  headBtns(false);
   el.hidden = false; el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
   if (kind === "find") renderFindCard();
   if (kind === "route") renderRouteCard();
   if (kind === "show") renderShowCard();
   layoutInsets();
 }
+function headBtns(on) { $("#overviewBtn").hidden = $("#taleBtn").hidden = !on; }
 function renderFindCard() {
   const f = S.selected;
   $("#card").innerHTML = `
@@ -339,6 +345,7 @@ function toggleShow(btn) {
   if (Voice.paused) { Voice.resume(); btn.innerHTML = `<span>Pause</span>${ICON.pause}`; }
   else if (Voice.speaking) { Voice.pause(); btn.innerHTML = `<span>Play</span>${ICON.play}`; }
   else if (S.show.kind === "tour") playPart(S.show.i);
+  else if (S.show.kind === "tale") playTale(S.show.i);
   else playOverview();
 }
 function stopShow(quiet) {
@@ -359,10 +366,113 @@ function tourProgress() {
   if (next && sh.done && at >= next.at - 35) playPart(sh.i + 1);
 }
 
+// ---------- one true story: a single thing about this ground, researched and told ----------
+const pendingTale = { on: false, steps: [], text: "", around: null, error: "" };
+const taleYa = t => t.ya ?? (t.year == null ? null : t.year < -9000 ? -t.year : Math.max(0, NOW - t.year));
+/** The time on the dial, when it has been moved off today: a story can be asked for from about then. */
+function aroundNow() { const ya = S.era.ya; return ya > 30 ? { ya, label: /^\d/.test(fmtTime(ya)) && ya < NOW ? `about ${fmtTime(ya)}` : fmtTime(ya) } : null; }
+function taleBusy(on) { pendingTale.on = on; $("#taleBtn").classList.toggle("busy", on); $("#taleBtn span").textContent = on ? "Finding the story" : "One true story"; }
+function openTale() {
+  if (pendingTale.on) return paintPending(true);
+  const last = S.tales.length - 1;
+  if (last >= 0 && !(S.tales[last].plain && nar.hasKey())) return showTale(S.taleI >= 0 ? S.taleI : last);
+  writeTale(aroundNow());
+}
+function talePage(t, st = {}) {
+  const f = t.ref ? S.finds.find(x => x.id === t.ref) : null, around = aroundNow();
+  const where = t.spot || (f ? (f.dist < 25 ? "Where you are standing" : `${fmtDist(f.dist)} ${compass(f.bearing)} of you`) : "");
+  const others = S.tales.map((x, i) => [x, i]).filter(([x]) => x !== t).reverse();
+  const steps = st.steps || [];
+  return `<article class="tale">
+    ${t.plain ? `<div class="needkey"><b>This is a record, quoted. It is not yet a story.</b><p>No Claude API key is saved on this phone. With a key, Layr searches local histories, newspapers and archives for this exact spot, picks the one thing worth telling and writes it for you.</p><button class="btn go" data-act="settings">Add a key${ICON.go}</button></div>` : ""}
+    <p class="dateline">${t.date ? `<b>${esc(t.date)}</b>` : ""}${where ? `<span>${esc(where)}</span>` : ""}</p>
+    <h1>${esc(t.title || (st.error ? "The story did not arrive" : "Looking for the story"))}</h1>
+    ${t.line ? `<p class="sub">${esc(t.line)}</p>` : st.error ? `<p class="sub">${esc(st.error)}</p>` : st.pending ? `<p class="sub">Layr is reading what is on record within reach of you${st.around ? `, from ${esc(st.around.label)}` : ""}, and searching for what the records leave out. This takes a minute or two. You can close this page; the story will be here when it is ready.</p>` : ""}
+    ${st.error ? `<div class="stack"><button class="btn go" data-act="taleagain">Try again${ICON.go}</button></div>` : ""}
+    ${st.pending && !t.story ? `<ol class="steps">${steps.slice(-6).map((x, i, a) => `<li class="${i === a.length - 1 ? "now" : ""}">${esc(x)}</li>`).join("")}</ol>` : ""}
+    ${!st.pending && !st.error ? `<div class="stack"><button class="btn go" data-act="talelisten">Listen${ICON.play}</button><button class="btn" data-act="talego">Take me there${ICON.go}</button></div>` : ""}
+    ${t.story ? (t.plain ? `<blockquote>${paras(t.story)}<cite>${t.sources[0]?.url ? `<a href="${esc(t.sources[0].url)}" target="_blank" rel="noopener">Quoted from ${esc(t.sources[0].title)}</a>` : "Quoted from the record"}</cite></blockquote>` : `<div class="lead story${st.pending ? " writing" : ""}">${paras(t.story)}</div>`) : ""}
+    ${t.look ? `<span class="label">Where to look</span><p class="after">${esc(t.look)}</p>` : ""}
+    ${t.trace ? `<span class="label">What is left</span><p class="after">${esc(t.trace)}</p>` : ""}
+    ${!st.pending && !t.plain && (t.basis || t.sources?.length) ? `<span class="label">How this is known${t.searches ? `<small>${t.searches} web ${t.searches === 1 ? "search" : "searches"}</small>` : ""}</span>${t.basis ? `<p class="after">${esc(t.basis)}</p>` : ""}${t.sources?.length ? `<ul class="srcs">${t.sources.map(x => `<li>${/^https?:\/\//.test(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title || x.url)}</a>` : esc(x.title)}</li>`).join("")}</ul>` : ""}<p class="note">Written by Claude from the located records${t.searches ? " and the pages listed" : ""}. The scene is built from what is known of the period; the events, names, dates and quotations are meant to come from the sources. Check a source before you rely on a detail.${t.searchOff ? " The API refused web search for this key, so nothing beyond the located records was read. Stories go deeper with web search turned on for the key's organisation in the Claude Console." : ""}</p>` : ""}
+    ${!st.pending && !st.error ? `<div class="stack more"><button class="btn" data-act="taleagain">${t.plain ? "Another record" : "Another story"}${ICON.go}</button>${around ? `<button class="btn" data-act="talearound">One from ${esc(around.label)}${ICON.go}</button>` : ""}</div>` : ""}
+    ${!st.pending && others.length ? `<span class="label">Told here before</span><div class="rows">${others.map(([x, i]) => `<button class="row" data-tale="${i}"><span class="y">${esc(taleYa(x) != null ? fmtTime(taleYa(x), true) : "")}</span><span class="t"><b>${esc(x.title)}</b><span>${esc(x.line || x.spot || "")}</span></span></button>`).join("")}</div>` : ""}
+  </article>`;
+}
+function showTale(i) {
+  const t = S.tales[i]; if (!t) return;
+  S.taleI = i;
+  openSheet(talePage(t), "One true story");
+}
+let paintT = 0;
+/** The page while the story is being found and written: the searches as they are made, then the text as it arrives. */
+function paintPending(open) {
+  const p = pendingTale, html = () => talePage(p.error ? {} : nar.parseTale(p.text), { pending: !p.error, error: p.error, steps: p.steps, around: p.around });
+  if (open) { openSheet(html(), "One true story"); $("#sheetBody").dataset.tale = "pending"; return; }
+  if (!sheetOpen || $("#sheetBody").dataset.tale !== "pending" || paintT) return;
+  paintT = requestAnimationFrame(() => { paintT = 0; if (sheetOpen && $("#sheetBody").dataset.tale === "pending") $("#sheetBody").innerHTML = html(); });
+}
+async function writeTale(around) {
+  if (pendingTale.on) return paintPending(true);
+  const told = S.tales.filter(t => !t.plain).map(t => `${t.title}${t.date ? ` (${t.date})` : ""}`), token = S.loadToken;
+  if (!nar.hasKey()) {
+    const t = nar.plainTale(S, { told: S.tales.map(t => t.title), around });
+    if (!t) { toast(S.tales.length ? "That was the last record here with an account of its own." : "No record near here has an account of its own."); return; }
+    S.tales.push(t); saveCache(); showTale(S.tales.length - 1); return;
+  }
+  Object.assign(pendingTale, { steps: [`Reading ${S.counts.records} located records within five miles`], text: "", around, error: "" });
+  taleBusy(true); paintPending(true);
+  try {
+    const t = await nar.tale(S, {
+      told, around,
+      onStep: x => { pendingTale.steps.push(x); paintPending(); },
+      onText: text => { pendingTale.text = text; paintPending(); },
+    });
+    taleBusy(false);
+    if (S.loadToken !== token) return; // the reader has moved on to another spot
+    S.tales.push(t); saveCache();
+    if (sheetOpen && $("#sheetBody").dataset.tale === "pending") { const y = $("#sheetBody").scrollTop; showTale(S.tales.length - 1); $("#sheetBody").scrollTop = y; }
+    else { S.taleI = S.tales.length - 1; toast("Your story is ready. Tap One true story."); }
+  } catch (e) {
+    console.warn(e); taleBusy(false);
+    pendingTale.error = nar.explain(e);
+    if (sheetOpen && $("#sheetBody").dataset.tale === "pending") paintPending(true); else toast(pendingTale.error, 5000);
+  }
+}
+/** The place the story happened: a located record, or a marker set down where the story puts it. */
+function taleFind(t) {
+  if (t.ref) return S.finds.find(f => f.id === t.ref) || null;
+  if (!t.at || !isFinite(t.at.lat) || !isFinite(t.at.lon) || src.distance(S.loc, t.at) > src.RADIUS_M) return null;
+  const id = "tale:" + t.title, ya = taleYa(t);
+  let f = S.finds.find(x => x.id === id);
+  if (!f) {
+    f = { id, title: t.title, lat: t.at.lat, lon: t.at.lon, kind: "event", born: ya, gone: ya, hook: t.line, extract: t.story, approx: true, curated: true, source: "Claude, from the sources of this story", basis: "placed by the model from the accounts it read" };
+    setFinds([...S.finds, f]);
+  }
+  f.story = t.story;
+  return f;
+}
+/** Turn the dial to the day of the story and show where it happened. */
+function goTale(t) {
+  if (!t) return;
+  const ya = taleYa(t), f = taleFind(t), s = ya != null ? sAt(ya) : null;
+  if (f) { select(f); if (s != null && presence(f, s) >= 0.6) { S.heading = f; dial.go(s); } }
+  else { select(null); if (s != null) dial.go(s); if (S.mode === "map") map.setLocation(S.loc, true); }
+}
+function playTale(i) {
+  const t = S.tales[i]; if (!t) return;
+  Voice.prime();
+  closeSheet(); stopShow(true);
+  goTale(t);
+  const sh = S.show = { kind: "tale", i, label: `One true story${t.date ? " · " + t.date : ""}`, title: t.title };
+  showCard("show");
+  speak(t.story, (k, n, text) => { caption(text); bar((k + 1) / n); }, () => { if (S.show === sh) { S.show = null; showCard(S.selected ? "find" : null); } });
+}
+
 // ---------- sheets ----------
 let sheetOpen = false;
 function openSheet(html, kicker = "Field report") {
-  $("#sheetBody").innerHTML = html; $("#sheetBody").scrollTop = 0; $("#sheetKicker").textContent = kicker; delete $("#sheetBody").dataset.find;
+  $("#sheetBody").innerHTML = html; $("#sheetBody").scrollTop = 0; $("#sheetKicker").textContent = kicker; delete $("#sheetBody").dataset.find; delete $("#sheetBody").dataset.tale;
   const sh = $("#sheet");
   if (!sheetOpen) { sh.classList.add("off"); sh.hidden = false; void sh.offsetWidth; sh.classList.remove("off"); }
   sh.style.transform = ""; sheetOpen = true;
@@ -392,6 +502,7 @@ function openReport() {
   openSheet(`
     <h1>${esc(r.place_title)}</h1>
     <p class="sub">${esc(r.place_line || "")}</p>
+    <button class="play two" data-act="tale"><em>1</em><span><b>One true story</b><i>${S.tales.length ? esc(S.tales[S.tales.length - 1].title) : "The thing about this ground you will tell someone"}</i></span></button>
     <button class="play" data-act="overview">${ICON.play}<span><b>History where you are</b><i>Listen, from today back to bedrock</i></span></button>
     ${r.plain ? `<div class="needkey"><b>This is the plain record, not the story.</b><p>No Claude API key is saved on this phone, so nothing here was written for you: these are the entries the open records hold for this spot, set in order. With a key, Layr writes the history of this ground from them: where the place came from, what happened here and nowhere else, and what lies under it.</p><button class="btn go" data-act="settings">Add a key${ICON.go}</button></div>` : ""}
     <div class="lead">${paras(r.here)}</div>
@@ -445,6 +556,12 @@ $("#sheetBody").addEventListener("click", async e => {
   const act = b.dataset.act, f = S.finds.find(x => x.id === (b.dataset.find || $("#sheetBody").dataset.find));
   if (b.dataset.find && f) { closeSheet(); select(f); return; }
   if (b.dataset.era) { closeSheet(); dial.go(sAt(+b.dataset.era)); return; }
+  if (b.dataset.tale) { showTale(+b.dataset.tale); return; }
+  if (act === "tale") openTale();
+  if (act === "taleagain") writeTale(null);
+  if (act === "talearound") writeTale(aroundNow());
+  if (act === "talelisten") playTale(S.taleI);
+  if (act === "talego") { closeSheet(); goTale(S.tales[S.taleI]); }
   if (act === "overview") playOverview();
   if (act === "settings") openSettings();
   if (act === "route" && f) startRoute(f);
@@ -452,7 +569,9 @@ $("#sheetBody").addEventListener("click", async e => {
   if (act === "savekey") {
     const k = $("#keyField").value.trim();
     if (!k) { toast("Paste a key first."); return; }
-    await auth.saveApiKey(k); toast("Key saved on this phone."); closeSheet(); load(true);
+    await auth.saveApiKey(k); toast("Key saved on this phone."); closeSheet();
+    S.tales = S.tales.filter(t => !t.plain); S.taleI = -1; // quoted records make way for written stories
+    load(true);
   }
   if (act === "dropkey") { await auth.saveApiKey(""); toast("Key removed."); closeSheet(); }
   if (act === "refresh") { closeSheet(); load(true); }
@@ -503,12 +622,13 @@ $("#btnRadius").onclick = () => map.overview();
 $("#placeBtn").onclick = openReport;
 $("#settingsBtn").onclick = openSettings;
 $("#overviewBtn").onclick = playOverview;
+$("#taleBtn").onclick = () => openTale();
 
 // ---------- loading a place ----------
 const CACHE = "layr.history.cache";
 function cacheKey() { return `${S.origin.lat.toFixed(3)},${S.origin.lon.toFixed(3)},${nar.hasKey() ? 1 : 0}`; }
 function saveCache() {
-  try { localStorage.setItem(CACHE, JSON.stringify({ k: cacheKey(), t: Date.now(), v: 4, partial: S.partial, place: S.place, context: S.context, bedrock: S.bedrock, article: S.article, track: S.track, scenes: S.scenes, counts: S.counts, res: S.res, finds: S.finds.map(({ win, story, ...f }) => f) })); } catch (e) { /* storage full */ }
+  try { localStorage.setItem(CACHE, JSON.stringify({ k: cacheKey(), t: Date.now(), v: 4, partial: S.partial, place: S.place, context: S.context, bedrock: S.bedrock, article: S.article, track: S.track, scenes: S.scenes, counts: S.counts, res: S.res, tales: S.tales, finds: S.finds.map(({ win, story, ...f }) => f) })); } catch (e) { /* storage full */ }
 }
 function readCache() {
   // a result with a source missing is only kept five minutes
@@ -518,7 +638,7 @@ function setResearch(res) {
   S.res = res;
   $("#placeTitle").textContent = res.place_title || S.place?.town || "Layr";
   setBusy(null);
-  if (!S.card) $("#overviewBtn").hidden = false;
+  if (!S.card) headBtns(true);
   schedule(); layoutInsets();
   if (sheetOpen && $("#sheetKicker").textContent.startsWith("Field report")) openReport();
 }
@@ -526,7 +646,8 @@ function setResearch(res) {
 async function load(force) {
   const token = S.loadToken = {};
   S.origin = { ...S.loc };
-  select(null); S.res = null; $("#overviewBtn").hidden = true;
+  select(null); S.res = null; headBtns(false);
+  if (!force) { S.tales = []; S.taleI = -1; } // a new spot has its own stories
   resetSheets();
   topo.sheetsAt(S.loc).then(list => { if (S.loadToken === token) { S.sheets = list; schedule(); } }).catch(e => console.warn("sheets", e));
   const cached = !force && readCache();
@@ -534,6 +655,7 @@ async function load(force) {
     Object.assign(S, { place: cached.place, context: cached.context, bedrock: cached.bedrock, article: cached.article || null, track: cached.track || [], counts: cached.counts, scenes: cached.scenes || [] });
     if (!S.track.length) src.plateTrack(S.loc).then(t => { if (S.loadToken === token && t.length) { S.track = t; saveCache(); schedule(); } });
     $("#placeTitle").textContent = cached.res?.place_title || "Layr";
+    S.tales = cached.tales || [];
     setFinds(cached.finds); setResearch(cached.res);
     return;
   }
@@ -585,7 +707,7 @@ function start(loc, visiting) {
   $("#intro").classList.add("off"); $("#placeCoords").textContent = fmtCoord(loc);
   document.fonts?.ready.then(() => { dial?.resize(); ground?.resize(); });
   dial = createDial($("#dial"), v => { S.s = v; schedule(); });
-  dial.onGrab(() => { if (S.show) S.show.follow = false; });
+  dial.onGrab(() => { if (S.show) S.show.follow = false; S.heading = null; });
   map = createMap($("#map"), loc, { onSelect: f => { if (f) select(f, { fly: false }); else if (S.card === "find") select(null); }, onReady: schedule });
   ground = createGround($("#ground"), { onSelect: f => { if (f) select(f); else if (S.card === "find") select(null); }, onHeading: h => setText("#heading", `${compass(h)} ${Math.round(h)}°`) });
   ground.setLocation(loc); ground.applyEra(S.era);
@@ -595,7 +717,7 @@ function start(loc, visiting) {
   src.skyline(loc).then(sk => ground.setSkyline(sk)).catch(e => console.warn("skyline", e));
   if (!visiting && navigator.geolocation) watchId = navigator.geolocation.watchPosition(onPosition, () => {}, { enableHighAccuracy: true, maximumAge: 4000 });
   load();
-  window.layr = { S, dial, map, ground, select, setMode, sAt, sheets }; // for debugging from the console
+  window.layr = { S, dial, map, ground, select, setMode, sAt, sheets, openTale, pendingTale }; // for debugging from the console
 }
 
 // ---------- intro: sign in, then choose where ----------

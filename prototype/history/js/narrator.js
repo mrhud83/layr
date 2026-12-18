@@ -74,14 +74,14 @@ const RESEARCH_SCHEMA = obj({
 const HIDDEN = new Set(["rock", "fossil", "life"]); // not places a person walks to: handled apart from the located records
 const where = f => f.dist < 25 ? "at your position" : `${fmtDist(f.dist)} ${compass(f.bearing)}`;
 
-/** One pass over everything found: the overview, the report, local era names, and a dated, curated list of finds. */
-export async function research({ loc, place, finds, context, bedrock, scenes, article, track }, onText) {
+/** Everything the app found for this spot, set out for the model. Both the research and the single story read from it. */
+function dossier({ loc, place, finds, context, bedrock, scenes, article, track }, cut = 620) {
   const cands = finds.filter(f => !HIDDEN.has(f.kind)).slice(0, 48);
   const life = finds.filter(f => f.kind === "life");
   const fossils = finds.filter(f => f.kind === "fossil");
   const lines = cands.map((f, i) =>
-    `[${i}] ${f.title} | ${where(f)} | ${f.born != null ? (f.dateGuess ? "year mentioned: " : "dated: ") + fmtWhen(f.born) : "undated"}${f.gone != null ? " to " + fmtWhen(f.gone) : ""}${f.heritage ? " | listed: " + f.heritage : ""} | ${f.hook || ""}\n    ${(f.extract || "").replace(/\s+/g, " ").slice(0, 620)}`).join("\n");
-  const user = `The reader is standing at ${loc.lat.toFixed(5)}, ${loc.lon.toFixed(5)}${place ? `: ${[place.local, place.neighbourhood, place.town, place.county, place.state, place.country].filter(Boolean).join(", ")}` : ""}. The current year is ${NOW}. Everything below was found within five miles (${(RADIUS_M / 1000).toFixed(1)} km) of them. Nearer records matter more.
+    `[${i}] ${f.title} | ${where(f)} | ${f.born != null ? (f.dateGuess ? "year mentioned: " : "dated: ") + fmtWhen(f.born) : "undated"}${f.gone != null ? " to " + fmtWhen(f.gone) : ""}${f.heritage ? " | listed: " + f.heritage : ""} | ${f.hook || ""}\n    ${(f.extract || "").replace(/\s+/g, " ").slice(0, cut)}`).join("\n");
+  return `The reader is standing at ${loc.lat.toFixed(5)}, ${loc.lon.toFixed(5)}${place ? `: ${[place.local, place.neighbourhood, place.town, place.county, place.state, place.country].filter(Boolean).join(", ")}` : ""}. The current year is ${NOW}. Everything below was found within five miles (${(RADIUS_M / 1000).toFixed(1)} km) of them. Nearer records matter more.
 
 LOCATED RECORDS (Wikipedia and Wikidata; distance and compass direction are from the reader)
 ${lines || "(none)"}
@@ -105,7 +105,12 @@ WHERE THIS SPOT OF CRUST SAT ON THE GLOBE (GPlates, PALEOMAP plate model: a reco
 ${(track || []).map(t => `${t.ma} million years ago: ${Math.abs(t.lat).toFixed(0)}° ${t.lat >= 0 ? "north" : "south"} of the equator`).join("\n") || "(not available)"}
 
 THE ARTICLE ABOUT THIS PLACE (Wikipedia: ${article?.title || "none found"})
-${article ? [article.intro, article.name && "Name: " + article.name, article.history && "History: " + article.history, article.geography && "Geography: " + article.geography].filter(Boolean).join("\n\n") : "(none)"}
+${article ? [article.intro, article.name && "Name: " + article.name, article.history && "History: " + article.history, article.geography && "Geography: " + article.geography].filter(Boolean).join("\n\n") : "(none)"}`;
+}
+
+/** One pass over everything found: the overview, the report, local era names, and a dated, curated list of finds. */
+export async function research(state, onText) {
+  const user = `${dossier(state)}
 
 Write the following.
 
@@ -190,6 +195,136 @@ ${find.extract || find.hook || "(no text on record)"}${find.basis ? `\nHow the l
 
 Write 150 to 220 words about it in two or three paragraphs. Open with the most concrete fact. Keep to what the source says, plus well-established background where it helps the reader understand what stood or happened here. Plain text only.`;
   return run({ system: VOICE, user, effort: "low", onText });
+}
+
+// ---------- one true story ----------
+const TALE_VOICE = `You write for Layr, a phone app that shows a person the history of the exact ground they are standing on. This is the piece the app exists for: one true story from this spot, told so that the reader looks up from the phone and sees the place in front of them differently. The person who commissioned it put it this way: "The point is the stories and imagination. What gets us in touch with the past." The more local it is and the more it is a story, the better.
+
+Choosing. Tell one thing only. Near beats famous: something that happened on this lot, this corner, this field or this stretch of road is worth more than something larger a mile off, and anything beyond about a mile has to be extraordinary to be chosen. It must be an event and not a description: someone, or some creature, doing something on a day or in a season, with something at stake and a turn in it. Strong material is a death, a rescue, an escape, a crime, a trial, a disaster, a deception, an invention, a meeting, a last stand, a discovery in the ground, the first or the last of something, an ordinary person caught up in a large event, a thing lost or buried that is still there, a coincidence the records document. Weak material is a founding date, a building style, a heritage listing, a succession of owners, a famous person who passed through. If the well-known story of this town really is the best one and it happened close by, tell it through the part most people do not know. The oldest layers count too: an animal that died here, the edge of an ice sheet, a shoreline. The test is whether the reader would stop a friend to tell them.
+
+Telling. Begin inside the moment: a day, an hour if the sources give one, a named person in the middle of doing something, at a place fixed from where the reader stands ("forty yards to your left, where the bank is now"). Then let it unfold in order: what the person wanted, what stood in the way, what happened, what it cost, what came of it. Keep the reader's own position in the story. The past tense is the default; the opening scene may be in the present tense if it reads better. Use the verbatim words of a letter, a diary, a newspaper or a court record when you have them, and say whose they are. Vary the sentences; a short plain one after a long one lands a fact. Finish on a concrete thing, an object, a mark in the ground, a line someone wrote, a number, and stop there.
+
+Imagination. The reader's imagination is the point, and exact physical detail is what starts it. You may build the scene around the documented event from what is established about this place and period: what the ground was then (a field, a marsh, a dirt road one wagon wide), the light and weather that the date implies or a source records, what could be seen and heard from this spot, what people wore, carried, ate and worked with, how long a journey took. Keep that to what was certainly or very probably so. Never use it to supply a named person, an action, a thought, a spoken word, a number or an object that the sources do not give. Where the record stops, say so in a few words: "the account does not say".
+
+Truth. Every event, name, date, number and quotation comes from the records you are given or from a page you read while searching. When sources disagree, say so in a clause. When the familiar version is a legend, tell what the records support and call the rest tradition. A modest true story is better than an embellished one. If nothing near the reader has a story in it, look further out within the five miles and say plainly how far away it is.
+
+Voice. The plain narration of a Ken Burns film or a David Attenborough documentary. The facts carry it. No superlatives, no rhetorical questions, no teasers ("little did they know"), no "imagine", no telling the reader how to feel or why it matters, no closing moral or reflection. Full sentences a narrator could read aloud. Plain punctuation: no em dashes, no bullet points, no headings, no markdown.`;
+
+const SEARCH = [{ type: "web_search_20260318", name: "web_search", max_uses: 8 }];
+const TALE_KEYS = ["TITLE", "LINE", "DATE", "YEAR", "PLACE", "SPOT", "LOOK", "STORY", "TRACE", "BASIS", "SOURCES"];
+function taleAsk({ told, around }) {
+  return `YOUR TASK
+Find the one true story from this ground that the reader will repeat to the next person they meet, and tell it.
+
+The records above are where to start, not the limit of what you may use. They are short and they miss most of what happened here. If you have a web search tool, use it before you write. Look for what the short records leave out: the local historical society, the town or county history, National Register nomination forms, the text of historical markers, newspaper accounts, court records, archaeological reports, diaries and letters. Search by the street, the building, the family or the event by name, not only by the town. Follow the most promising lead through to the details (who, which day, what was said, what was found) instead of surveying everything. Prefer pages that give their own sources.
+${around ? `\nThe reader has turned the time dial to ${around.label}. Choose a story from about that time if a good one exists near them. If none does, take the nearest in time and let the date line make that clear.\n` : ""}${told.length ? `\nAlready told to this reader, so choose something else, about different people and a different event:\n${told.map(t => `- ${t}`).join("\n")}\n` : ""}
+When you have finished looking, write nothing except the following, in exactly this layout, each label at the start of its own line:
+
+=== STORY ===
+TITLE: at most seven words, naming a thing, a person or an act. Not a teaser.
+LINE: the thing itself in one sentence of at most 32 words, as the reader would say it to a friend, with the name, the date and how far it is from where they stand.
+DATE: when it happened, as exactly as the sources allow, as a reader should see it ("3 January 1777", "Winter 1838", "About 12,000 years ago").
+YEAR: one whole number for the app's time dial: the calendar year (negative for BCE), or for deep time minus the number of years ago (for example -12000).
+PLACE: where it happened. Write "record N" with the number in square brackets from LOCATED RECORDS if it is at one of those; or "here" if it is the ground within about 100 feet of the reader; or decimal coordinates as "lat, lon" if you can place it to within about 200 yards. If you cannot place it that closely, use the nearest located record that anchors it.
+SPOT: at most 14 words placing it from the reader ("400 feet north-east of you, where the bank now stands").
+LOOK: one sentence telling the reader which way to face or where to walk from where they stand, and what marks the place today.
+STORY:
+The story, 350 to 500 words in four to six paragraphs separated by blank lines.
+TRACE: one or two sentences on what is left of it that the reader can see, touch or stand on today and where it is, or what still lies in the ground. If nothing is left, say that.
+BASIS: one or two sentences saying what the account rests on, which parts of the scene are reconstructed from what is known of the period, and anything that is in doubt.
+SOURCES:
+One per line, as "Title | URL", for each web page you read and used. For a located record, write "record N". List nothing you did not use.`;
+}
+function taleSection(t, key) {
+  const m = new RegExp(`^${key}:[ \\t]*`, "m").exec(t); if (!m) return "";
+  const rest = t.slice(m.index + m[0].length); let end = rest.length;
+  for (const k of TALE_KEYS.slice(TALE_KEYS.indexOf(key) + 1)) { const x = new RegExp(`^${k}:`, "m").exec(rest); if (x && x.index < end) end = x.index; }
+  return rest.slice(0, end).trim();
+}
+/** Read the labelled layout back into fields. Works on a half-written answer too, so the page can fill as it arrives. */
+export function parseTale(text, cands = []) {
+  const i = text.lastIndexOf("=== STORY ===");
+  const t = (i >= 0 ? text.slice(i + 13) : text).replace(/^[ \t]*[*#]*[ \t]*([A-Z]{4,7}):\**/gm, "$1:");
+  const g = k => taleSection(t, k), one = k => g(k).split("\n")[0].trim();
+  const place = one("PLACE"), rec = /record\s*\[?(\d+)\]?/i.exec(place), ll = /(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/.exec(place);
+  const year = parseInt(one("YEAR").replace(/[, ]/g, ""), 10);
+  const sources = [];
+  for (const raw of g("SOURCES").split("\n")) {
+    const line = raw.replace(/^[-•*\s]+/, "").trim(); if (!line) continue;
+    const r = /^record\s*\[?(\d+)\]?/i.exec(line), url = (/https?:\/\/[^\s|)>\]]+/.exec(line) || [])[0];
+    if (r && cands[+r[1]]) sources.push({ title: `${cands[+r[1]].title} (${cands[+r[1]].source || "record"})`, url: cands[+r[1]].url || "" });
+    else if (url) sources.push({ title: line.replace(url, "").replace(/[|\s]+$/, "").replace(/^\[|\]\($/g, "").trim() || url.replace(/^https?:\/\/(www\.)?/, "").split("/")[0], url: url.replace(/[.,;]+$/, "") });
+    else if (line.length < 160 && !r) sources.push({ title: line, url: "" });
+  }
+  return {
+    title: one("TITLE"), line: one("LINE"), date: one("DATE"), year: isFinite(year) ? year : null,
+    ref: rec && cands[+rec[1]] ? cands[+rec[1]].id : null, at: !rec && ll ? { lat: +ll[1], lon: +ll[2] } : null,
+    spot: one("SPOT"), look: one("LOOK"), story: g("STORY"), trace: g("TRACE"), basis: g("BASIS"), sources,
+  };
+}
+/** One story, researched and written for this spot. onStep reports what it is doing; onText gets the answer so far. */
+export async function tale(state, { told = [], around = null, onStep, onText } = {}) {
+  const cands = state.finds.filter(f => !HIDDEN.has(f.kind)).slice(0, 48);
+  const user = `${dossier(state, 1100)}\n\n${taleAsk({ told, around })}`;
+  let text = "", searches = 0, searchOff = false;
+  const cited = new Map();
+  const attempt = async tools => {
+    const messages = [{ role: "user", content: user }];
+    text = ""; searches = 0;
+    for (let turn = 0; turn < 5; turn++) {
+      const stream = client().beta.messages.stream({
+        model: MODEL, max_tokens: 20000,
+        betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
+        system: TALE_VOICE, output_config: { effort: "medium" },
+        ...(tools ? { tools } : {}), messages,
+      });
+      stream.on("text", d => { text += d; onText?.(text); });
+      stream.on("contentBlock", b => {
+        if (b.type !== "server_tool_use") return;
+        if (b.input?.query) { searches++; onStep?.(`Searching: ${b.input.query}`); } else onStep?.("Reading what it found");
+      });
+      const msg = await stream.finalMessage();
+      for (const b of msg.content) for (const c of (b.type === "text" && b.citations) || []) if (c.url && !cited.has(c.url)) cited.set(c.url, { title: c.title || "", url: c.url });
+      if (msg.stop_reason === "pause_turn") { messages.push({ role: "assistant", content: msg.content }); continue; } // a long search: send it back to carry on
+      if (msg.stop_reason === "refusal") throw new Error("The model declined this request.");
+      if (msg.stop_reason === "max_tokens") throw new Error("The answer was cut off. Try again.");
+      return;
+    }
+  };
+  try { await attempt(SEARCH); }
+  catch (e) {
+    // a key or organisation without web search answers 400 or 403: write from the records alone
+    if (!(e instanceof Anthropic.BadRequestError || e instanceof Anthropic.PermissionDeniedError)) throw e;
+    console.warn("tale: search refused, writing from the records", e);
+    onStep?.("Web search is not available with this key. Writing from the records.");
+    searchOff = true;
+    await attempt(null);
+  }
+  const t = parseTale(text, cands);
+  if (!t.story || !t.title) throw new Error("No story came back. Try again.");
+  for (const c of cited.values()) if (!t.sources.some(x => x.url === c.url)) t.sources.push(c);
+  return { ...t, searches, searchOff, written: true };
+}
+
+// without a key: the record that most looks like a story, quoted as it stands
+const EVENTFUL = /\b(battle|skirmish|massacre|murder|killed|hanged|executed|lynch|wreck|sank|sunk|explo|burned|fire\b|flood|riot|duel|escape|kidnap|spy|spies|treason|crash|collision|disaster|buried|skeleton|mastodon|mammoth|meteor|siege|ambush|shot\b|assassin|epidemic|plague|witch|pirate|smuggl|treasure|tunnel|underground railroad|fugitive|enslaved|mutiny|strike\b|surrender|invent|discover|excavat|unearthed|captured|prisoner|drowned|collapse|earthquake|hurricane|tornado)\w*/gi;
+export function plainTale({ finds }, { told = [], around = null } = {}) {
+  const pool = finds.filter(f => !HIDDEN.has(f.kind) && f.extract && f.extract.length > 200 && !told.includes(f.title));
+  const score = f => {
+    const hits = new Set(((f.title + " " + f.extract).match(EVENTFUL) || []).map(x => x.toLowerCase().slice(0, 5))).size;
+    const near = 0.3 + 0.7 / (1 + (f.dist / 1200) ** 1.3);
+    const when = around && f.born != null ? 1 / (1 + Math.abs(Math.log((f.born + 20) / (around.ya + 20))) * 2) : 1;
+    return (0.6 + hits) * near * when * (f.kind === "event" ? 1.5 : 1) * (f.born != null ? 1.15 : 1);
+  };
+  const f = pool.sort((a, b) => score(b) - score(a))[0];
+  if (!f) return null;
+  const sent = f.extract.replace(/\s*\n\s*/g, " ").split(/(?<=[.!?])\s+(?=[A-Z"“])/), parts = [];
+  for (let i = 0; i < Math.min(sent.length, 12); i += 3) parts.push(sent.slice(i, i + 3).join(" "));
+  return {
+    title: f.title, line: f.hook || "", date: f.born != null ? fmtWhen(f.born) : "Undated", year: null, ya: f.born, ref: f.id, at: null,
+    spot: f.dist < 25 ? "Where you are standing" : `${fmtDist(f.dist)} ${compass(f.bearing)} of you`, look: "", story: parts.join("\n\n"), trace: "", basis: "",
+    sources: [{ title: `${f.title} (${f.source || "Wikipedia"})`, url: f.url || "" }], plain: true,
+  };
 }
 
 const TOUR_SCHEMA = obj({ intro: S, stops: { type: "array", items: obj({ ref: I, title: S, text: S }) }, arrival: S });
