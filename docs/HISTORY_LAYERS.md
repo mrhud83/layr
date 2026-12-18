@@ -53,11 +53,11 @@ Dinosaur stories need careful honesty, because dinosaur fossils are only found i
 
 1. **Where was this spot?** GPlates moves your exact point back to 150 or 70 million years ago. *"Your spot was 1,200 km further south, at about the latitude of today's Florida."* This works everywhere.
 2. **What was it like?** If Macrostrat has rock from that age under you, it says how the rock formed: sea, river, dunes, swamp. *"The limestone under you formed on the floor of a warm, shallow sea."* If there's none, Layr says so (see "Missing pages" below) and uses the paleogeography instead.
-3. **Who lived here?** The Paleobiology Database is queried for fossils of that age, nearest first. **Distance is always stated:** *"The nearest dinosaur ever found is a *Hadrosaurus*, dug up 38 km from here."* If the spot was under the sea, the story is about the sea's animals instead: mosasaurs, plesiosaurs, ammonites. That's honest, and it's a twist people love: *"No dinosaur ever walked here. You'd have needed to swim."*
+3. **Who lived here?** The Paleobiology Database is queried for fossils of that age, nearest first. **Distance is always stated:** *"The nearest dinosaur ever found is a *Hadrosaurus*, dug up 38 km from here."* If the spot was under the sea, the story is about the sea's animals instead: mosasaurs, plesiosaurs, ammonites. That's honest, and the contrast is the find: *"This spot was under the sea for the whole Cretaceous. The nearest marine reptile found in rock of that age is a mosasaur, 11 km north."*
 4. **The asteroid day.** GPlates gives where your spot and the Chicxulub impact site were 66 million years ago, and so the distance between them. *"On the last day of the dinosaurs, this spot was 3,400 km from the impact. Within minutes, the sky here lit up…"* (the effects by distance come from sourced impact research).
 
 ### Example dinosaur chapter
-> *"Look at the ground. Now go down about 300 metres and back 80 million years. Your spot is on the edge of a warm inland sea that splits North America in two. The mud here will become the grey shale under the town. Out in the water, mosasaurs longer than a bus are hunting. The nearest dinosaur fossil ever found is 51 km from here, a duck-billed hadrosaur that probably washed out to sea and sank…"*
+> *"Eighty million years ago, this spot is on the edge of a shallow inland sea that splits North America in two. The mud settling here becomes the grey shale three hundred metres under the street. Mosasaurs up to twelve metres long hunt in this water. The nearest dinosaur fossil ever found is 51 km from here, a duck-billed hadrosaur that probably washed out to sea and sank…"*
 
 (Illustration only. Real chapters use only facts fetched for the spot.)
 

@@ -69,7 +69,7 @@ Drawing a walk is **digging a trench**: a dig along a line instead of one hole.
 - **The walk travels back in time.** The tour starts in the present and goes deeper as you walk, ending on the deep-time reveal at the last stop. Local stories that are tied to a spot play when you reach it, whatever their era. The overall arc still goes deeper.
 - **Era soundscapes.** Under the narration a soft ambient bed changes with the era: horses and cart wheels, wind over ice, the hush of a shallow sea (free CC0 sounds). It's cheap to make and turns a voice reading Wikipedia into an *experience*.
 - **Pocket-first.** On the Lock Screen and Dynamic Island: the current era, a thin depth gauge, and "next find in 180 m". One tap for "Tell me more".
-- **The finale.** At the last stop: "You've walked 1.6 km and 300 million years. Look down." Then the deepest story.
+- **The finale.** At the last stop: a plain fact such as "This walk covered 1.6 kilometres. The oldest rock under it is 450 million years old." Then the deepest story.
 
 ### 2.7 Your cabinet of core samples
 Every place you dig and every walk you take is saved as a **specimen**: a slim, beautiful core sample with its place name, date and the finds you heard. They line up in a wooden cabinet drawer.
@@ -100,7 +100,7 @@ The whole app is about 6 screens. The dig screen is where the design work goes.
 - **Motion with weight.** The column has inertia and settles into a layer with a soft spring. Nothing snaps or bounces playfully, because this is the ground.
 
 ### Tone of voice
-A great museum guide: warm, specific, a little wonder, never breathless. Stories speak in the second person and point at the place: *"Look left. That dip in the road is where the mill race ran."* Hard history (displacement, disasters) is stated plainly and respectfully, with no jokes and no wow-framing.
+Superseded by `HISTORY_FINDS_AND_VOICE.md`: Ken Burns and nature-documentary plainness. The fact carries the wonder, with no telling the listener how to feel.
 
 ---
 

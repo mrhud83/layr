@@ -50,7 +50,8 @@ Open it anywhere and drag down through the ground under your feet to see what wa
   - **Listen** → the story is read aloud
   - **Sources** → where every fact came from (Wikipedia, OpenStreetMap, the geology survey and so on), with links
   - **Swipe down** → back to Dig
-- Every story has the same shape: **the detail** (what's right here) → **the moment** (what happened here and who was involved) → **the bigger picture** (how politics, money, the environment or technology of the time shaped it) → **back to what I can see now**.
+- **Share** → makes a 15 to 30 second clip (slow pan over the old photo, map or globe, with the narration and the line as a caption) and a still card. It names the neighbourhood or town, not my exact spot, unless I choose otherwise.
+- Every find has the same shape: **the line** (one sentence that stands alone) → **the evidence** (the plaque, record or newspaper, quoted word for word) → **the scene** (exactly what was here, with measurements) → optionally **the frame** (why it happened, from the forces of the time) → **the trace** (what I can still see). The tone is a documentary: plain and exact, never telling me how to feel. See `HISTORY_FINDS_AND_VOICE.md`.
 
 ### 3b. Explore here (deep audio exploration of this spot)
 - **I tap Explore here** and choose a length: **5, 15 or 30 minutes**.
@@ -92,7 +93,7 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
 - **Wander mode** (an option at the start): no route at all. It tells me about what I'm passing as I go and now and then suggests a turn: "Turn left here, there's something good 200 m away." 
 
 ### 6. Walk complete
-- **I see:** *"You walked 1.6 km and 300 million years."* and a list of every story I heard, each one opening its Find card.
+- **I see:** a plain summary (*"1.6 km. 9 finds. The oldest: the 450-million-year-old limestone under the bridge."*) and a list of every story I heard, each one opening its Find card.
 - **I tap:** **Done** → back to Dig. The walk stays in a simple **History** list (screen 7).
 
 ### 7. History list
@@ -111,7 +112,7 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
    I turn off toward the coffee shop instead of the park. The tour says "New plan: we'll take Mill Road back" and swaps in the story of the old schoolhouse on Mill Road, still 22 minutes in total.
 6. **14 min, the park:** the ice age. "The hill in front of you was left by the glacier…" (sound: wind over ice).
 7. **19 min, heading home:** fossils found nearby, then deep time: the shallow sea and the drifting continent (sound: water).
-8. **22 min, back at my door:** *"You walked 1.6 km and 300 million years. Look down."* The final story: the rock under my house. Then the Walk complete screen.
+8. **22 min, back at my door:** the final find: the rock under my house, its age and how it formed. Then the Walk complete screen.
 
 (The facts in this example are made up for illustration. Real stories come only from sourced facts.)
 
@@ -122,7 +123,8 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
 - Dig screen: the full layer column down to the oldest rock, spotlight layers, haptic clicks, era headlines, finds with closeness marks
 - The dinosaur layer (where my spot was, what it was like, nearest finds, the asteroid day), the Ice Age layer, and missing pages
 - The map changing by era: today, ice age and the drifting globe; old maps where free ones exist (mainly the US)
-- Find cards with Listen and Sources
+- Find cards with Listen, Sources and **Share a find** (clip and card, privacy-safe place name)
+- Documentary-style writing with an automatic style check (no "imagine", no "amazing", no rhetorical questions)
 - **Suggested walks** built around lesser-known history near me (15 / 30 / 60 min, from here or a short trip away), plus hidden history pins on the map
 - Drawing a walk with distance, time and pace
 - **Explore here:** a 5 / 15 / 30 minute audio exploration of my exact spot that adjusts if I wander
@@ -136,7 +138,7 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
 
 ## Deferred (after v1)
 - **Then and now:** old photos faded over the live camera
-- **Cabinet of core samples** and share cards for Messages and Stories
+- **Cabinet of core samples** (sharing single finds is in v1)
 - Dynamic Island / Live Activity depth gauge (Lock Screen controls are in v1)
 - Suggested walks curated by people or locals, and walks in places I've never been ("plan a walk for my trip to York")
 - AR views of the past (Unity, Unreal and Blender come in here, not in v1)
