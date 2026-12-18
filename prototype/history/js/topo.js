@@ -39,7 +39,7 @@ export function sheetFor(sheets, year) {
 // ---------- reading the file ----------
 async function bytes(url, a, b, signal) {
   const r = await fetch(url, { headers: { Range: `bytes=${a}-${b - 1}` }, signal });
-  if (!r.ok) throw new Error("sheet " + r.status);
+  if (!r.ok) throw Object.assign(new Error("sheet " + r.status), r.status === 404 || r.status === 403 ? { code: "missing" } : {}); // some sheets in the index were never published as GeoTIFF
   const u = new Uint8Array(await r.arrayBuffer());
   return r.status === 206 ? u : u.subarray(a, b);
 }

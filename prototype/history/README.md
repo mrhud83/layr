@@ -9,6 +9,8 @@ No build step. Open `index.html` over HTTPS (GPS, the compass and the sign-in al
 - **Sign-in.** The first visit on a device creates a username and password. There is no server: the password derives a key (PBKDF2, AES-GCM) that encrypts your Claude API key in the browser's storage. Someone who opens the link on another device has no key and cannot spend your credits.
 - **Map.** Your position, a five-mile ring, and every dated record inside it. Drag the time dial and the map redraws for that period: colours, relief and paper change, today's streets thin to drawn lines and fade, and each pin appears only in the years it existed. Buttons: 3D (terrain and buildings), today's streets on or off, show the whole radius, centre on me.
 - **Period sheets.** From about 2000 back to the 1880s the map is replaced by the US Geological Survey sheet that was current in the year on the dial: the scan itself, set to the ground, changing from one survey to the next as you go back. The credit line at the foot of the map names the sheet and switches between it and the drawn map. The report lists every survey of the spot.
+- **Dated streets and buildings.** Where OpenHistoricalMap has them, the streets, buildings, piers and walls recorded as standing in the year on the dial are drawn in ink, and where that record is full (lower Manhattan back to 1621, central London, Boston) it replaces the faded modern plan. Used for the years before the first survey sheet and outside the United States.
+- **Deep-time position.** Past fifteen million years the readout gives the latitude this ground lay at, and the report lists where it has been, from the GPlates plate model (a reconstruction, labelled as one).
 - **Time dial.** Steps of decades near the present, then centuries, then thousands and millions of years, ending at the age of the bedrock mapped under you. Dots on the dial show where the records are.
 - **Ground view.** A 360° illustrated panorama you aim with the phone (or drag). Bearings are true, the skyline is cut from real elevation data, and the sun is where it is now. Finds stand on the ground at their real bearing; farther ones are smaller and nearer the horizon. Tap one for a short card, then Read more or Route.
 - **Field report.** Tap the place name: where the place came from, what happened here, the larger story it belongs to, what is under your feet from the surface down, the surveyed sheets, the land before the map, what lived here, and every find nearest first. Without a Claude key it is assembled from the records and says so at the top; passages from the Wikipedia article about the place are quoted and credited.
@@ -27,6 +29,8 @@ No build step. Open `index.html` over HTTPS (GPS, the compass and the sign-in al
 | Bedrock under you, and the rock column that gives the prehistoric settings | Macrostrat |
 | Fossil collections, and the animals and plants of the wider region | Paleobiology Database |
 | The article about the town or neighbourhood (origin, name, setting) | Wikipedia |
+| Dated streets, buildings and shorelines | OpenHistoricalMap vector tiles (CC0 data) |
+| Where the ground sat in deep time | GPlates Web Service, PALEOMAP model |
 | Period map sheets, 1880s to 2000s (United States) | USGS Historical Topographic Map Collection, public domain, read from the Survey's public bucket |
 | Map | OpenStreetMap via OpenFreeMap vector tiles |
 | Terrain and skyline | Mapzen terrain tiles |
@@ -58,7 +62,8 @@ One solid panel anchored to the bottom edge holds the controls; nothing floats o
 ## Not done yet
 
 - Period sheets cover one quadrangle at a time: near a sheet's edge the neighbouring sheet is not fetched, and the drawn map shows beyond it. Outside the United States there are none yet.
-- Before the first survey (1880s) and outside the US: dated vector data from OpenHistoricalMap, and plate positions from GPlates for deep time.
+- Old shorelines: today's water is still drawn under the dated streets, so made land (Battery Park City, Boston's Back Bay) shows as land in years before it existed.
+- Ancient coastlines from GPlates as a map layer; only the latitude is used now.
 - Sanborn fire-insurance sheets for town centres.
 - Web search during research, for places thin on Wikipedia.
 - A recorded narrator voice; it uses the phone's voice now.

@@ -227,7 +227,7 @@ async function regionalLife(loc) {
     const byGenus = new Map();
     for (const r of recs) {
       const g = r.genus, lat = +r.lat, lon = +r.lng, max = +r.max_ma, min = +r.min_ma;
-      if (!g || /^NO_|\s/.test(g) || !isFinite(lat) || !isFinite(lon) || !(max > 0)) continue;
+      if (!g || /^NO_|\s/.test(g) || !isFinite(lat) || !isFinite(lon) || !(max > 0.0117)) continue;
       const d = distance(loc, { lat, lon });
       const o = byGenus.get(g) || { genus: g, phylum: r.phylum, cls: r.class, order: r.order, family: r.family, trace: /I/.test(r.flags || ""), n: 0, d: Infinity };
       o.n++;
@@ -253,6 +253,7 @@ async function regionalLife(loc) {
       const j = await getJSON(`https://paleobiodb.org/data1.2/taxa/list.json?taxon_name=${picked.map(o => encodeURIComponent(o.genus)).join(",")}&show=common&vocab=pbdb`);
       common = new Map((j.records || []).filter(r => r.common_name).map(r => [r.taxon_name, r.common_name]));
     } catch (e) { console.warn("pbdb names", e); }
+    // placed life belongs to the time before the located records, so nothing is shown later than the end of the ice age (11,700 years ago)
     return picked.map(o => {
       const bird = o.cls === "Aves" || (o.cls === "Reptilia" && /formes$/.test(o.order || "")), dino = !bird && dinos.has(o.genus);
       const word = bird ? "bird" : dino ? "dinosaur" : LIFE_WORD[o.cls] || (PLANT.test(o.phylum || "") || PLANT.test(o.cls || "") ? "plant" : o.phylum === "Brachiopoda" ? "lamp shell" : o.phylum === "Chordata" ? "animal with a backbone" : null);
@@ -262,7 +263,7 @@ async function regionalLife(loc) {
       const from = `${fmtDist(o.d)} ${compass(bearing(loc, o))} of here`;
       return {
         id: "life:" + o.genus, kind: "life", scattered: true, title: name ? `${name[0].toUpperCase() + name.slice(1)} (${o.genus})` : o.genus, lat: at.lat, lon: at.lon,
-        born: o.max * 1e6, gone: o.min < o.max ? o.min * 1e6 : null, icon: bird ? "bird" : o.trace ? "track" : LIFE_ICON[o.cls] || (PLANT.test(o.phylum || "") ? "leaf" : o.phylum === "Chordata" ? "bone" : "shell"),
+        born: o.max * 1e6, gone: o.min < o.max ? Math.max(o.min * 1e6, 11700) : null, icon: bird ? "bird" : o.trace ? "track" : LIFE_ICON[o.cls] || (PLANT.test(o.phylum || "") ? "leaf" : o.phylum === "Chordata" ? "bone" : "shell"),
         hook: `${o.trace ? `Fossil ${o.phylum === "Chordata" ? "footprints" : "traces"}${word ? ` left by ${an(word)}` : ""}. They` : `${word ? cap(an(word)) : "A fossil organism"}. Its fossils`} were found ${from}, in ${o.interval || "rock"} ${o.interval ? "rock " : ""}${ages}.`,
         extract: `${o.genus}${name ? `, the ${name}` : ""}. Classification: ${[o.phylum, o.cls, o.order, o.family].filter(x => x && !/^NO_/.test(x)).join(", ")}. The Paleobiology Database holds ${o.n} ${o.n === 1 ? "record" : "records"} of it within ${km} km of here. The nearest is ${from}, dated to the ${o.interval || "interval given"}, ${ages}.`,
         basis: `fossil record ${from}; the marker is placed near you for exploring and is not where the fossil was found`,
@@ -322,6 +323,26 @@ function classify(c) {
  * Everything on record within five miles, nearest and oldest first.
  * Returns { finds, context, bedrock, counts, partial } where context lists the towns and neighbourhoods (used for the narrative, not pinned).
  */
+/**
+ * Where this spot of crust sat on the globe at intervals back through deep time, from the GPlates web service
+ * (PALEOMAP plate model). A reconstruction from a model, not an observation; the app says so where it shows it.
+ */
+export async function plateTrack(loc) {
+  const times = [20, 66, 100, 150, 200, 250, 300, 400, 500], out = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    while (next < times.length) {
+      const ma = times[next++];
+      try {
+        const j = await getJSON(`https://gws.gplates.org/reconstruct/reconstruct_points/?lons=${loc.lon.toFixed(4)}&lats=${loc.lat.toFixed(4)}&time=${ma}&model=PALEOMAP`, undefined, 12000);
+        const c = j?.coordinates?.[0];
+        if (c && isFinite(c[0]) && isFinite(c[1]) && Math.abs(c[1]) <= 90) out.push({ ma, lat: c[1], lon: c[0] });
+      } catch (e) { console.warn("gplates", ma, e.message); }
+    }
+  }));
+  return out.sort((a, b) => a.ma - b.ma);
+}
+
 export async function gather(loc, onStep = () => {}) {
   onStep("Reading the records within five miles");
   let partial = false; // a source did not answer: the result is usable but should not be kept for long

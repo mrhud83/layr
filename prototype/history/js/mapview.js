@@ -1,15 +1,21 @@
 // The map. One vector style whose colours, relief and modern layer are driven by the time slider.
-import { rgb, presence } from "./time.js";
+import { rgb, presence, NOW } from "./time.js";
 import { RADIUS_M, destination } from "./sources.js";
 import { svg } from "./icons.js";
 import { texture, TEXTURES, PATTERN } from "./paleo.js";
 
 const TILES = "https://tiles.openfreemap.org";
 const DEM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
+const OHM = "https://vtiles.openhistoricalmap.org/maps/ohm/{z}/{x}/{y}"; // OpenHistoricalMap: every feature carries the dates it existed
 const FADE = 0.03;
 const FONT = ["Noto Sans Regular"], FONT_I = ["Noto Sans Italic"], FONT_B = ["Noto Sans Bold"];
 
 const line = ["==", ["geometry-type"], "LineString"];
+const NEVER = ["==", ["get", "start_decdate"], -1e12];
+const ROADS = ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street", "pedestrian", "service", "road", "track", "path", "footway", "steps", "motorway_link", "trunk_link", "primary_link", "secondary_link"];
+const RAILS = ["rail", "tram", "light_rail", "narrow_gauge", "funicular"];
+// standing in year y: begun by then, and not yet gone
+const standing = (y, extra, undated) => ["all", ...(undated ? [] : [["has", "start_decdate"]]), ["<=", ["coalesce", ["get", "start_decdate"], -1e9], y + 1], [">", ["coalesce", ["get", "end_decdate"], 1e9], y], ...(extra ? [extra] : [])];
 const cls = (...c) => ["in", ["get", "class"], ["literal", c]];
 const w = (z12, z16, z19) => ["interpolate", ["exponential", 1.5], ["zoom"], 10, z12 * 0.4, 12, z12, 16, z16, 19, z19];
 
@@ -21,6 +27,7 @@ function style() {
     sources: {
       omt: { type: "vector", url: `${TILES}/planet` },
       hill: dem, dem: { ...dem },
+      ohm: { type: "vector", tiles: [OHM], minzoom: 6, maxzoom: 14, attribution: '<a href="https://www.openhistoricalmap.org/copyright" target="_blank" rel="noopener">OpenHistoricalMap</a>' },
       ring: { type: "geojson", data: empty() }, route: { type: "geojson", data: empty() },
       finds: { type: "geojson", data: empty() }, sel: { type: "geojson", data: empty() },
     },
@@ -44,6 +51,13 @@ function style() {
       { id: "minor-ink", type: "line", source: "omt", "source-layer": "transportation", minzoom: 12, filter: ["all", line, cls("minor", "service", "tertiary")], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": w(0.5, 1, 2.2), "line-opacity": 0 } },
       { id: "major-ink", type: "line", source: "omt", "source-layer": "transportation", filter: ["all", line, cls("motorway", "trunk", "primary", "secondary")], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": w(0.9, 1.8, 3.6), "line-opacity": 0 } },
       { id: "bldg3d", type: "fill-extrusion", source: "omt", "source-layer": "building", minzoom: 14, layout: { visibility: "none" }, paint: { "fill-extrusion-height": ["coalesce", ["get", "render_height"], 6], "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0] } },
+      // what OpenHistoricalMap records as standing in the year on the dial, drawn in ink over the faded modern plan
+      { id: "ohm-water", type: "fill", source: "ohm", "source-layer": "water_areas", filter: NEVER, paint: { "fill-opacity": 0 } },
+      { id: "ohm-bldg", type: "fill", source: "ohm", "source-layer": "buildings", minzoom: 13, filter: NEVER, paint: { "fill-opacity": 0 } },
+      { id: "ohm-other", type: "line", source: "ohm", "source-layer": "other_lines", minzoom: 12, filter: NEVER, paint: { "line-width": w(0.5, 1.2, 2.4), "line-opacity": 0 } },
+      { id: "ohm-road", type: "line", source: "ohm", "source-layer": "transport_lines", filter: NEVER, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 10, 0.5, 14, ["match", ["get", "type"], ["motorway", "trunk", "primary", "secondary"], 2.2, ["footway", "path", "steps", "track"], 0.7, 1.4], 18, ["match", ["get", "type"], ["motorway", "trunk", "primary", "secondary"], 7, ["footway", "path", "steps", "track"], 1.6, 4]], "line-opacity": 0 } },
+      { id: "ohm-rail", type: "line", source: "ohm", "source-layer": "transport_lines", filter: NEVER, paint: { "line-width": w(0.9, 1.8, 3), "line-dasharray": [4, 2.5], "line-opacity": 0 } },
+      { id: "ohm-name", type: "symbol", source: "ohm", "source-layer": "transport_lines", minzoom: 15, filter: NEVER, layout: { "symbol-placement": "line", "text-field": ["get", "name"], "text-font": FONT_I, "text-size": 10.5, "text-letter-spacing": 0.05 }, paint: { "text-halo-width": 1.3, "text-opacity": 0 } },
       { id: "ring", type: "line", source: "ring", paint: { "line-width": 1.2, "line-dasharray": [3, 4], "line-opacity": 0.5 } },
       { id: "route-case", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": 9, "line-color": "#fff", "line-opacity": 0.85 } },
       { id: "route", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": 5 } },
@@ -68,6 +82,7 @@ export function createMap(container, loc, { onSelect, onReady }) {
 
   let ready = false, finds = [], s = 0, is3d = false, last = null, lastSky = "", pins = new Map(), selId = null, patKey = "", printed = null;
   // a scanned period sheet laid over the drawn map: two layers, so one sheet can give way to the next
+  let ohmYear = null, ohmAt = 0, ohmT = 0, ohmRich = 0;
   let sheetKey = null, sheetTop = -1, sheetK = 0, sheetLive = 0, sheetT = 0, sheetStage = 0, sheetPending;
   const sheetIds = slot => ["sheet-" + slot + "-0", "sheet-" + slot + "-1"], sheetParts = [0, 0];
   const sheetSet = (slot, k) => sheetIds(slot).forEach((id, j) => { if (map.getLayer(id)) map.setPaintProperty(id, "raster-opacity", j < sheetParts[slot] ? k : 0, { validate: false }); });
@@ -92,7 +107,8 @@ export function createMap(container, loc, { onSelect, onReady }) {
     applyEra(e, modern) {
       last = [e, modern]; s = e.s;
       if (!ready) return;
-      const g = e.ghost * modern, ink = rgb(e.label), halo = rgb(e.halo), bare = 1 - sheetLive; // a scanned sheet carries its own lettering
+      const oh = e.ya > 6000 ? 0 : Math.min(1, Math.max(0, (e.ya - 12) / 10)), told = oh * ohmRich; // where the dated record is full, it replaces the faded modern plan
+      const g = e.ghost * modern * (1 - 0.85 * told), ink = rgb(e.label), halo = rgb(e.halo), bare = (1 - sheetLive) * (1 - told); // a scanned sheet carries its own lettering
       const sc = e.scene || { k: 0 };
       set("bg", "background-color", rgb(e.land));
       set("forest", "background-opacity", e.forest * (1 - sc.k) * 0.9);
@@ -122,7 +138,22 @@ export function createMap(container, loc, { onSelect, onReady }) {
       set("path", "line-color", rgb(e.casing)); set("path", "line-opacity", g * 0.8);
       set("rail", "line-color", rgb(e.label)); set("rail", "line-opacity", g * 0.6);
       for (const id of ["road-name", "place", "water-name"]) { set(id, "text-color", ink); set(id, "text-halo-color", halo); }
-      set("road-name", "text-opacity", g * 0.9 * bare); set("place", "text-opacity", Math.pow(g, 0.6) * bare); set("water-name", "text-opacity", (0.55 + 0.35 * Math.max(g, 0.4)) * bare);
+      set("road-name", "text-opacity", g * 0.9 * bare); set("place", "text-opacity", Math.pow(g, 0.6) * bare); set("water-name", "text-opacity", (0.55 + 0.35 * Math.max(g, 0.4)) * bare * wet);
+      // OpenHistoricalMap: shown once the dial has left the present, filtered to the year
+      const year = Math.floor(NOW - e.ya);
+      if (oh > 0 && year !== ohmYear && performance.now() - ohmAt > 90) {
+        ohmYear = year; ohmAt = performance.now();
+        map.setFilter("ohm-water", standing(year, null, false), { validate: false });
+        map.setFilter("ohm-bldg", standing(year), { validate: false });
+        map.setFilter("ohm-other", standing(year), { validate: false });
+        map.setFilter("ohm-road", standing(year, ["in", ["get", "type"], ["literal", ROADS]]), { validate: false });
+        map.setFilter("ohm-rail", standing(year, ["in", ["get", "type"], ["literal", RAILS]]), { validate: false });
+        map.setFilter("ohm-name", standing(year, ["all", ["has", "name"], ["in", ["get", "type"], ["literal", ROADS]]]), { validate: false });
+      } else if (oh > 0 && year !== ohmYear) { clearTimeout(ohmT); ohmT = setTimeout(() => last && api.applyEra(...last), 110); } // come back for the year the throttle skipped
+      set("ohm-water", "fill-color", rgb(e.water)); set("ohm-water", "fill-opacity", oh * 0.9);
+      set("ohm-bldg", "fill-color", rgb(e.label)); set("ohm-bldg", "fill-opacity", oh * 0.72);
+      for (const id of ["ohm-other", "ohm-road", "ohm-rail"]) { set(id, "line-color", rgb(e.label)); set(id, "line-opacity", oh * (id === "ohm-other" ? 0.7 : 0.9)); }
+      set("ohm-name", "text-color", ink); set("ohm-name", "text-halo-color", halo); set("ohm-name", "text-opacity", oh * (1 - sheetLive));
       set("ring", "line-color", ink);
       set("route", "line-color", rgb(e.accent)); set("route-case", "line-color", halo);
       set("find-label", "text-color", ink); set("find-label", "text-halo-color", halo);
@@ -225,6 +256,14 @@ export function createMap(container, loc, { onSelect, onReady }) {
     api.setFinds(finds);
     if (sheetPending) api.setSheet(sheetPending);
     onReady?.();
+  });
+  // is the dated record full enough here to stand on its own? Counted from the tiles in view whenever the map settles.
+  map.on("idle", () => {
+    if (!last || !map.isSourceLoaded("ohm")) return;
+    let n = 0;
+    try { n = map.querySourceFeatures("ohm", { sourceLayer: "transport_lines", filter: ["has", "start_decdate"] }).length + map.querySourceFeatures("ohm", { sourceLayer: "buildings", filter: ["has", "start_decdate"] }).length; } catch { return; }
+    const rich = n >= 80 ? 1 : 0;
+    if (rich !== ohmRich) { ohmRich = rich; api.applyEra(...last); }
   });
   map.on("click", ev => {
     const p = ev.point, hits = map.queryRenderedFeatures([[p.x - 10, p.y - 10], [p.x + 10, p.y + 10]], { layers: ["find-label"] });

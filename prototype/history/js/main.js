@@ -31,7 +31,7 @@ const KIND = { house: "House", church: "Place of worship", grave: "Burial ground
 
 const S = {
   loc: null, origin: null, visiting: false, place: null,
-  finds: [], context: [], bedrock: null, article: null, scenes: [], counts: { records: 0, fossils: 0 }, res: null,
+  finds: [], context: [], bedrock: null, article: null, track: [], scenes: [], counts: { records: 0, fossils: 0 }, res: null,
   s: 0, era: eraAt(0), mode: "map", modern: 1, modernTarget: 1, view3d: false,
   selected: null, card: null, route: null, routeMode: "walk", tour: null, show: null, busy: false,
   sheets: [], sheetOn: true,
@@ -76,14 +76,16 @@ function applyTime() {
     $("#yearUnit").textContent = m ? m[2] : y === "Today" ? String(NOW) : "";
   }
   const le = localEra(e.ya), deep = sc.k > 0.5;
-  let n = 0, near = null;
-  for (const f of S.finds) if (presence(f, S.s) > 0.5) { n++; if (!f.underfoot && (!near || f.dist < near.dist)) near = f; }
-  setText("#statN", String(n)); setText("#statL", n === 1 ? "place on record" : "places on record");
-  setText("#eraName", deep ? `${sc.name} · ${ageName(e.ya)}` : le ? `${le.title} · ${ageName(e.ya)}` : ageName(e.ya));
+  let n = 0, alive = 0, near = null;
+  for (const f of S.finds) if (presence(f, S.s) > 0.5) { if (f.scattered) { alive++; continue; } n++; if (!f.underfoot && (!near || f.dist < near.dist)) near = f; }
+  const life = !n && alive > 0;
+  setText("#statN", String(life ? alive : n)); setText("#statL", life ? "animals and plants" : n === 1 ? "place on record" : "places on record");
+  const lat = e.ya >= 1.5e7 ? latitudeThen(e.ya) : null; // from the plate model
+  setText("#eraName", deep ? `${sc.name} · ${ageName(e.ya)}${lat != null ? ` · then near ${Math.abs(lat).toFixed(0)}° ${lat >= 0 ? "N" : "S"}` : ""}` : le ? `${le.title} · ${ageName(e.ya)}` : ageName(e.ya));
   setText("#eraLine", deep ? sc.line + (/regional/i.test(sc.source || "") ? " (regional rock column)" : "")
     : le ? le.line
     : !S.finds.length ? ""
-    : near ? `Nearest on record: ${near.title}, ${fmtDist(near.dist)} ${compass(near.bearing)}.` : n ? "The only record from this time is under your feet." : "No located records from this time.");
+    : near ? `Nearest on record: ${near.title}, ${fmtDist(near.dist)} ${compass(near.bearing)}.` : n ? "The only record from this time is under your feet." : alive ? "No located records from this time. The markers are life known from the region, placed for exploring." : "No located records from this time.");
   // the controls take their colour, shape and line work from the era
   const tri = c => `${c[0] | 0} ${c[1] | 0} ${c[2] | 0}`;
   setVar("--ui-rgb", tri(e.ui)); setVar("--ink-rgb", tri(e.text)); setVar("--accent-rgb", tri(e.accent));
@@ -97,6 +99,13 @@ function applyTime() {
   if (body.contains("print") !== e.serif > 0.5) body.toggle("print", e.serif > 0.5);
   dial?.setInk(e.text, rgb(e.accent));
   if (S.selected && S.card === "find" && presence(S.selected, S.s) < 0.15) select(null);
+}
+/** Latitude of this spot at a past time, read between the plate-model samples. Null outside what was fetched. */
+function latitudeThen(ya) {
+  const pts = [{ ma: 0, lat: S.loc.lat }, ...S.track], ma = ya / 1e6;
+  if (pts.length < 2 || ma > pts[pts.length - 1].ma) return null;
+  for (let i = 1; i < pts.length; i++) if (ma <= pts[i].ma) { const a = pts[i - 1], b = pts[i]; return a.lat + (b.lat - a.lat) * (ma - a.ma) / (b.ma - a.ma); }
+  return null;
 }
 // ---------- period sheets: the surveyed map of the year on the dial ----------
 const sheets = { cache: new Map(), want: null, state: "", timer: 0, ctl: null };
@@ -127,7 +136,7 @@ async function fetchSheet(sheet) {
   } catch (err) {
     if (err.name === "AbortError") return;
     console.warn("sheet", err);
-    if (err.code === "georef") { sheet.bad = true; if (sheets.want?.id === sheet.id) { sheets.want = null; sheets.state = ""; schedule(); } return; } // fall back to the survey before it
+    if (err.code === "georef" || err.code === "missing") { sheet.bad = true; if (sheets.want?.id === sheet.id) { sheets.want = null; sheets.state = ""; schedule(); } return; } // fall back to the survey before it
     if (sheets.want?.id === sheet.id) { sheets.state = "fail"; sheetCaption(); }
   }
 }
@@ -389,6 +398,7 @@ function openReport() {
     ${(r.report || []).map(sec => `<h2>${esc(sec.heading)}</h2>${sec.quote ? `<blockquote>${paras(sec.body)}<cite>${sec.url ? `<a href="${esc(sec.url)}" target="_blank" rel="noopener">${esc(sec.quote)}</a>` : esc(sec.quote)}</cite></blockquote>` : paras(sec.body)}${sec.life ? `<div class="rows life">${sec.life.map(x => `<button class="row" data-find="${esc(x.id)}"><span class="kind">${iconSvg(x.icon)}</span><span class="t"><b>${esc(x.title)}</b><span>${esc(x.line)}</span></span><span class="d">${esc(x.when.replace(/ (million )?years ago$/, (m, mil) => mil ? "M" : ""))}<small>years ago</small></span></button>`).join("")}</div>` : ""}`).join("")}
     ${(r.under || []).length ? `<span class="label">Under your feet, from the surface down</span><div class="rows core">${r.under.map((u, i) => `<div class="layer"><i class="sw" style="--k:${(i / Math.max(1, r.under.length - 1)).toFixed(2)}"></i><span class="tx">${u.depth ? `<span class="when">${esc(u.depth)}</span>` : ""}<b>${esc(u.title)}</b><span>${esc(u.line)}${u.basis === "background" ? " (general for ground like this, not a record from this spot)" : ""}</span></span></div>`).join("")}</div>` : ""}
     ${surveys.length ? `<span class="label">This ground as surveyed<small>US Geological Survey</small></span><div class="rows">${surveys.map(x => `<button class="row" data-era="${NOW - x.year}"><span class="y">${x.year}</span><span class="t"><b>${esc(x.name)} sheet</b><span>Scale 1:${x.scale.toLocaleString("en-US")}. Tap to lay it on the map.</span></span></button>`).join("")}</div>` : ""}
+    ${S.track.length ? `<span class="label">Where this ground has been<small>GPlates, PALEOMAP model</small></span><div class="rows">${S.track.map(t => { const d = Math.round(Math.abs(S.loc.lat - t.lat) * 69.05 / 10) * 10; return `<button class="row" data-era="${t.ma * 1e6}"><span class="y">${t.ma}M ya</span><span class="t"><b>${Math.abs(t.lat).toFixed(0)}° ${t.lat >= 0 ? "north" : "south"} of the equator</b><span>${d < 30 ? "About the latitude it has today." : `${d.toLocaleString("en-US")} miles ${t.lat < S.loc.lat ? "south" : "north"} of where it is now.`}</span></span></button>`; }).join("")}</div><p class="note">Positions are reconstructed from a model of how the plates have moved. They are not measured at this spot.</p>` : ""}
     ${S.scenes.length ? `<span class="label">The land before the map<small>youngest on top</small></span><div class="rows">${S.scenes.map(o => `<button class="scene" data-era="${Math.sqrt(Math.max(o.to, 12000) * o.from)}"><i class="sw" style="background:${rgb(SETTINGS[o.key].color)}"></i><span class="tx"><span class="when">${esc(fmtTime(o.to, true))} to ${esc(fmtTime(o.from, true))}</span><b>${esc(SETTINGS[o.key].name)}</b><span>${esc(o.line)}${o.background ? " (general background, not a record from this spot)" : o.source ? ` (${esc(o.source)})` : ""}</span></span></button>`).join("")}</div>` : ""}
     ${eras.length ? `<span class="label">This ground through time</span><div class="rows">${eras.map(e => `<button class="row" data-era="${NOW - (e.from_year + e.to_year) / 2}"><span class="y">${esc(fmtTime(Math.max(0, NOW - e.from_year), true))}</span><span class="t"><b>${esc(e.title)}</b><span>${esc(e.line)}</span></span></button>`).join("")}</div>` : ""}
     <span class="label">Within five miles, nearest first<small>${near.length} on record</small></span>
@@ -498,11 +508,11 @@ $("#overviewBtn").onclick = playOverview;
 const CACHE = "layr.history.cache";
 function cacheKey() { return `${S.origin.lat.toFixed(3)},${S.origin.lon.toFixed(3)},${nar.hasKey() ? 1 : 0}`; }
 function saveCache() {
-  try { localStorage.setItem(CACHE, JSON.stringify({ k: cacheKey(), t: Date.now(), v: 3, partial: S.partial, place: S.place, context: S.context, bedrock: S.bedrock, article: S.article, scenes: S.scenes, counts: S.counts, res: S.res, finds: S.finds.map(({ win, story, ...f }) => f) })); } catch (e) { /* storage full */ }
+  try { localStorage.setItem(CACHE, JSON.stringify({ k: cacheKey(), t: Date.now(), v: 4, partial: S.partial, place: S.place, context: S.context, bedrock: S.bedrock, article: S.article, track: S.track, scenes: S.scenes, counts: S.counts, res: S.res, finds: S.finds.map(({ win, story, ...f }) => f) })); } catch (e) { /* storage full */ }
 }
 function readCache() {
   // a result with a source missing is only kept five minutes
-  try { const c = JSON.parse(localStorage.getItem(CACHE) || "null"); return c && c.v === 3 && c.k === cacheKey() && Date.now() - c.t < (c.partial ? 3e5 : 7 * 864e5) ? c : null; } catch { return null; }
+  try { const c = JSON.parse(localStorage.getItem(CACHE) || "null"); return c && c.v === 4 && c.k === cacheKey() && Date.now() - c.t < (c.partial ? 3e5 : 7 * 864e5) ? c : null; } catch { return null; }
 }
 function setResearch(res) {
   S.res = res;
@@ -521,11 +531,14 @@ async function load(force) {
   topo.sheetsAt(S.loc).then(list => { if (S.loadToken === token) { S.sheets = list; schedule(); } }).catch(e => console.warn("sheets", e));
   const cached = !force && readCache();
   if (cached) {
-    Object.assign(S, { place: cached.place, context: cached.context, bedrock: cached.bedrock, article: cached.article || null, counts: cached.counts, scenes: cached.scenes || [] });
+    Object.assign(S, { place: cached.place, context: cached.context, bedrock: cached.bedrock, article: cached.article || null, track: cached.track || [], counts: cached.counts, scenes: cached.scenes || [] });
+    if (!S.track.length) src.plateTrack(S.loc).then(t => { if (S.loadToken === token && t.length) { S.track = t; saveCache(); schedule(); } });
     $("#placeTitle").textContent = cached.res?.place_title || "Layr";
     setFinds(cached.finds); setResearch(cached.res);
     return;
   }
+  S.track = [];
+  const tracking = src.plateTrack(S.loc).then(t => { if (S.loadToken === token) { S.track = t; schedule(); } }).catch(() => {});
   setBusy("Finding where you stand");
   src.reverseGeocode(S.loc).then(p => { if (S.loadToken !== token) return; S.place = p; $("#placeTitle").textContent = p.local || p.town || "Layr"; }).catch(e => console.warn("geocode", e));
   let got;
@@ -536,6 +549,8 @@ async function load(force) {
   setFinds(got.finds);
   if (!got.finds.length) toast("No located records within five miles of here.");
   if (nar.hasKey()) {
+    await Promise.race([tracking, new Promise(ok => setTimeout(ok, 6000))]); // the plate positions are worth a short wait
+    if (S.loadToken !== token) return;
     setBusy("Writing the history of this spot");
     try {
       const res = await nar.research(S);
@@ -548,6 +563,7 @@ async function load(force) {
     }
   } else setResearch(nar.plainResearch(S));
   saveCache();
+  tracking.then(() => { if (S.loadToken === token && S.track.length) saveCache(); });
 }
 
 function onPosition(pos) {

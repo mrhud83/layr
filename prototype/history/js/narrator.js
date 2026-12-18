@@ -75,7 +75,7 @@ const HIDDEN = new Set(["rock", "fossil", "life"]); // not places a person walks
 const where = f => f.dist < 25 ? "at your position" : `${fmtDist(f.dist)} ${compass(f.bearing)}`;
 
 /** One pass over everything found: the overview, the report, local era names, and a dated, curated list of finds. */
-export async function research({ loc, place, finds, context, bedrock, scenes, article }, onText) {
+export async function research({ loc, place, finds, context, bedrock, scenes, article, track }, onText) {
   const cands = finds.filter(f => !HIDDEN.has(f.kind)).slice(0, 48);
   const life = finds.filter(f => f.kind === "life");
   const fossils = finds.filter(f => f.kind === "fossil");
@@ -100,6 +100,9 @@ ${fossils.map(f => `- ${where(f)}: ${f.hook}. ${f.extract}`).join("\n") || "(non
 
 LIFE RECORDED IN THE ROCKS OF THE WIDER REGION (Paleobiology Database; none of these was found inside the radius)
 ${life.map((f, i) => `[L${i}] ${f.title} | ${f.word || "organism"} | ${fmtTime(f.gone ?? f.born)} to ${fmtTime(f.born)} | nearest fossil ${fmtDist(f.found?.dist || 0)} away`).join("\n") || "(none recorded)"}
+
+WHERE THIS SPOT OF CRUST SAT ON THE GLOBE (GPlates, PALEOMAP plate model: a reconstruction, so say "by plate reconstructions" once if you use it; today it is at ${loc.lat.toFixed(1)}° latitude)
+${(track || []).map(t => `${t.ma} million years ago: ${Math.abs(t.lat).toFixed(0)}° ${t.lat >= 0 ? "north" : "south"} of the equator`).join("\n") || "(not available)"}
 
 THE ARTICLE ABOUT THIS PLACE (Wikipedia: ${article?.title || "none found"})
 ${article ? [article.intro, article.name && "Name: " + article.name, article.history && "History: " + article.history, article.geography && "Geography: " + article.geography].filter(Boolean).join("\n\n") : "(none)"}

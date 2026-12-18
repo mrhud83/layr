@@ -23,6 +23,9 @@ The app needs facts that are **located** (a coordinate, not a town), **dated**, 
 - **Paleobiology Database, wide search.** Occurrences within 70 km (widening to 200 km) grouped by genus give the animals and plants of each period; birds and dinosaurs are told apart with a second query, because the database files both under Reptilia. They carry no position inside the radius, so the app says so and places them near the reader.
 - **Wikipedia article for the place.** The full text of the nearest town or neighbourhood article supplies origin, name and setting. Quoted with credit when there is no Claude key; given to Claude as source when there is.
 
+- **OpenHistoricalMap vector tiles** (`vtiles.openhistoricalmap.org/maps/ohm/{z}/{x}/{y}`, cross-origin allowed, checked live). Layers `transport_lines`, `buildings`, `water_areas`, `other_lines` filtered on `start_decdate` and `end_decdate` to the year on the dial. Coverage is uneven: 431 dated streets and 416 dated buildings in one lower-Manhattan tile, one railway at Princeton.
+- **GPlates Web Service** (`gws.gplates.org/reconstruct/reconstruct_points`, PALEOMAP model, cross-origin allowed, checked live). Nine requests give the latitude of the spot from 20 to 500 million years ago. It is a model result and is labelled as one.
+
 ### Add next, in this order
 
 1. **OpenStreetMap `historic=*` features (Overpass).** Memorials, ruins, milestones, boundary stones, archaeological sites, old rail beds, often with `inscription` and `start_date`. This is the most precise layer available anywhere and it is global. ODbL. To confirm: query cost for a five-mile box.
@@ -31,7 +34,7 @@ The app needs facts that are **located** (a coordinate, not a town), **dated**, 
 4. **Period maps as a layer.** Two sources, and both would make the map morph into the real thing instead of a restyled modern map:
    - **USGS Historical Topographic Map Collection**: done, see "Added since" above. Still to do: fetch the neighbouring sheet at a sheet's edge.
    - **Sanborn fire insurance maps**: almost 700,000 sheets at the Library of Congress showing every building's footprint, material and use, 1867 to the 1950s. Metadata is public domain (checked). Sheets are not georeferenced, so they would open as a document, not a map layer, at first.
-5. **OpenHistoricalMap.** A sister project to OpenStreetMap where every street and building carries a start and end date. Its vector tiles carry `start_decdate` and `end_decdate`, and there is a MapLibre plugin that filters by date (checked). Where a town has been mapped, the dial could show the streets that existed that year. Coverage is patchy, so it is an enhancement where present, never the base.
+5. **OpenHistoricalMap.** (Now in: see "Added since".) A sister project to OpenStreetMap where every street and building carries a start and end date. Its vector tiles carry `start_decdate` and `end_decdate`, and there is a MapLibre plugin that filters by date (checked). Where a town has been mapped, the dial could show the streets that existed that year. Coverage is patchy, so it is an enhancement where present, never the base.
 6. **Native Land Digital.** Territories, languages and treaties for a coordinate. Checked: every request needs an API key, and their Data Sovereignty Treaty asks that the data **not be stored or redistributed** without permission, with attribution always. So this one is queried live, shown with credit, and kept out of the shared store unless they agree.
 7. **Historical Marker Database (hmdb.org).** Marker inscriptions with coordinates, which are exactly the short located texts this app wants. I found no public API and could not confirm the licence. Ask the editors before using it; do not scrape.
 
