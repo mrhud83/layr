@@ -7,7 +7,13 @@ Plain-language spec for sign-off before building. It assumes the recommended cho
 ---
 
 ## The app in one line
-Open it anywhere and drag down through the ground under your feet to see what was here, from today back millions of years. Or draw a walk and hear it as an audio tour that goes back in time as you go.
+Open it anywhere and drag down through the ground under your feet to see what was here, from today back millions of years. Then listen, in one of two ways:
+- **Explore here:** a deep audio exploration of the exact spot you're standing on. It starts with the smallest, most specific detail and widens out to the bigger story of the time.
+- **Walk:** a planned walk (suggested or drawn) whose audio tour adjusts to where you actually go.
+
+**What makes it special is precision and discovery.** Every story starts from the narrowest true detail Layr can find for this exact spot: a date on a building, a street named after someone, a plaque, the rock under you. It then shows how that detail fits the bigger picture: the politics, the economy, the environment and the people of the time. How that works is in `HISTORY_STORY_ENGINE.md`.
+
+**Voice:** a natural, open-source AI voice (Kokoro) generated on the phone, so the tour can be rewritten on the fly as you move. No internet voice service, no cost.
 
 ---
 
@@ -30,9 +36,10 @@ Open it anywhere and drag down through the ground under your feet to see what wa
 - **I can tap:**
   - a find → opens the Find card (screen 3)
   - a different spot on the map → digs there instead (the "Back to me" button returns)
+  - **Explore here** → a deep audio exploration of this spot (screen 3b)
   - **Walk** → choose a suggested walk or draw my own (screen 4)
-- **Hidden history pins:** small gold markers on the map for nearby spots with a surprising story that most people walk past. Tap one to see its teaser and a "Walk there" button.
   - **Listen** → reads the current layer's headline story aloud
+- **Hidden history pins:** small gold markers on the map for nearby spots with a surprising story that most people walk past. Tap one to see its teaser and a "Walk there" button.
 
 ### 3. Find card
 - **I see:** a sheet sliding up with a title, era and year, closeness mark, a picture if there is one, and a short story (about 3 short paragraphs).
@@ -40,6 +47,14 @@ Open it anywhere and drag down through the ground under your feet to see what wa
   - **Listen** → the story is read aloud
   - **Sources** → where every fact came from (Wikipedia, OpenStreetMap, the geology survey and so on), with links
   - **Swipe down** → back to Dig
+- Every story has the same shape: **the detail** (what's right here) → **the moment** (what happened here and who was involved) → **the bigger picture** (how politics, money, the environment or technology of the time shaped it) → **back to what I can see now**.
+
+### 3b. Explore here (deep audio exploration of this spot)
+- **I tap Explore here** and choose a length: **5, 15 or 30 minutes**.
+- **I see:** a full-screen "now playing" view with the core column on the side. Its chapters are listed as layers, and the current one glows. I can tap any chapter to jump to it.
+- **What I hear:** it opens on the single most specific thing about this exact spot, then works outward and downward. It moves from the detail to the street, the town, the region and the world of the time, and from today to deep time. Each chapter ties back to where I'm standing ("Look at the slope of the road in front of you…").
+- **If I wander:** it notices. If I move more than about 50 m, the next chapter switches to whatever is now closest to me ("You've just stepped onto what was the mill yard…"). The bigger-picture thread carries on, so it still feels like one story.
+- **I can tap:** Pause, Skip chapter, **Go deeper** (more on this chapter), **Stop**. It plays with the screen locked, like a walk.
 
 ### 4. Walk: suggested or my own
 The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab beside it.
@@ -65,10 +80,13 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
 
 ### 5. Walking
 - **I see:** a big depth gauge showing how far back in time I am, the current era, and "Next story in 180 m". The map shows my route and the story spots.
+- **The tour adjusts to where I go.** Layr writes and voices the next few stories just ahead of me rather than all at the start, so it can change course without a gap.
 - **Audio:** stories play by themselves when I reach each spot. Between stories, a quiet sound bed for the era (cart wheels, wind over ice, the sea) plays under the voice and fades in and out.
 - **Phone in pocket:** it keeps playing with the screen locked. The Lock Screen shows the era, the current story, and play, pause and skip.
 - **I can tap:** Pause, Skip, **Tell me more** (a longer version of the current story), or **End walk**.
-- **If I go off the route:** it pauses and asks: "Get back on route" or "Just tell me about here".
+- **If I go off the route:** it doesn't nag. It re-plans the rest of the walk from where I am to fit the time I have left, swaps in stories along the new way, and tells me in one line ("New plan: we'll pass the old rail bridge instead"). If I keep going somewhere else, it follows me.
+- **If I linger** somewhere for more than a minute, it offers **Go deeper here**, which runs a short Explore here at that spot and then resumes the walk.
+- **Wander mode** (an option at the start): no route at all. It tells me about what I'm passing as I go and now and then suggests a turn: "Turn left here, there's something good 200 m away." 
 
 ### 6. Walk complete
 - **I see:** *"You walked 1.6 km and 300 million years."* and a list of every story I heard, each one opening its Find card.
@@ -82,10 +100,12 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
 ## A walk from start to finish (example)
 
 1. I open the app at my front door. It says: *"20,000 years ago, a mile of ice sat above this house."*
+   (Or I tap **Explore here** for 15 minutes. It starts: "The street you're on is named for Ezra Miller, whose dairy herd grazed this slope until 1954…" Then it widens to why small dairies vanished across the state in the 1950s: refrigerated trucks, new highways, the post-war housing boom that built my street. It ends deep under my feet.)
 2. I tap Walk. The top suggestion is *"The creek that built the town"*, a loop to the park and back: **1.6 km, about 22 min**, 9 stories across 5 eras. I tap it, then Start. (Or I switch to Draw my own and trace it myself.)
 3. **0 min, my street:** "This street was laid out in 1954 on what had been the Miller dairy farm…" (sound: quiet street).
 4. **4 min, the corner church:** "Look right. This church was built in 1911…" Then a story about the town in the 1800s (sound: horses, a bell).
 5. **9 min, the creek:** "This creek once powered a sawmill…" Then the people who lived here before European settlers.
+   I turn off toward the coffee shop instead of the park. The tour says "New plan: we'll take Mill Road back" and swaps in the story of the old schoolhouse on Mill Road, still 22 minutes in total.
 6. **14 min, the park:** the ice age. "The hill in front of you was left by the glacier…" (sound: wind over ice).
 7. **19 min, heading home:** fossils found nearby, then deep time: the shallow sea and the drifting continent (sound: water).
 8. **22 min, back at my door:** *"You walked 1.6 km and 300 million years. Look down."* The final story: the rock under my house. Then the Walk complete screen.
@@ -101,7 +121,11 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
 - Find cards with Listen and Sources
 - **Suggested walks** built around lesser-known history near me (15 / 30 / 60 min, from here or a short trip away), plus hidden history pins on the map
 - Drawing a walk with distance, time and pace
+- **Explore here:** a 5 / 15 / 30 minute audio exploration of my exact spot that adjusts if I wander
 - Time-walk audio tour: automatic stories at each spot, going deeper in time as I walk, with era sound beds
+- **Adapts as I go:** re-plans the walk when I leave the route, offers "Go deeper here" when I linger, and has a Wander mode with no route
+- Stories built from the narrowest local detail out to the bigger picture of the time, with sources for every fact
+- Open-source AI voice (Kokoro) generated on the phone; Apple's built-in voice as a backup
 - Locked-screen playback with Lock Screen controls
 - Walk complete summary and a simple history list
 - On-device story writing, with a plain-text fallback
@@ -115,6 +139,8 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
 - Accounts, sharing walks with friends, user-submitted stories
 - Offline download of whole areas
 - Android, recorded human narration, other languages
+- Old newspaper and fire-insurance-map details (very local, but slow to process: see the story engine doc)
+- More expressive voices and multiple narrators (testing them is in the plan's Week 0)
 
 ## Needs checking on your phone
 - **The iPhone must be a 15 Pro Max or later** for the on-device story writer (Apple Intelligence on iOS 26). Older models get the plain-text stories.

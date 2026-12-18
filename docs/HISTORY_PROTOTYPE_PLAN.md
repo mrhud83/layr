@@ -29,8 +29,8 @@ Three questions decide whether the idea works. The prototype answers them and no
 | UI | SwiftUI | Free. |
 | Map, drawing, walking routes | MapKit for SwiftUI, `MKDirections` (walking) | Free, no key, no quota at prototype scale. |
 | Location and triggers | Core Location (`CLLocationUpdate`, `CLMonitor` circular conditions) | Free. Background location so the tour keeps playing with the screen locked. |
-| Story writing | Apple Foundation Models framework (on-device LLM, iOS 26) | Free, offline, private. Needs an Apple Intelligence iPhone (15 Pro or later). Fallback: templated text from source extracts. |
-| Voice | `AVSpeechSynthesizer` with a downloaded Enhanced or Premium voice | Free, on-device. Plays in background with an audio session. |
+| Story writing | Apple Foundation Models framework (on-device LLM, iOS 26); an open-weights model via MLX Swift is tested against it in Week 0 | Free, offline, private. Needs an Apple Intelligence iPhone (15 Pro or later). Fallback: templated text from source extracts. See `HISTORY_STORY_ENGINE.md`. |
+| Voice | **Kokoro-82M** open-source TTS (Apache 2.0) on the Neural Engine via a Core ML Swift package; `AVSpeechSynthesizer` Premium voice as fallback | Free, on-device, faster than real time, so adaptive tours can be re-voiced while walking. Plays in background with an audio session. |
 | Local storage and cache | SwiftData | Free. Caches fetched places, stories and tours so a second visit is instant and offline. |
 | Source control and CI | GitHub, GitHub Actions (macOS runner builds) | Free for this repo's usage. CI is optional for the prototype. |
 
@@ -136,6 +136,9 @@ No app UI yet. A Swift command-line target or Playground that takes a lat/lng an
 - Run it for 5 places: Mike's front door, a downtown, a suburb, a park, the countryside.
 - **Go/no-go:** at least 5 eras with real content at 4 of the 5 places. If modern history is thin in suburbs, deep time and OSM have to carry it, and the product pitch should lean into "the ground under you".
 - Save the responses as fixtures.
+- **Precision check:** for each place, what is the narrowest detail found (ring 1 = within 25 m)? Target: a ring 1 or ring 2 detail at 4 of the 5 places.
+- **Weaving check:** hand-write the "pin to panorama" input for 3 details and run it through Foundation Models and one open-weights MLX model. Pick the writer that weaves best and passes the fact check.
+- **Voice check:** run Kokoro through two Swift packages on Mike's phone (speed, stability, quality). Listen next to Apple's Premium voice and one more expressive open model rendered on the Mac.
 
 ### Week 1: place view
 - SwiftUI app, MapKit map, current location, time scrubber, story cards from fixtures and then live APIs.
