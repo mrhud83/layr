@@ -4,7 +4,7 @@
 
 **Constraints:** native iPhone app, free tools only, no paid APIs, no server to run.
 
-This is a separate product track from the AR drops MVP in `docs/MVP_PLAN.md`. That plan uses Unity because of AR. This prototype needs no AR, so it is plain SwiftUI. AR ("see the 1890 street here") can come later.
+**This is a separate app** from Layr's AR drops (`docs/MVP_PLAN.md`): its own Xcode project, bundle ID, name and App Store listing, with no shared code or backend. It needs no AR, so it is plain SwiftUI rather than Unity. "Layr History" is a working name until it gets its own. The plan lives in this repo for now; move it to its own repository when the Xcode project is created (see section 9).
 
 ---
 
@@ -94,7 +94,7 @@ Notes:
 ## 5. App architecture
 
 ```
-ios/LayrHistory/
+LayrHistory/
   App/                 LayrHistoryApp.swift, root navigation
   Features/
     PlaceView/         Map + TimeScrubber + StoryCards
@@ -175,13 +175,13 @@ No app UI yet. A Swift command-line target or Playground that takes a lat/lng an
 
 ## 8. Out of scope for this prototype
 - Accounts, sharing, social, user-submitted stories.
-- AR view of the past (a natural next step that reuses the AR work in `prototype/`).
+- AR view of the past ("see the 1890 street here"). A possible later feature; it would be built fresh in this app, not shared with Layr's AR drops.
 - Android.
 - Recorded human narration and music.
 - Global coverage tuning beyond the US and Europe.
 
 ## 9. First steps
 1. Mike: confirm there is a Mac with Xcode 26 and an Apple Intelligence iPhone (15 Pro or later) for testing.
-2. Create `ios/LayrHistory` as a new Xcode project (SwiftUI, iOS 26) and sign it with the Personal Team.
+2. Create a new repository for the app (for example `layr-history`), move this plan into it, and create the Xcode project there (SwiftUI, iOS 26, its own bundle ID), signed with the Personal Team. The layout in section 5 is the repository's root.
 3. Build the Week 0 spike: six source adapters and a printer by era, run at 5 places.
 4. Review the spike output together and make the go/no-go call before building UI.
