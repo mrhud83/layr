@@ -16,7 +16,7 @@
 2. **Can it tell them well?** Would Mike tell it to a friend?
 3. **Can it have one ready every time the app opens?**
 
-**Done means:** at 8 of the 10 gold-set places, Mike opens the app and gets a story he rates *would tell a friend*, it starts within 3 seconds (from the shelf), and none of its claims fail the source check.
+**Done means:** at 8 of the 10 gold-set places, Mike opens the app and is greeted by a number one story he rates *dying to share*, it starts within 3 seconds (from the shelf), and none of its claims fail the source check.
 
 ## 2. Free toolchain
 
