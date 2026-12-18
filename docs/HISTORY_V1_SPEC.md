@@ -15,6 +15,14 @@ Open it anywhere and drag down through the ground under your feet to see what wa
 
 **Voice:** a natural, open-source AI voice (Kokoro) generated on the phone, so the tour can be rewritten on the fly as you move. No internet voice service, no cost.
 
+### Listen, Look, or both
+Every part of the app works in three ways. A switch at the top of the Dig screen (also on the Lock Screen controls) sets it, and the app remembers my choice:
+- **Listen:** audio-first, eyes up. Finds are narrated, the phone can stay in my pocket, and the screen can be off. Era sound beds play underneath. A gentle tap tells me a new find is starting.
+- **Look:** silent and visual, for museums, quiet places, or when I just want to read. Nothing is spoken. Each find appears as a **visual story**: the line in large type, then the evidence, scene, frame and trace as short panels I swipe or that advance as I walk, each over a slow pan and zoom of its old photo, map, survey drawing or paleo-globe. Quotes appear as quotes, with the source under them. New finds arrive with a haptic tap and, with the screen locked, a notification showing the line.
+- **Both (default):** narration with the same visual story on screen, and the spoken words shown as captions.
+
+Look mode doesn't generate any audio, which saves battery. Switching mid-find carries on from the same point: from audio to the matching panel, or from a panel to the matching sentence.
+
 ---
 
 ## Screens
@@ -89,7 +97,8 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
 - **I see:** a big depth gauge showing how far back in time I am, the current era, and "Next story in 180 m". The map shows my route and the story spots.
 - **The tour adjusts to where I go.** Layr writes and voices the next few stories just ahead of me rather than all at the start, so it can change course without a gap.
 - **Audio:** stories play by themselves when I reach each spot. Between stories, a quiet sound bed for the era (cart wheels, wind over ice, the sea) plays under the voice and fades in and out.
-- **Phone in pocket:** it keeps playing with the screen locked. The Lock Screen shows the era, the current story, and play, pause and skip.
+- **In Look mode** the walk is a silent visual tour: the next find's line and panels appear as I reach each spot, with a tap on the wrist or phone, and the map shows where the next one is.
+- **Phone in pocket (Listen or Both):** it keeps playing with the screen locked. The Lock Screen shows the era, the current story, and play, pause and skip.
 - **I can tap:** Pause, Skip, **Tell me more** (a longer version of the current story), or **End walk**.
 - **If I go off the route:** it doesn't nag. It re-plans the rest of the walk from where I am to fit the time I have left, swaps in stories along the new way, and tells me in one line ("New plan: we'll pass the old rail bridge instead"). If I keep going somewhere else, it follows me.
 - **If I linger** somewhere for more than a minute, it offers **Go deeper here**, which runs a short Explore here at that spot and then resumes the walk.
@@ -116,7 +125,7 @@ For a strong find that's nearby but not right here.
   - **Walk me there:** a walking route on the map, along streets and paths, with a glowing path on the ground in the camera view.
   - **Straight there:** just the bearing and distance, so I pick my own way.
   - **Not now:** back to where I was. It stays as an arrow on the map edge.
-- **As I head there, the story goes deeper** (approach mode). It's told in stages by distance, so each stage fits the walk:
+- **As I head there, the story goes deeper** (approach mode). It's told in stages by distance, so each stage fits the walk. In Listen mode each stage is narrated; in Look mode it appears as the next panel, pinned under the AR marker or on the map:
   - **Setting off:** the line: one sentence on what it is and why it matters.
   - **On the way:** the evidence and the scene, read as I go: the record, the quote, what stood there and who was there.
   - **Getting close:** the frame: its significance and how it fits the politics, economy and environment of its time. In a deep dig, Claude keeps reading about it in the background while I walk, so this part can include what it just found.
@@ -157,6 +166,7 @@ For a strong find that's nearby but not right here.
 - **Adapts as I go:** re-plans the walk when I leave the route, offers "Go deeper here" when I linger, and has a Wander mode with no route
 - Stories built from the narrowest local detail out to the bigger picture of the time, with sources for every fact
 - Open-source AI voice (Kokoro) generated on the phone; Apple's built-in voice as a backup
+- **Listen, Look or Both** for everything: narrated, silent visual stories with panels over archival images, or both with captions
 - Locked-screen playback with Lock Screen controls
 - **Live dig:** filling column, dig log, narration that starts with the first strong find
 - **Show me:** AR pointer to nearby finds with direction and distance, Walk me there or Straight there, and approach mode that goes deeper as I get closer
@@ -179,5 +189,5 @@ For a strong find that's nearby but not right here.
 - More expressive voices and multiple narrators (testing them is in the plan's Week 0)
 
 ## Needs checking on your phone
-- **Claude API key:** typed into the app's settings once, kept in the iPhone Keychain. Writing and deep digs use it, and cost a little per use on Mike's API account.
+- **Claude API key:** typed into the app's settings once, kept in the iPhone Keychain. Haiku 5.5 reads and extracts, Sonnet 5.5 writes, and Opus 5.5 only plans deep digs and walks. Each use costs a little on Mike's API account; settings show a running total and a monthly cap.
 - The Mac is only for installing the app on the phone, with Xcode 26 (free). Everything else happens on the phone.

@@ -80,7 +80,7 @@ Long texts are broken into **atomic claims**. Each claim gets:
 - **the narrowest place it's about.** A claim that says "at the corner of King and Fairfax" is geocoded to that corner (ring 1 or 2), not left at the article's town-level pin. This geo-resolution of mentions is what makes finds hyper-local.
 - the entities in it (people, buildings, organisations)
 
-Extraction is done by **Claude** (Mike's API key, Claude Opus 5.5) with structured output. In a deep dig, Claude also follows the heavy leads itself with web search and web fetch, limited to approved source sites (see `HISTORY_STORY_ENGINE.md` section 6).
+Extraction is done by **Claude Haiku 5.5** (Mike's API key) with structured output; deep digs are orchestrated by Claude Opus 5.5. In a deep dig, Claude also follows the heavy leads itself with web search and web fetch, limited to approved source sites (see `HISTORY_STORY_ENGINE.md` section 6).
 
 ### 5. Verify
 - Merge the same claim from different sources. Two independent sources raise confidence.

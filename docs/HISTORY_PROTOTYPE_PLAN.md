@@ -29,7 +29,7 @@ Three questions decide whether the idea works. The prototype answers them and no
 | UI | SwiftUI | Free. |
 | Map, drawing, walking routes | MapKit for SwiftUI, `MKDirections` (walking) | Free, no key, no quota at prototype scale. |
 | Location and triggers | Core Location (`CLLocationUpdate`, `CLMonitor` circular conditions) | Free. Background location so the tour keeps playing with the screen locked. |
-| Story writing, extraction, deep reading | **Claude API** with Mike's key, **Claude Opus 5.5**: streaming, structured output, web search and web fetch for the deep dig | Pay-per-use on Mike's API account (not free). Called over HTTPS from Swift with `URLSession`; there's no official Swift SDK. The key is typed into the app once and kept in the iPhone Keychain, never in the repository. Before anyone else gets the app, calls move behind a small proxy so the key isn't on other people's phones. Offline fallback: plain templates. |
+| Story writing, extraction, deep reading | **Claude API** with Mike's key: **Opus 5.5 orchestrates** deep digs and walk plans, **Sonnet 5.5 writes**, **Haiku 5.5 extracts**; streaming, structured output, web search and web fetch for the deep dig | Pay-per-use on Mike's API account (not free). Called over HTTPS from Swift with `URLSession`; there's no official Swift SDK. The key is typed into the app once and kept in the iPhone Keychain, never in the repository. Before anyone else gets the app, calls move behind a small proxy so the key isn't on other people's phones. Offline fallback: plain templates. |
 | Voice | **Kokoro-82M** open-source TTS (Apache 2.0) on the Neural Engine via a Core ML Swift package; `AVSpeechSynthesizer` Premium voice as fallback | Free, on-device, faster than real time, so adaptive tours can be re-voiced while walking. Plays in background with an audio session. |
 | Local storage and cache | SwiftData | Free. Caches fetched places, stories and tours so a second visit is instant and offline. |
 | Source control and CI | GitHub, GitHub Actions (macOS runner builds) | Free for this repo's usage. CI is optional for the prototype. |
@@ -138,7 +138,7 @@ The research engine is the heart of the product, so it comes first and gets meas
 - **Gold set:** 10 places with the 5 finds a great guide would tell, hand-listed (Mike's street, Old Town Alexandria, Mount Vernon, a downtown, a suburb, a park, a rural crossroads, three outside the US).
 - **Go/no-go:** a ring 1 or ring 2 find and at least 5 layers with real content at 7 of the 10 places.
 - **Voice check:** Kokoro through two Swift packages on Mike's phone, against Apple's Premium voice and one expressive open model on the Mac.
-- **Writer check:** 10 real finds written by Claude against the style and fact checks. Mike rates them, and the ratings set the prompt's before/after examples. Measure time to first spoken sentence with streaming.
+- **Writer check:** 10 real finds written by Sonnet 5.5 against the style and fact checks. Mike rates them, and the ratings set the prompt's before/after examples. Measure time to first spoken sentence with streaming, and the real cost per find and per dig.
 - Save every response as fixtures.
 
 ### Phase 1: research depth (2 weeks)

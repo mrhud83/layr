@@ -90,7 +90,17 @@ A deep exploration of one spot is the same engine with time instead of distance:
 - **Output:** the script, with each sentence tagged with the fact IDs it uses.
 - **Check:** every name, date and number in the script must appear in its tagged facts. If the check fails, the model gets one retry, then Layr falls back to a template that stitches the source sentences together.
 - **Which model: Claude through Mike's Claude API key, for the prototype.** It writes the finds, extracts claims from long texts, and runs the deep dig's reading (section 6).
-  - Model: **Claude Opus 5.5** (`claude-opus-5-5`), with adaptive thinking. Requests go out with server-side refusal fallbacks switched on.
+  - **Three models, each for the job it's cheapest at:**
+
+    | Job | Model | Why |
+    |---|---|---|
+    | **Orchestrate** the deep dig: choose which leads to chase, pick the threads, judge significance, plan walks and Explore here chapters | **Claude Opus 5.5** (`claude-opus-5-5`) | The judgement calls. It runs a few times per deep dig or walk plan, not per find, and only in deep digs and walk planning |
+    | **Write** every find's script and approach-mode stages | **Claude Sonnet 5.5** (`claude-sonnet-5-5`), low to medium effort | Good, plain prose at about half Opus's price; most calls are this |
+    | **Extract** claims from texts, tag them with dates and places, and do quick scoring | **Claude Haiku 5.5** (`claude-haiku-5-5`) | High-volume reading at a small fraction of the cost |
+
+  - **Quick digs don't use Opus at all:** Haiku extracts, the phone's own scoring ranks the finds, and Sonnet writes. Opus only joins for a deep dig (power sessions, "Dig deeper") and for planning walks.
+  - **Rough cost** (to be measured in Phase 0, not yet checked): a written find is around one US cent with the cached prompt. A quick dig of a spot is a few cents. A deep dig with Opus orchestrating and web reading is likely tens of cents, plus web search fees. The app shows a running total in settings, with a monthly cap.
+  - Opus and Sonnet requests go out with server-side refusal fallbacks switched on (`fallbacks: "default"`).
   - **Streaming:** the script streams back sentence by sentence, so Kokoro starts voicing the first sentence while the rest is still being written. That's what makes the narrator start talking within seconds.
   - **Structured output** (`output_config.format`) returns the script with fact IDs per sentence, so the fact check is mechanical.
   - **Prompt caching:** the long, unchanging part (the voice rules, the before/after examples, the output schema) sits first in the prompt and is cached, so each find only pays for its own facts.
@@ -121,7 +131,7 @@ A deep exploration of one spot is the same engine with time instead of distance:
 
 ## 6. Claude in the deep dig
 
-For power sessions and "Dig deeper", Claude can do the reading the phone can't do quickly. It uses Anthropic's **web search and web fetch tools**, which run on Anthropic's servers, not on the phone:
+For power sessions and "Dig deeper", Claude can do the reading the phone can't do quickly. **Opus 5.5** plans the dig and hands each lead to a **Haiku 5.5** reader; **Sonnet 5.5** writes what comes back. It uses Anthropic's **web search and web fetch tools**, which run on Anthropic's servers, not on the phone:
 - **Leads:** the phone sends a lead (a building, a person, a street name, a heritage ID) plus the list of approved source sites (Library of Congress, National Archives / Founders Online, Chronicling America, NPS, Wikipedia, state historic registers). Claude searches and reads only those sites (`allowed_domains`).
 - **What comes back:** atomic claims as structured output, each with the source URL and the verbatim quote it came from, which become facts like any other.
 - **Why it matters:** long survey records, nomination PDFs and newspaper pages are exactly where hyper-local details live, and this lets the phone use them live without downloading or parsing them.
