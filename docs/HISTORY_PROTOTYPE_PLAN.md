@@ -129,37 +129,39 @@ struct Tour { let route: MKPolyline; let duration: TimeInterval; let stops: [Tou
 
 ---
 
-## 6. Build plan (solo, evenings and weekends; about 4 to 5 weeks)
+## 6. Build plan (solo, evenings and weekends; about 9 to 11 weeks)
 
-### Week 0: spike the content question (3 to 4 days)
-No app UI yet. A Swift command-line target or Playground that takes a lat/lng and prints every fact from every source, grouped by era.
-- Run it for 5 places: Mike's front door, a downtown, a suburb, a park, the countryside.
-- **Go/no-go:** at least 5 eras with real content at 4 of the 5 places. If modern history is thin in suburbs, deep time and OSM have to carry it, and the product pitch should lean into "the ground under you".
-- Save the responses as fixtures.
-- **Precision check:** for each place, what is the narrowest detail found (ring 1 = within 25 m)? Target: a ring 1 or ring 2 detail at 4 of the 5 places.
-- **Weaving check:** hand-write the "pin to panorama" input for 3 details and run it through Foundation Models and one open-weights MLX model. Pick the writer that weaves best and passes the fact check.
-- **Voice check:** run Kokoro through two Swift packages on Mike's phone (speed, stability, quality). Listen next to Apple's Premium voice and one more expressive open model rendered on the Mac.
+The research engine is the heart of the product, so it comes first and gets measured before any screens are built. Details are in `HISTORY_RESEARCH_ENGINE.md`.
 
-### Week 1: place view
-- SwiftUI app, MapKit map, current location, time scrubber, story cards from fixtures and then live APIs.
-- Template writer only (no LLM yet). Sources sheet on each card.
+### Phase 0: research spike (1 week)
+- `LayrResearch` Swift package plus the `layr-research` macOS CLI. Locate, tier 1 gather, rings, and a printout of candidate finds by layer for any lat/lng.
+- **Gold set:** 10 places with the 5 finds a great guide would tell, hand-listed (Mike's street, Old Town Alexandria, Mount Vernon, a downtown, a suburb, a park, a rural crossroads, three outside the US).
+- **Go/no-go:** a ring 1 or ring 2 find and at least 5 layers with real content at 7 of the 10 places.
+- **Voice check:** Kokoro through two Swift packages on Mike's phone, against Apple's Premium voice and one expressive open model on the Mac.
+- **Writer check:** 5 real finds written by Foundation Models and by one open-weights MLX model, with the style and fact checks. Mike rates them.
+- Save every response as fixtures.
 
-### Week 2: draw a walk and build the tour
-- Freehand drawing, snapping, duration and pace.
-- TourBuilder (collect, score, fit, order) with unit tests on fixtures: "a 20 minute route gives 8 to 12 stops, no overlaps, narration below 75% of the time".
+### Phase 1: research depth (2 weeks)
+- Follow leads (names, named-after, "was here", people, heritage records), claim extraction with geo-resolution, verify, and the five-test scoring.
+- Gold-set metrics in the CLI: recall, discovery rate, precision, speed and requests per spot.
+- First deep runs over Old Town and Mount Vernon with tier 3 sources. A find review page for Mike.
 
-### Week 3: audio and walking
-- Narrator, background audio and location, `CLMonitor` triggers, Now Playing, pocket mode.
-- Walk test #1 in the real world. Log every trigger: when it fired, the distance to the anchor, and whether the story was late or early.
+### Phase 2: the Dig (1 to 2 weeks)
+- SwiftUI app: first sentence, map plus core column, layers, spotlight seams, haptics, finds with closeness marks, Find cards with Sources.
+- Live research on the phone with tile cache and progressive results.
 
-### Week 4: stories that are a pleasure to hear
-- Foundation Models writer with the fact-grounding prompt and output check; template fallback.
-- Era drift arc, deep-time filler, Collection view, Wikimedia images.
-- Walk tests #2 and #3 in contrasting places. Fact-check every story heard against its sources.
+### Phase 3: listening (2 weeks)
+- Kokoro narrator, background audio, Lock Screen controls, era sound beds.
+- Explore here, then walks: suggested and drawn, with re-planning, Go deeper here, and Wander mode. Stories are written and voiced ahead of the listener.
+- Walk test #1. Log trigger timing.
 
-### Week 5 (buffer): fix what the walks showed; record a demo video.
+### Phase 4: power sessions and sharing (1 to 2 weeks)
+- Review, curate walks, render audio, and publish place packs for Mount Vernon and Old Town. Pack download and the power-session banner.
+- Share a find: clip and card with a privacy-safe place name.
 
----
+### Phase 5: field tests and polish (1 week)
+- Walk tests in Mike's area, at both power sessions, and at one unfamiliar place. Mike rates every find heard and fact-checks the spotlight ones.
+- Fix, tune scoring from the ratings, and record a demo video.
 
 ## 7. Risks
 

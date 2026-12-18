@@ -99,6 +99,12 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
 ### 7. History list
 - My past walks and places I dug, newest first. Tap one to see its stories again.
 
+### 8. Power sessions (famous places)
+- **When I'm at or near a famous place** that has one (v1: **Mount Vernon** and **Old Town Alexandria**), a banner appears: *"Power session: Mount Vernon · 60 finds · 3 walks"*.
+- **I tap it:** it downloads the place pack (about 20 to 40 MB) so it works with poor signal, then shows the session: its walks (e.g. 20 / 45 / 90 min), a dense map of finds, and Explore here.
+- **What's different:** many more finds, almost all within a few steps; curated walks around threads; primary sources such as letters, diaries, survey drawings and old newspapers read out word for word; pre-recorded audio checked by ear. Finds carry a small ★ label.
+- **What's the same:** the same Dig column, layers, deep time, Find cards, sharing and walking screens.
+
 ---
 
 ## A walk from start to finish (example)
@@ -135,6 +141,8 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
 - Locked-screen playback with Lock Screen controls
 - Walk complete summary and a simple history list
 - On-device story writing, with a plain-text fallback
+- Live research engine on the phone: precision rings, lead-following, claim checking, scoring (see `HISTORY_RESEARCH_ENGINE.md`)
+- **Power sessions for Mount Vernon and Old Town Alexandria**, researched and reviewed in advance
 
 ## Deferred (after v1)
 - **Then and now:** old photos faded over the live camera
@@ -145,7 +153,8 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
 - Accounts, sharing walks with friends, user-submitted stories
 - Offline download of whole areas
 - Android, recorded human narration, other languages
-- Old newspaper and fire-insurance-map details (very local, but slow to process: see the story engine doc)
+- Old newspaper, survey and fire-insurance-map details in **live** research. They're used in power sessions from v1, but are too slow for the phone.
+- More power sessions, and contributions from local experts
 - More expressive voices and multiple narrators (testing them is in the plan's Week 0)
 
 ## Needs checking on your phone
