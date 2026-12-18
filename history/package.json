@@ -1,0 +1,12 @@
+{
+  "name": "layr-history",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=esm --minify --target=safari16 --outfile=../prototype/history/app.js"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "esbuild": "^0.28.2"
+  }
+}

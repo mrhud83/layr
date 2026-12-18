@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f5f1ea" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#151412" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Layr" />
+    <title>Layr</title>
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="icon.svg" />
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <button id="worldBtn" class="icon" aria-label="Your world" title="Your world">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1.6" /><circle cx="12" cy="12" r="6" fill="none" /><circle cx="12" cy="12" r="10" fill="none" /></svg>
+      </button>
+      <p id="placeLabel" class="place"></p>
+      <button id="settingsBtn" class="icon" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
+      </button>
+    </header>
+
+    <nav id="eras" class="eras" aria-label="Era"></nav>
+
+    <main id="stage"></main>
+
+    <div id="toast" class="toast" hidden></div>
+
+    <section id="welcome" class="sheet welcome" hidden>
+      <div class="sheet-inner">
+        <p class="mark">Layr</p>
+        <h1>The most remarkable thing that ever happened where you're standing.</h1>
+        <p class="sub">Open it anywhere. It finds the story, tells it to you, and keeps it. Over time, the places you know turn out to hold far more than you thought.</p>
+        <form id="welcomeForm">
+          <label for="welcomeKey">Your Claude API key</label>
+          <input id="welcomeKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…" />
+          <p class="fine">Kept only on this phone and sent only to Claude.</p>
+          <div class="actions">
+            <button class="primary" type="submit">Begin here</button>
+            <button id="welcomeSample" type="button">Try Old Town, Alexandria</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section id="world" class="sheet" hidden>
+      <div class="sheet-inner">
+        <div class="sheet-head"><h2>Your world</h2><button class="link" data-close>Done</button></div>
+        <p id="worldStats" class="sub"></p>
+        <div id="worldMap"></div>
+        <ul id="worldList" class="entries"></ul>
+      </div>
+    </section>
+
+    <section id="settings" class="sheet" hidden>
+      <div class="sheet-inner">
+        <div class="sheet-head"><h2>Settings</h2><button class="link" data-close>Done</button></div>
+        <label class="row"><span>Read stories aloud</span><input id="voiceToggle" type="checkbox" /></label>
+        <fieldset class="row seg">
+          <legend>Story length</legend>
+          <label><input type="radio" name="length" value="short" />1 min</label>
+          <label><input type="radio" name="length" value="standard" />3 min</label>
+          <label><input type="radio" name="length" value="long" />8 min</label>
+        </fieldset>
+        <label class="stack" for="keyInput"><span>Claude API key</span>
+          <input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" />
+        </label>
+        <p class="fine">Each new place costs a few cents of research and writing on your Claude account. Stories you've already found are kept on this phone and cost nothing to revisit.</p>
+        <div class="actions">
+          <button id="refreshPlace">Look again here</button>
+          <button id="samplePlace">Try Old Town, Alexandria</button>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
