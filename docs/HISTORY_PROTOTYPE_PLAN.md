@@ -129,7 +129,7 @@ struct Tour { let route: MKPolyline; let duration: TimeInterval; let stops: [Tou
 
 ---
 
-## 6. Build plan (solo, evenings and weekends; about 9 to 11 weeks)
+## 6. Build plan (solo, evenings and weekends; about 11 to 13 weeks)
 
 The research engine is the heart of the product, so it comes first and gets measured before any screens are built. Details are in `HISTORY_RESEARCH_ENGINE.md`.
 
@@ -146,8 +146,10 @@ The research engine is the heart of the product, so it comes first and gets meas
 - Gold-set metrics in the CLI: recall, discovery rate, precision, speed and requests per spot.
 - Deep dig with Claude web search and fetch on approved sites; first runs at Old Town and Mount Vernon from the phone. Great / fine / cut on every find.
 
-### Phase 2: the Dig (1 to 2 weeks)
-- SwiftUI app: first sentence, map plus core column, layers, spotlight seams, haptics, finds with closeness marks, Find cards with Sources.
+### Phase 2: the Time Window and the Dig (3 to 4 weeks)
+- **Time Window:** terrain mesh from AWS Terrain Tiles, Core Motion camera, RealityKit with stylized shader-graph materials, swipe between eras, the era strip, markers, look-down overview, and AR markers mode. Week 1: terrain and markers in one style. Week 2: era worlds and transitions. Week 3: placement from finds, ice and deep-time environments, polish.
+- **Blender asset kits** (Mike) in parallel: buildings by era, vegetation by biome, ice and water, animal silhouettes.
+- Map view: first sentence, map plus core column, layers, spotlight seams, haptics, finds with closeness marks, Find cards with Sources.
 - Live research on the phone with tile cache and progressive results: the filling column, the dig log, and narration from the first strong find.
 - **Show me:** AR pointer to nearby finds (direction, distance, Walk me there or Straight there) and approach mode. ARKit world tracking aligned to compass heading, positions from GPS, using the same approach as Layr's AR overlay.
 

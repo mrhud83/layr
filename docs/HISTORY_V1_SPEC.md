@@ -7,7 +7,7 @@ Plain-language spec for sign-off before building. It assumes the recommended cho
 ---
 
 ## The app in one line
-Open it anywhere and drag down through the ground under your feet to see what was here, from today back millions of years. Then listen, in one of two ways:
+Open it anywhere and look around: the phone becomes a **Time Window**, an illustrated view of the land around you as it was, on the real terrain. Swipe to slide further back in time, from today to the dinosaurs and beyond. Turn to see where the historical finds are around you, and look down to learn about the ground you're standing on. Then go deeper in one of two ways:
 - **Explore here:** a deep audio exploration of the exact spot you're standing on. It starts with the smallest, most specific detail and widens out to the bigger story of the time.
 - **Walk:** a planned walk (suggested or drawn) whose audio tour adjusts to where you actually go.
 
@@ -16,7 +16,7 @@ Open it anywhere and drag down through the ground under your feet to see what wa
 **Voice:** a natural, open-source AI voice (Kokoro) generated on the phone, so the tour can be rewritten on the fly as you move. No internet voice service, no cost.
 
 ### Listen, Look, or both
-Every part of the app works in three ways. A switch at the top of the Dig screen (also on the Lock Screen controls) sets it, and the app remembers my choice:
+Every part of the app works in three ways. A switch in the Time Window (also on the Lock Screen controls) sets it, and the app remembers my choice:
 - **Listen:** audio-first, eyes up. Finds are narrated, the phone can stay in my pocket, and the screen can be off. Era sound beds play underneath. A gentle tap tells me a new find is starting.
 - **Look:** silent and visual, for museums, quiet places, or when I just want to read. Nothing is spoken. Each find appears as a **visual story**: the line in large type, then the evidence, scene, frame and trace as short panels I swipe or that advance as I walk, each over a slow pan and zoom of its old photo, map, survey drawing or paleo-globe. Quotes appear as quotes, with the source under them. New finds arrive with a haptic tap and, with the screen locked, a notification showing the line.
 - **Both (default):** narration with the same visual story on screen, and the spoken words shown as captions.
@@ -30,10 +30,21 @@ Look mode doesn't generate any audio, which saves battery. Switching mid-find ca
 ### 1. First open
 - **I see:** a request for location ("Layr uses your location to tell you the history of exactly where you're standing"), then a short wait while it looks around ("Digging…").
 - **Then:** one big sentence about this exact spot, e.g. *"300 million years ago, this spot was the floor of a warm, shallow sea."*
-- **I tap:** "Dig deeper ↓". It goes to the Dig screen.
-- After the first time, the app opens straight to Dig, still with a new first sentence for wherever I am.
+- **I tap:** "Look around". It opens the Time Window.
+- After the first time, the app opens straight to the Time Window, still with a new first sentence for wherever I am.
 
-### 2. Dig (home screen)
+### 2. Time Window (home screen)
+Full details are in `HISTORY_TIME_WINDOW.md`.
+- **I see:** an illustrated, 360° view of where I'm standing, drawn on the real terrain, so the hills, valleys and mountains on the horizon are where they really are. It isn't the camera.
+- **I move the phone around** and the view turns with me, like looking through a window.
+- **I swipe down** to slide one layer further back in time. The world redraws in that era's style: in 1890, only the buildings that existed then, plus the mill and rail line from the records; in the Ice Age, the ice sheet surface (I'm standing on it, maybe hundreds of metres above today's ground); in the age of dinosaurs, a shallow sea floor or a fern floodplain, depending on what the rock says. Swipe up to come back. An **era strip** on the right edge shows where I am.
+- **Markers** float in the real direction and distance of each find in that era. Point at one to see its line and distance; tap it to play or read it, or to **Show me** the way there. Spotlight finds glow gold. Finds behind a hill show as a dotted outline.
+- **I look down** and the ground opens into the core column under my feet, with the **overview of where I'm standing**, to play or read. The **Overview** button gives the same thing at any time.
+- **Camera button:** **AR markers** mode. The live camera replaces the illustration and only the markers stay, in the same places.
+- **Map button:** the map view (screen 2b), for walks and routes.
+- **Everything fills in live:** objects fade into the scene as the dig finds them.
+
+### 2b. Map view (with the core column)
 - **I see:** the map in the top half with my blue dot in the middle. The bottom half is a column of ground layers under the dot, like a cut through the earth. The top layer is labelled **Today**. The column goes all the way down: living memory, the industrial age, settlers, first peoples, the Ice Age, the age of mammals, **the age of dinosaurs**, before the dinosaurs, and the oldest rock on Earth (full list in `HISTORY_LAYERS.md`).
 - **It digs live, in front of me.** Within a second the deep layers fill in at the bottom. Then the human layers fill from the top as each source answers, finds rise into their layers with a soft tap, and spotlight seams turn gold. A one-line **dig log** under the map says what it's checking: *"OpenStreetMap: 14 historic features within 300 m · Following 'Pruett Street', named after Samuel Pruett…"*
 - **It starts telling me straight away.** As soon as there's one strong find, the narrator tells it while the dig carries on. Stronger finds queue up after it.
@@ -119,7 +130,7 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
 
 ### 9. Show me: AR pointer to a nearby find
 For a strong find that's nearby but not right here.
-- **I tap Show me** (on a hidden-history pin, a nearby-find arrow, or a Find card). The camera opens with Layr's AR overlay.
+- **I tap Show me** (on a Time Window marker, a hidden-history pin, a nearby-find arrow, or a Find card). It opens in whichever view I was using: the Time Window illustration, or AR markers mode with the camera.
 - **I see:** a marker floating in the exact direction of the site, with its name, its era and the distance ("Pruett's mill dam · 1834 · 240 m"). If it's off screen, an arrow at the edge shows which way to turn. As I turn and walk, the marker stays fixed on the site.
 - **I choose how to get there:**
   - **Walk me there:** a walking route on the map, along streets and paths, with a glowing path on the ground in the camera view.
@@ -154,7 +165,8 @@ For a strong find that's nearby but not right here.
 
 ## In v1
 - First-open sentence about my exact spot
-- Dig screen: the full layer column down to the oldest rock, spotlight layers, haptic clicks, era headlines, finds with closeness marks
+- **Time Window:** illustrated 360° view on real terrain that turns with the phone, swipe through all layers, era-styled procedural worlds placed from the records, markers in real directions, look down for the core column and overview, and AR markers mode
+- Map view: the full layer column down to the oldest rock, spotlight layers, haptic clicks, era headlines, finds with closeness marks
 - The dinosaur layer (where my spot was, what it was like, nearest finds, the asteroid day), the Ice Age layer, and missing pages
 - The map changing by era: today, ice age and the drifting globe; old maps where free ones exist (mainly the US)
 - Find cards with Listen, Sources and **Share a find** (clip and card, privacy-safe place name)
