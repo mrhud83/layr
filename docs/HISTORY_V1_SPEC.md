@@ -35,14 +35,16 @@ Look mode doesn't generate any audio, which saves battery. Switching mid-find ca
 
 ### 2. Time Window (home screen)
 Full details are in `HISTORY_TIME_WINDOW.md`.
-- **I see:** an illustrated, 360° view of where I'm standing, drawn on the real terrain, so the hills, valleys and mountains on the horizon are where they really are. It isn't the camera.
+- **I see:** an illustrated, 360° view of where I'm standing, drawn over the real terrain, so the hills, valleys and mountains on the horizon are exactly where they really are. It isn't the camera, but it runs on the same AR tracking, so **nothing drifts or swims**: markers stay locked to their real places as I turn and walk.
 - **I move the phone around** and the view turns with me, like looking through a window.
-- **I swipe down** to slide one layer further back in time. The world redraws in that era's style: in 1890, only the buildings that existed then, plus the mill and rail line from the records; in the Ice Age, the ice sheet surface (I'm standing on it, maybe hundreds of metres above today's ground); in the age of dinosaurs, a shallow sea floor or a fern floodplain, depending on what the rock says. Swipe up to come back. An **era strip** on the right edge shows where I am.
-- **Markers** float in the real direction and distance of each find in that era. Point at one to see its line and distance; tap it to play or read it, or to **Show me** the way there. Spotlight finds glow gold. Finds behind a hill show as a dotted outline.
+- **I swipe down** to slide one layer further back in time. The illustration redraws in that era's style (an engraving for the 1890s, cold watercolour for the Ice Age), with that era's water, sky and big shapes: the ice sheet above me, or the sea over my head when the rock says it was sea. Swipe up to come back. An **era strip** on the right edge shows where I am.
+- **Each layer tells its story:** when I arrive in a layer, a 30 to 60 second **layer story** tells me what this exact place was in that era, and points out the finds around me ("the mill dam to the east, the ferry landing behind you…"). Play or read.
+- **Markers** are small illustrated vignettes in the real direction and distance of each find in that era, made from the find's own photo, drawing or map. Point at one to see its line and distance. Tap it for the find's story, **Go deeper**, or **Show me** the way there. Spotlight finds glow gold.
 - **I look down** and the ground opens into the core column under my feet, with the **overview of where I'm standing**, to play or read. The **Overview** button gives the same thing at any time.
-- **Camera button:** **AR markers** mode. The live camera replaces the illustration and only the markers stay, in the same places.
+- **Go deeper on anything:** the overview, a layer story or a find opens a focused deep dig on that subject, as chapters, with follow-up chips (*"Who was Samuel Pruett?"*, *"What happened to the mill?"*) built from what the research actually found. It keeps going as far as the sources go, then says so.
+- **Camera button:** the live camera replaces the illustration; the markers stay exactly where they were.
 - **Map button:** the map view (screen 2b), for walks and routes.
-- **Everything fills in live:** objects fade into the scene as the dig finds them.
+- **Everything fills in live:** markers fade in as the dig finds them.
 
 ### 2b. Map view (with the core column)
 - **I see:** the map in the top half with my blue dot in the middle. The bottom half is a column of ground layers under the dot, like a cut through the earth. The top layer is labelled **Today**. The column goes all the way down: living memory, the industrial age, settlers, first peoples, the Ice Age, the age of mammals, **the age of dinosaurs**, before the dinosaurs, and the oldest rock on Earth (full list in `HISTORY_LAYERS.md`).
@@ -165,7 +167,9 @@ For a strong find that's nearby but not right here.
 
 ## In v1
 - First-open sentence about my exact spot
-- **Time Window:** illustrated 360° view on real terrain that turns with the phone, swipe through all layers, era-styled procedural worlds placed from the records, markers in real directions, look down for the core column and overview, and AR markers mode
+- **Time Window:** illustrated 360° view over real terrain, held in place by an always-on AR session; swipe through all layers in 9 era styles; a layer story for each era; illustrated markers in real directions; look down for the core column and overview; camera view with the same markers
+- **Go deeper** on any story: a focused deep dig delivered as chapters, with follow-up chips and primary sources
+- (3D objects of the past come after v1)
 - Map view: the full layer column down to the oldest rock, spotlight layers, haptic clicks, era headlines, finds with closeness marks
 - The dinosaur layer (where my spot was, what it was like, nearest finds, the asteroid day), the Ice Age layer, and missing pages
 - The map changing by era: today, ice age and the drifting globe; old maps where free ones exist (mainly the US)

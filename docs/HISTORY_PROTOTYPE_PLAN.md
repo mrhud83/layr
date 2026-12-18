@@ -129,7 +129,7 @@ struct Tour { let route: MKPolyline; let duration: TimeInterval; let stops: [Tou
 
 ---
 
-## 6. Build plan (solo, evenings and weekends; about 11 to 13 weeks)
+## 6. Build plan (solo, evenings and weekends; about 10 to 12 weeks)
 
 The research engine is the heart of the product, so it comes first and gets measured before any screens are built. Details are in `HISTORY_RESEARCH_ENGINE.md`.
 
@@ -146,9 +146,9 @@ The research engine is the heart of the product, so it comes first and gets meas
 - Gold-set metrics in the CLI: recall, discovery rate, precision, speed and requests per spot.
 - Deep dig with Claude web search and fetch on approved sites; first runs at Old Town and Mount Vernon from the phone. Great / fine / cut on every find.
 
-### Phase 2: the Time Window and the Dig (3 to 4 weeks)
-- **Time Window:** terrain mesh from AWS Terrain Tiles, Core Motion camera, RealityKit with stylized shader-graph materials, swipe between eras, the era strip, markers, look-down overview, and AR markers mode. Week 1: terrain and markers in one style. Week 2: era worlds and transitions. Week 3: placement from finds, ice and deep-time environments, polish.
-- **Blender asset kits** (Mike) in parallel: buildings by era, vegetation by biome, ice and water, animal silhouettes.
+### Phase 2: the Time Window and the Dig (3 weeks)
+- **Time Window:** always-on ARKit session (geo tracking where available, heading smoothing, manual nudge) with the camera image hidden; illustrated terrain from AWS Terrain Tiles drawn from the AR camera pose; 9 era styles as RealityKit shader-graph materials; swipe between eras; the era strip; illustrated markers anchored in the AR session; look-down overview; the camera toggle. Week 1: AR-locked terrain and markers in one style. Week 2: era styles, water, ice and sea, transitions. Week 3: layer stories, Go deeper, polish.
+- **Phase 0 add-ons:** confirm geo tracking coverage at the test places, and try the skyline lock.
 - Map view: first sentence, map plus core column, layers, spotlight seams, haptics, finds with closeness marks, Find cards with Sources.
 - Live research on the phone with tile cache and progressive results: the filling column, the dig log, and narration from the first strong find.
 - **Show me:** AR pointer to nearby finds (direction, distance, Walk me there or Straight there) and approach mode. ARKit world tracking aligned to compass heading, positions from GPS, using the same approach as Layr's AR overlay.
