@@ -66,6 +66,13 @@ Every story ends the same way: **what it changes about how you see this place**,
 - **Every time after that,** the next best story about where I am, never one I've heard. At home that works through the place's best stories in order; when I travel, the new place's number one comes first.
 - **Era chips** along the top: **Surprise me** (default) · Living memory · 1800s · Colonial · First peoples · Ice Age · Dinosaurs · Deep time. They adapt to the region. Tapping one swaps in the best story from that era.
 
+### 3.1b Wild facts about this spot
+Below the story, a scrolling list of **wild facts**: quick, one- or two-sentence hits about this same narrow area, each one true, sourced and surprising.
+- Each shows its **era**, **how close** (*"Right here"*, *"80 m"*, *"on this block"*) and a small source mark. For example (illustrative): *"The hill behind the school is made of the rubble from the 1910s demolition of the old market. · 1910s · 150 m"*
+- **Tap one** to see its source and a short paragraph. If there's more to it, a **Tell me the whole story** button turns it into a full story.
+- They come from the same story hunt: the seeds that are remarkable but don't need three minutes. The list grows as the hunt finds more, with a soft tap when a new one arrives.
+- The era chips filter the list too. Facts I've seen are marked, and new ones go to the top.
+
 ### 3.2 Listening or reading
 - **Play:** the story is narrated (Kokoro voice) with a quiet era sound bed. The screen shows the title, a slow pan over an archival image (a photo, map, drawing or record) where one exists, and captions. It keeps playing with the screen locked, with Lock Screen controls.
 - **Read:** the same story as text, set beautifully, with the images in place and quotes set as quotes. Sources at the bottom.
@@ -96,7 +103,7 @@ The research engine (`HISTORY_RESEARCH_ENGINE.md`) still does the gathering, but
 1. **Gather** (Haiku 5.5 and the phone): sources from the precision rings, starting at about 100 m and widening only until a story passes: Wikipedia, Wikidata, OpenStreetMap, heritage records, fossil and geology databases, and in deeper digs, newspapers, letters and survey records.
 2. **Spot story seeds** (Haiku 5.5): anything that could make someone see the place differently. A human event (*"arrested for sitting in the library"*, *"the ferry sank"*), a hidden layer (*"built on the filled-in canal"*, *"the stream was put in a culvert in 1910"*), a land revelation (*"the hill is a former landfill"*), a scale or deep-time fact, a surprising cause.
 3. **Pick and plan** (Opus 5.5): score the seeds on the two questions and the ranking in section 1, keep a ranked list for the place and the best per era, then chase the leads that make the story complete: who the people were, what happened next, first-hand quotes. It produces a **beat sheet** in the shape that suits the story (section 2), each beat with its sources.
-4. **Write** (Sonnet 5.5): the script from the beat sheet, in the documentary voice, streamed so narration starts within seconds. The style check and fact check from the story engine doc run on every script.
+4. **Write** (Sonnet 5.5): each wild fact as one or two plain sentences with its source, and each story's script from the beat sheet, in the documentary voice, streamed so narration starts within seconds. The style check and fact check from the story engine doc run on every script.
 5. **Keep a shelf ready:** the hardest part of a great story is the research, which can take a minute or two. So Layr keeps **3 to 5 finished stories ready per era** for the current area. It refills in the background after each story, and when I arrive in a new area (iOS significant location change). Opening the app is then instant.
 6. **First ever open, in a new place:** the first story takes up to about a minute. The screen says plainly what it's doing (*"Reading about Queen Street… found a court record from 1939…"*), and the story starts the moment its opening is written.
 
@@ -109,6 +116,7 @@ The research engine (`HISTORY_RESEARCH_ENGINE.md`) still does the gathering, but
 ## 5. In v1
 
 - Open to the place's number one story, then the next best each time, never repeated
+- **Wild facts list** under the story: quick, sourced one-liners about the same narrow area, filterable by era, each expandable into a full story
 - Era chips with **Surprise me**
 - Play (Kokoro voice, sound bed, archival images, captions, Lock Screen) or Read
 - Another story, Go deeper (chapters and follow-up chips), Where it happened (small map), Sources
