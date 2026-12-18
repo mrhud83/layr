@@ -130,9 +130,9 @@ struct Tour { let route: MKPolyline; let duration: TimeInterval; let stops: [Tou
 ## 6. Build plan (solo, evenings and weekends; about 5 to 6 weeks)
 
 ### Phase 0: the story hunt (1 to 2 weeks)
-- A bare app on the phone: gather sources around where Mike stands, spot story seeds (Haiku 5.5), score them against the story test and plan the best one per era (Opus 5.5), write it (Sonnet 5.5), and show it as text with its sources.
-- Run it at the 10 gold-set places. Mike rates every story: *would tell a friend / fine / dull / wrong*.
-- **Go/no-go:** a *would tell a friend* story at 8 of the 10 places within the default distance, with zero claims failing the source check.
+- A bare app on the phone: gather sources around where Mike stands, spot story seeds (Haiku 5.5), rank them by the two questions (dying to share? changes how you see the place?) and plan the number one story plus the best per era (Opus 5.5), write it (Sonnet 5.5), and show it as text with its sources.
+- Run it at the 10 gold-set places. Mike rates every place's number one story: *dying to share / fine / dull / wrong*, and whether it changed how he sees the place.
+- **Go/no-go:** a *dying to share* number one story at 8 of the 10 places within the default distance, with zero claims failing the source check.
 - Measure time and cost per story.
 - Voice check: Kokoro through two Swift packages on Mike's phone.
 
@@ -143,7 +143,7 @@ struct Tour { let route: MKPolyline; let duration: TimeInterval; let stops: [Tou
 
 ### Phase 2: Go deeper, and field test (1 to 2 weeks)
 - Go deeper chapters with follow-up chips; Where it happened map.
-- A week of real use: Mike opens it wherever he goes, rates every story, and the ratings tune the story test scoring and the prompt's examples.
+- A week of real use: Mike opens it wherever he goes, rates every story, and the ratings tune the ranking and the prompt's examples.
 
 After v1, extras from `HISTORY_EXTRAS_SPEC.md` are added in whatever order the stories suggest.
 
