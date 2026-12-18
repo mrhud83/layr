@@ -73,7 +73,7 @@ Notes:
 ### 4.2 Draw a walk
 - Tap **Draw a walk**, then drag a finger on the map (freehand) or tap waypoints. Snap to footpaths with `MKDirections` walking legs between sampled points.
 - Show distance and time immediately: `MKDirections.expectedTravelTime`, or distance ÷ 1.3 m/s for freehand. Let the user set a pace (Stroll, Walk, Brisk).
-- Optional: "Make it a loop" and "I have 30 minutes" (Layr suggests a route that hits the richest stories within that budget). Stretch goal.
+- **Suggested walks (v1):** Layr proposes 3 to 5 walks near you built around lesser-known history. A spot's "hidden" score favours strong sourced content with low fame: low Wikipedia page views (free Wikimedia Pageviews API), OSM plaques and `historic=*` features with no Wikipedia article, archaeological sites, fossil localities and geological boundaries. A route is built by chaining the best spots with `MKDirections` walking legs to fit 15 / 30 / 60 minutes, as a loop from you or from a start a short trip away. See `HISTORY_V1_SPEC.md` screen 4a.
 
 ### 4.3 Build the audio tour
 1. **Collect.** Query all sources in a corridor 150 m wide along the route, plus the point sources (geology, plate position) at a few samples.

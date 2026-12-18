@@ -30,7 +30,8 @@ Open it anywhere and drag down through the ground under your feet to see what wa
 - **I can tap:**
   - a find → opens the Find card (screen 3)
   - a different spot on the map → digs there instead (the "Back to me" button returns)
-  - **Walk** → draw a walk (screen 4)
+  - **Walk** → choose a suggested walk or draw my own (screen 4)
+- **Hidden history pins:** small gold markers on the map for nearby spots with a surprising story that most people walk past. Tap one to see its teaser and a "Walk there" button.
   - **Listen** → reads the current layer's headline story aloud
 
 ### 3. Find card
@@ -40,7 +41,22 @@ Open it anywhere and drag down through the ground under your feet to see what wa
   - **Sources** → where every fact came from (Wikipedia, OpenStreetMap, the geology survey and so on), with links
   - **Swipe down** → back to Dig
 
-### 4. Draw a walk
+### 4. Walk: suggested or my own
+The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab beside it.
+
+#### 4a. Suggested walks
+- **I see:** 3 to 5 walk cards near me, best first. Each card has:
+  - a title that teases the surprise without giving it away, e.g. *"The creek that built the town"* or *"Where the ice stopped"*
+  - a small map of the route
+  - the length and time ("2.1 km · 28 min · loop from here")
+  - the eras it covers, shown as a thin strip of layer colours
+  - one line on why it's worth it: *"Passes a plaque almost nobody reads and the spot where a mammoth tooth was found."*
+- **Filters across the top:** time (15 / 30 / 60 min), **From here** or **Worth a short trip** (walks that start somewhere else nearby), and loop or one-way.
+- **I tap a card** → it opens the same preview strip as a drawn walk, with **Start the time walk**. I can also tap **Change it** to drag the route and make it my own.
+- **How Layr picks them:** it looks for places near me with real, sourced stories that are **not famous**. Places with few Wikipedia page views, OpenStreetMap plaques and historic spots with no Wikipedia article, archaeological sites, fossil finds, and the edges of geological features score highest. It then links them into a walk of the chosen length that goes past as many as possible, with the deepest one at the end. Famous landmarks can be on the route, but they never headline it.
+- **If nothing qualifies nearby,** it says so and offers walks a short trip away, or a "ground under you" walk where geology and the ice age carry the stories.
+
+#### 4b. Draw my own
 - **I see:** the map full screen with "Draw your walk with one finger."
 - **I do:** trace a route. It snaps to paths and streets. I can undo or clear.
 - **It shows straight away:** distance and time ("1.6 km · about 22 min"). I can pick a pace: Stroll, Walk or Brisk.
@@ -66,7 +82,7 @@ Open it anywhere and drag down through the ground under your feet to see what wa
 ## A walk from start to finish (example)
 
 1. I open the app at my front door. It says: *"20,000 years ago, a mile of ice sat above this house."*
-2. I tap Walk and trace a loop to the park and back: **1.6 km, about 22 min.** The preview says 9 stories across 5 eras. I tap Start.
+2. I tap Walk. The top suggestion is *"The creek that built the town"*, a loop to the park and back: **1.6 km, about 22 min**, 9 stories across 5 eras. I tap it, then Start. (Or I switch to Draw my own and trace it myself.)
 3. **0 min, my street:** "This street was laid out in 1954 on what had been the Miller dairy farm…" (sound: quiet street).
 4. **4 min, the corner church:** "Look right. This church was built in 1911…" Then a story about the town in the 1800s (sound: horses, a bell).
 5. **9 min, the creek:** "This creek once powered a sawmill…" Then the people who lived here before European settlers.
@@ -83,6 +99,7 @@ Open it anywhere and drag down through the ground under your feet to see what wa
 - Dig screen: the layer column, haptic clicks, era headlines, finds with closeness marks
 - The map changing by era: today, ice age and the drifting globe; old maps where free ones exist (mainly the US)
 - Find cards with Listen and Sources
+- **Suggested walks** built around lesser-known history near me (15 / 30 / 60 min, from here or a short trip away), plus hidden history pins on the map
 - Drawing a walk with distance, time and pace
 - Time-walk audio tour: automatic stories at each spot, going deeper in time as I walk, with era sound beds
 - Locked-screen playback with Lock Screen controls
@@ -93,7 +110,7 @@ Open it anywhere and drag down through the ground under your feet to see what wa
 - **Then and now:** old photos faded over the live camera
 - **Cabinet of core samples** and share cards for Messages and Stories
 - Dynamic Island / Live Activity depth gauge (Lock Screen controls are in v1)
-- Suggested walks ("I have 30 minutes")
+- Suggested walks curated by people or locals, and walks in places I've never been ("plan a walk for my trip to York")
 - AR views of the past (Unity, Unreal and Blender come in here, not in v1)
 - Accounts, sharing walks with friends, user-submitted stories
 - Offline download of whole areas
