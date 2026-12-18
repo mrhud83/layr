@@ -26,13 +26,16 @@ Open it anywhere and drag down through the ground under your feet to see what wa
 - After the first time, the app opens straight to Dig, still with a new first sentence for wherever I am.
 
 ### 2. Dig (home screen)
-- **I see:** the map in the top half with my blue dot in the middle. The bottom half is a column of ground layers under the dot, like a cut through the earth. The top layer is labelled **Today**.
+- **I see:** the map in the top half with my blue dot in the middle. The bottom half is a column of ground layers under the dot, like a cut through the earth. The top layer is labelled **Today**. The column goes all the way down: living memory, the industrial age, settlers, first peoples, the Ice Age, the age of mammals, **the age of dinosaurs**, before the dinosaurs, and the oldest rock on Earth (full list in `HISTORY_LAYERS.md`).
+- **Spotlight layers:** the 4 to 6 eras with the best stories for this exact spot are thicker and have a gold seam. The dinosaur age is always one of them.
 - **I drag the column down** to go back in time. The phone clicks gently as I cross each era, and harder at the big ones (before written records, the ice age, deep time). Push up to come back.
 - **As I move through eras:**
   - A headline at the top changes, e.g. *"1890s: This street was a dirt road to the mill."*
   - The map changes: today's map → old maps of the area → ice age (ice sheet and old coastline) → a globe showing where my spot sat on Earth back then, drifting as I go deeper.
   - **Finds** show up as small icons in the layer: buildings, plaques, people, events, fossils, the rock itself.
 - Each find has a closeness mark: **● right here**, **◐ on this block**, **○ nearby**.
+- **In the dinosaur layer** I see where my spot was on the globe, what it was like (sea, swamp, desert), the nearest dinosaur or sea-reptile fossil with its distance, and the asteroid day: how far my spot was from the impact.
+- **Missing pages:** if the rock from an era was worn away here, the column shows a jagged gap. Tapping it tells what erased it.
 - **I can tap:**
   - a find → opens the Find card (screen 3)
   - a different spot on the map → digs there instead (the "Back to me" button returns)
@@ -116,7 +119,8 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
 
 ## In v1
 - First-open sentence about my exact spot
-- Dig screen: the layer column, haptic clicks, era headlines, finds with closeness marks
+- Dig screen: the full layer column down to the oldest rock, spotlight layers, haptic clicks, era headlines, finds with closeness marks
+- The dinosaur layer (where my spot was, what it was like, nearest finds, the asteroid day), the Ice Age layer, and missing pages
 - The map changing by era: today, ice age and the drifting globe; old maps where free ones exist (mainly the US)
 - Find cards with Listen and Sources
 - **Suggested walks** built around lesser-known history near me (15 / 30 / 60 min, from here or a short trip away), plus hidden history pins on the map
