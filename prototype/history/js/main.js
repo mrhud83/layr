@@ -9,6 +9,7 @@ import * as auth from "./auth.js";
 import { createMap } from "./mapview.js";
 import { createGround } from "./ground.js";
 import { createDial } from "./dial.js";
+import * as topo from "./topo.js";
 
 const $ = s => document.querySelector(s);
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -22,13 +23,18 @@ const ICON = {
   ear: '<svg viewBox="0 0 24 24"><path d="M4 13v-1a8 8 0 0116 0v1"/><rect x="3" y="13" width="4" height="7" rx="1.6"/><rect x="17" y="13" width="4" height="7" rx="1.6"/></svg>',
   eye: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>',
   map: '<svg viewBox="0 0 24 24"><path d="M9 4L3 6.5v13.500L9 17.500l6 2.500 6-2.500V4l-6 2.500z M9 4v13.500 M15 6.500V20"/></svg>',
+  go: '<svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg>',
+  up: '<svg viewBox="0 0 24 24"><path d="M7 17L17 7M8 7h9v9"/></svg>',
 };
+// what each symbol stands for, in words
+const KIND = { house: "House", church: "Place of worship", grave: "Burial ground", battle: "Military site", monument: "Monument", bridge: "Bridge", water: "Water", mill: "Works", rail: "Railway", civic: "Public building", district: "District", people: "People", natural: "Landform", tree: "Open land", rock: "Bedrock", fossil: "Fossils", event: "Event", site: "Site", life: "Life of the time" };
 
 const S = {
   loc: null, origin: null, visiting: false, place: null,
-  finds: [], context: [], bedrock: null, scenes: [], counts: { records: 0, fossils: 0 }, res: null,
+  finds: [], context: [], bedrock: null, article: null, scenes: [], counts: { records: 0, fossils: 0 }, res: null,
   s: 0, era: eraAt(0), mode: "map", modern: 1, modernTarget: 1, view3d: false,
   selected: null, card: null, route: null, routeMode: "walk", tour: null, show: null, busy: false,
+  sheets: [], sheetOn: true,
 };
 let map, ground, dial, frame = 0, watchId = null;
 
@@ -38,6 +44,11 @@ function toast(msg, ms = 3200) { const t = $("#toast"); t.textContent = msg; t.h
 function setBusy(text) { S.busy = !!text; $("#placeBtn").classList.toggle("busy", !!text); if (text) $("#placeSub").textContent = text; else $("#placeSub").textContent = S.res?.place_line || [S.place?.town, S.place?.state].filter(Boolean).join(", ") || "Field report"; }
 const whenText = f => f.born == null ? "Undated" : f.gone != null && Math.abs(f.gone - f.born) > 1 ? `${fmtWhen(f.born)} to ${fmtWhen(f.gone)}` : fmtWhen(f.born);
 const whereText = f => f.underfoot ? "Under your feet" : `${fmtDist(f.dist)} ${compass(f.bearing)}`;
+const whenShort = f => f.born == null ? "Undated" : f.gone != null && Math.abs(f.gone - f.born) > 1 ? `${fmtTime(f.born, true)} to ${fmtTime(f.gone, true)}` : fmtTime(f.born, true);
+const whenLabel = f => f.born == null ? "Date" : f.born >= NOW - 0.5 ? "Age" : f.gone != null ? "Years" : "Since";
+const fmtCoord = l => `${Math.abs(l.lat).toFixed(4)}° ${l.lat >= 0 ? "N" : "S"}   ${Math.abs(l.lon).toFixed(4)}° ${l.lon >= 0 ? "E" : "W"}`;
+const cells = (list, cls = "") => `<div class="cells ${cls}">${list.map(([l, v, wide]) => `<div class="cell${wide ? " wide" : ""}"><span>${esc(l)}</span><b>${esc(v)}</b></div>`).join("")}</div>`;
+const findCells = f => f.scattered ? cells([["Lived", whenShort(f), true], [f.found ? "Fossils found" : "Known from", f.found ? `${fmtDist(f.found.dist)} away` : "This region"]]) : cells([...(f.underfoot ? [["Where", "Under your feet", true]] : [["Distance", fmtDist(f.dist)], ["Bearing", `${compass(f.bearing)} ${Math.round(f.bearing)}°`]]), [whenLabel(f), whenShort(f)]]);
 const minutes = sec => { const m = Math.max(1, Math.round(sec / 60)); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr ${m % 60} min`; };
 
 // ---------- time ----------
@@ -54,26 +65,93 @@ function applyTime() {
   const e = S.era = eraAt(S.s);
   const sc = e.scene = sceneAt(S.scenes, e.ya, S.s); // what the land was, once the dial is in prehistory
   if (Math.abs(S.modern - S.modernTarget) > 0.01) { S.modern += (S.modernTarget - S.modern) * 0.18; schedule(); } else S.modern = S.modernTarget;
+  sheetTick(e);
   map?.applyEra(e, S.modern);
   ground?.applyEra(e);
-  const y = fmtTime(e.ya), yearEl = $("#year");
-  if (yearEl.textContent !== y) { yearEl.textContent = y; yearEl.classList.toggle("long", y.length > 9); }
-  const le = localEra(e.ya), n = S.finds.reduce((k, f) => k + (presence(f, S.s) > 0.5 ? 1 : 0), 0);
-  const deep = sc.k > 0.5;
-  $("#eraName").textContent = deep ? `${sc.name} · ${ageName(e.ya)}` : le ? `${le.title} · ${ageName(e.ya)}` : ageName(e.ya);
-  $("#eraLine").textContent = deep ? sc.line + (/regional/i.test(sc.source || "") ? " (regional rock column)" : "") : le ? le.line : S.finds.length ? (n ? `${n} ${n === 1 ? "place" : "places"} on record within five miles.` : "No located records from this time.") : "";
+  const y = fmtTime(e.ya);
+  if (y !== shown.year) { // the figure, and its unit set small beside it
+    shown.year = y;
+    const m = /^([\d.,]+)\s+(.+)$/.exec(y), big = m ? m[1] : y;
+    document.querySelector("#year .ys").textContent = document.querySelector("#year .yr").textContent = big;
+    $("#yearUnit").textContent = m ? m[2] : y === "Today" ? String(NOW) : "";
+  }
+  const le = localEra(e.ya), deep = sc.k > 0.5;
+  let n = 0, near = null;
+  for (const f of S.finds) if (presence(f, S.s) > 0.5) { n++; if (!f.underfoot && (!near || f.dist < near.dist)) near = f; }
+  setText("#statN", String(n)); setText("#statL", n === 1 ? "place on record" : "places on record");
+  setText("#eraName", deep ? `${sc.name} · ${ageName(e.ya)}` : le ? `${le.title} · ${ageName(e.ya)}` : ageName(e.ya));
+  setText("#eraLine", deep ? sc.line + (/regional/i.test(sc.source || "") ? " (regional rock column)" : "")
+    : le ? le.line
+    : !S.finds.length ? ""
+    : near ? `Nearest on record: ${near.title}, ${fmtDist(near.dist)} ${compass(near.bearing)}.` : n ? "The only record from this time is under your feet." : "No located records from this time.");
   // the controls take their colour, shape and line work from the era
   const tri = c => `${c[0] | 0} ${c[1] | 0} ${c[2] | 0}`;
-  setVar("--ui-rgb", tri(e.ui)); setVar("--ink-rgb", tri(e.text)); setVar("--accent-rgb", tri(e.accent)); setVar("--ui-a", e.glass.toFixed(2));
+  setVar("--ui-rgb", tri(e.ui)); setVar("--ink-rgb", tri(e.text)); setVar("--accent-rgb", tri(e.accent));
+  setVar("--serif", e.serif > 0.5 ? "1" : "0"); setVar("--wdth", e.wdth.toFixed(1)); setVar("--wght", e.wght.toFixed(0));
   setVar("--round", e.round.toFixed(2)); setVar("--rule", e.rule.toFixed(2)); setVar("--paper", e.paper.toFixed(2));
   setVar("--pin-fill", tri(e.pin.fill)); setVar("--pin-line", tri(e.pin.line)); setVar("--pin-glyph", tri(e.pin.glyph)); setVar("--on-accent", tri(e.pin.on));
   const dark = e.dark > 0.5, body = document.body.classList;
-  if (body.contains("dark") !== dark) { body.toggle("dark", dark); document.querySelector('meta[name="theme-color"]').content = rgb(e.land); }
-  if (body.contains("print") !== e.rule > 0.45) body.toggle("print", e.rule > 0.45);
+  if (body.contains("dark") !== dark) body.toggle("dark", dark);
+  const bar = S.mode === "ground" ? rgb(e.skyTop) : rgb(e.land); // the phone's status bar takes the colour of what is under it
+  if (shown.bar !== bar) { shown.bar = bar; document.querySelector('meta[name="theme-color"]').content = bar; }
+  if (body.contains("print") !== e.serif > 0.5) body.toggle("print", e.serif > 0.5);
   dial?.setInk(e.text, rgb(e.accent));
   if (S.selected && S.card === "find" && presence(S.selected, S.s) < 0.15) select(null);
 }
-const vars = {};
+// ---------- period sheets: the surveyed map of the year on the dial ----------
+const sheets = { cache: new Map(), want: null, state: "", timer: 0, ctl: null };
+const SHEET_FROM = 16, SHEET_FULL = 26; // years back at which the surveyed sheet starts to show, and shows fully
+function sheetTick(e) {
+  const year = Math.floor(NOW - e.ya), want = S.sheets.length && e.ya >= SHEET_FROM && e.ya < 400 ? topo.sheetFor(S.sheets, year) : null;
+  let k = want && S.sheetOn ? Math.min(1, (e.ya - SHEET_FROM) / (SHEET_FULL - SHEET_FROM)) : 0;
+  if (want && year < want.year) k *= Math.max(0, 1 - (want.year - year) / 12); // the first survey fades out over the years before it
+  map?.setSheetLevel(k);
+  if ((want?.id || null) !== (sheets.want?.id || null)) {
+    sheets.want = want; clearTimeout(sheets.timer); sheets.ctl?.abort(); sheets.ctl = null;
+    if (!want) { sheets.state = ""; map?.setSheet(null); }
+    else if (sheets.cache.has(want.id)) { sheets.state = "on"; map?.setSheet(sheets.cache.get(want.id)); }
+    else { sheets.state = "wait"; sheets.timer = setTimeout(() => fetchSheet(want), 280); } // let the dial settle before fetching
+  }
+  sheetCaption();
+}
+async function fetchSheet(sheet) {
+  if (!S.sheetOn) return;
+  const ctl = sheets.ctl = new AbortController(), token = S.loadToken;
+  try {
+    const piece = await topo.loadSheet(sheet, S.origin || S.loc, { signal: ctl.signal });
+    piece.key = sheet.id;
+    if (S.loadToken !== token) { dropSheet(piece); return; }
+    sheets.cache.set(sheet.id, piece);
+    for (const [id, p] of sheets.cache) { if (sheets.cache.size <= 5) break; if (id !== sheet.id && id !== sheets.want?.id) { sheets.cache.delete(id); dropSheet(p); } }
+    if (sheets.want?.id === sheet.id) { sheets.state = "on"; map?.setSheet(piece); sheetCaption(); schedule(); }
+  } catch (err) {
+    if (err.name === "AbortError") return;
+    console.warn("sheet", err);
+    if (err.code === "georef") { sheet.bad = true; if (sheets.want?.id === sheet.id) { sheets.want = null; sheets.state = ""; schedule(); } return; } // fall back to the survey before it
+    if (sheets.want?.id === sheet.id) { sheets.state = "fail"; sheetCaption(); }
+  }
+}
+function sheetCaption() {
+  const w = sheets.want, el = $("#sheetCap");
+  const key = !w || S.mode !== "map" ? "" : `${w.id}|${sheets.state}|${S.sheetOn}`;
+  if (shown.sheet === key) return;
+  shown.sheet = key; el.hidden = !key;
+  if (!key) return;
+  const scale = `1:${w.scale.toLocaleString("en-US")}`;
+  el.classList.toggle("off", !S.sheetOn);
+  el.innerHTML = !S.sheetOn ? `<b>Drawn map</b><span>Show the ${w.year} survey sheet</span>`
+    : sheets.state === "fail" ? `<b>${w.year} sheet</b><span>Could not be fetched. Tap to try again.</span>`
+    : sheets.state === "on" ? `<b>Surveyed ${w.year}</b><span>US Geological Survey, ${esc(w.name)} sheet, ${scale}</span>`
+    : `<b>${w.year} sheet</b><span>Fetching the US Geological Survey sheet</span>`;
+}
+const dropSheet = piece => piece.parts.forEach(p => URL.revokeObjectURL(p.url));
+function resetSheets() {
+  clearTimeout(sheets.timer); sheets.ctl?.abort(); sheets.want = null; sheets.state = ""; map?.setSheet(null);
+  for (const p of sheets.cache.values()) dropSheet(p);
+  sheets.cache.clear(); S.sheets = [];
+}
+const vars = {}, shown = {};
+function setText(sel, t) { if (shown[sel] !== t) { shown[sel] = t; $(sel).textContent = t; } }
 function setVar(k, v) { if (vars[k] !== v) { vars[k] = v; document.documentElement.style.setProperty(k, v); } }
 function schedule() { if (!frame) frame = requestAnimationFrame(applyTime); }
 
@@ -82,11 +160,11 @@ function setFinds(list) {
   let oldest = 0;
   for (const f of list) {
     if (!f.underfoot) { f.dist = src.distance(S.loc, f); f.bearing = src.bearing(S.loc, f); }
-    if (f.born > oldest) oldest = f.born;
+    if (f.born > oldest && !f.scattered) oldest = f.born;
   }
   if (oldest > 2e7) setDeepest(oldest * 1.04);
   for (const f of list) { f.win = windowOf(f); if (!f.icon) f.icon = iconFor(f); }
-  S.finds = list;
+  S.finds = list; $("#stat").hidden = !list.length;
   map?.setFinds(list); ground?.setFinds(list);
   dial?.rebuild();
   dial?.setDots(list.map(f => f.born == null ? null : f.gone != null && f.win[1] - f.win[0] < 0.08 ? (f.win[0] + f.win[1]) / 2 : sAt(f.born)).filter(v => v != null));
@@ -99,7 +177,7 @@ function select(f, opts = {}) {
   if (!f) { if (S.card === "find") showCard(null); return; }
   if (presence(f, S.s) < 0.6) dial.go(Math.min(f.win[1], Math.max(f.win[0], (f.win[0] + Math.min(f.win[1], f.win[0] + 0.1)) / 2)));
   showCard("find");
-  if (S.mode === "map" && !f.underfoot && opts.fly !== false) map.showFind(f, { top: 110, bottom: Math.min(innerHeight * 0.5, dockH() + 210), left: 30, right: 60 });
+  if (S.mode === "map" && !f.underfoot && opts.fly !== false) map.showFind(f, { top: 150, bottom: Math.min(innerHeight * 0.55, dockH() + 230), left: 30, right: 30 });
   if (S.mode === "ground" && !f.underfoot) ground.lookAt(f.bearing);
 }
 
@@ -119,40 +197,40 @@ function showCard(kind) {
 function renderFindCard() {
   const f = S.selected;
   $("#card").innerHTML = `
-    <div class="card-head">
-      ${f.thumb ? `<img class="thumb" src="${esc(f.thumb)}" alt="">` : `<span class="kind">${iconSvg(f.icon)}</span>`}
-      <div style="min-width:0;flex:1"><h3>${esc(f.title)}</h3>
-        <div class="meta"><span class="when">${esc(whenText(f))}</span><span class="dotsep">${esc(whereText(f))}</span>${f.approx ? '<span class="dotsep">approximate location</span>' : ""}</div></div>
-      <button class="card-x" data-act="close" aria-label="Close">${ICON.x}</button>
+    <div class="c-pad">
+      <div class="c-top">${iconSvg(f.icon)}<span>${esc(f.scattered ? "Life of the time · placed for exploring" : (KIND[f.icon] || "Site") + (f.approx ? " · approximate location" : ""))}</span><button class="c-x" data-act="close" aria-label="Close">${ICON.x}</button></div>
+      <div class="c-head"><h3>${esc(f.title)}</h3>${f.thumb ? `<img class="thumb" src="${esc(f.thumb)}" alt="">` : ""}</div>
+      ${findCells(f)}
+      ${f.hook ? `<p class="hook">${esc(f.hook)}</p>` : ""}
     </div>
-    <p class="hook">${esc(f.hook || "")}</p>
-    <div class="actions">
-      <button class="btn" data-act="more">${ICON.more}Read more</button>
-      ${f.underfoot ? "" : `<button class="btn go" data-act="route">${ICON.route}Route</button>`}
-    </div>`;
+    <div class="acts"><button class="act" data-act="more">Read more${ICON.up}</button>${f.underfoot || f.scattered ? "" : `<button class="act go" data-act="route">Route${ICON.go}</button>`}</div>`;
 }
 function renderRouteCard() {
   const r = S.route, f = r.dest, walkable = r.mode !== "drive" && r.meters <= 3300;
   $("#card").innerHTML = `
-    <div class="card-head"><div style="min-width:0;flex:1"><span class="label">Route to</span><h3>${esc(f.title)}</h3></div>
-      <button class="card-x" data-act="endroute" aria-label="End route">${ICON.x}</button></div>
-    <div class="modes">${["walk", "drive", "direct"].map(m => `<button data-mode="${m}" class="${S.routeMode === m ? "on" : ""}">${m[0].toUpperCase() + m.slice(1)}</button>`).join("")}</div>
-    <div class="route-line"><b>${r.pending ? "…" : fmtDist(r.meters)}</b><span>${r.pending ? "Finding the way" : `${minutes(r.seconds)}${r.mode === "direct" ? ", straight line" : r.mode === "walk" ? " on foot" : " by car"}${r.fallback ? " (no path found, showing direct)" : ""}`}</span></div>
-    <div class="actions" style="margin-top:12px">
-      <button class="btn go" data-act="tour" ${walkable && !r.pending ? "" : "disabled"}>${ICON.ear}${walkable ? "Audio tour" : "Tour: walks under 2 mi"}</button>
-      <button class="btn" data-act="${S.mode === "map" ? "toground" : "tomap"}" style="flex:0 0 auto">${S.mode === "map" ? ICON.eye : ICON.map}</button>
+    <div class="c-pad">
+      <div class="c-top"><span>Route to</span><button class="c-x" data-act="endroute" aria-label="End route">${ICON.x}</button></div>
+      <div class="c-head"><h3>${esc(f.title)}</h3></div>
+      <div class="modes">${["walk", "drive", "direct"].map(m => `<button data-mode="${m}" class="${S.routeMode === m ? "on" : ""}">${m[0].toUpperCase() + m.slice(1)}</button>`).join("")}</div>
+      ${cells([["Distance", r.pending ? "…" : fmtDist(r.meters)], ["Time", r.pending ? "…" : minutes(r.seconds)], ["By", r.pending ? "Finding the way" : r.fallback ? "No path, direct" : r.mode === "direct" ? "Straight line" : r.mode === "walk" ? "On foot" : "Car"]], "flat")}
+    </div>
+    <div class="acts">
+      <button class="act go" data-act="tour" ${walkable && !r.pending ? "" : "disabled"}>${walkable ? "Audio tour" : "Tour: walks under 2 mi"}${ICON.ear}</button>
+      <button class="act slim" data-act="${S.mode === "map" ? "toground" : "tomap"}">${S.mode === "map" ? "Ground" + ICON.eye : "Map" + ICON.map}</button>
     </div>`;
 }
 function renderShowCard() {
   const sh = S.show;
   $("#card").innerHTML = `
-    <div class="card-head"><div style="min-width:0;flex:1"><span class="label">${esc(sh.label)}</span><h3>${esc(sh.title)}</h3></div>
-      <button class="card-x" data-act="stopshow" aria-label="Stop">${ICON.x}</button></div>
-    <p class="caption" id="caption">${sh.loading ? '<em>Writing the tour from the records along your path…</em>' : ""}</p>
+    <div class="c-pad">
+      <div class="c-top"><span>${esc(sh.label)}</span><button class="c-x" data-act="stopshow" aria-label="Stop">${ICON.x}</button></div>
+      <div class="c-head"><h3>${esc(sh.title)}</h3></div>
+      <p class="caption" id="caption">${sh.loading ? '<em>Writing the tour from the records along your path…</em>' : ""}</p>
+    </div>
     <div class="progress"><i id="showBar"></i></div>
-    <div class="actions">
-      <button class="btn go" data-act="toggleshow" ${sh.loading ? "disabled" : ""}>${ICON.pause}<span>Pause</span></button>
-      ${sh.kind === "tour" ? `<button class="btn" data-act="nextpart" ${sh.loading ? "disabled" : ""}>Next stop</button>` : ""}
+    <div class="acts">
+      <button class="act" data-act="toggleshow" ${sh.loading ? "disabled" : ""}><span>Pause</span>${ICON.pause}</button>
+      ${sh.kind === "tour" ? `<button class="act" data-act="nextpart" ${sh.loading ? "disabled" : ""}>Next stop${ICON.go}</button>` : ""}
     </div>`;
 }
 $("#card").addEventListener("click", e => {
@@ -180,7 +258,7 @@ async function startRoute(f) {
   if (!S.route || S.route.dest !== f) return;
   S.route = { ...r, dest: f, mode: r.mode, along: src.alongRoute(r.coords, S.finds.filter(x => x !== f && !x.underfoot)) };
   map.setRoute(r.coords); ground.setRoute(r.coords);
-  if (S.mode === "map") map.fitRoute(r.coords, { top: 110, bottom: Math.min(innerHeight * 0.55, dockH() + $("#card").offsetHeight + 40), left: 44, right: 64 });
+  if (S.mode === "map") map.fitRoute(r.coords, { top: 160, bottom: Math.min(innerHeight * 0.6, dockH() + $("#card").offsetHeight + 40), left: 44, right: 44 });
   else ground.lookAt(routeAim());
   if (S.card === "route") renderRouteCard();
 }
@@ -240,17 +318,17 @@ function playPart(i) {
   if (i >= sh.parts.length) { toast("That was the last stop."); return; }
   sh.i = i; sh.done = false;
   const p = sh.parts[i];
-  $("#card h3").textContent = p.title; $("#card .label").textContent = `Stop ${i + 1} of ${sh.parts.length} · ${p.at < 5 ? "start" : fmtDist(p.at) + " in"}`;
+  $("#card h3").textContent = p.title; $("#card .c-top span").textContent = `Stop ${i + 1} of ${sh.parts.length} · ${p.at < 5 ? "start" : fmtDist(p.at) + " in"}`;
   if (p.find) { S.selected = p.find; map.setSelected(p.find); ground.setSelected(p.find); if (presence(p.find, S.s) < 0.6) dial.go(Math.min(p.find.win[1], p.find.win[0] + 0.02)); }
-  const btn = document.querySelector('#card [data-act="toggleshow"]'); if (btn) btn.innerHTML = `${ICON.pause}<span>Pause</span>`;
+  const btn = document.querySelector('#card [data-act="toggleshow"]'); if (btn) btn.innerHTML = `<span>Pause</span>${ICON.pause}`;
   bar(0);
   speak(p.text, (k, n, text) => { caption(text); bar((k + 1) / n); }, () => { if (S.show === sh) { sh.done = true; if (i < sh.parts.length - 1) caption(`Next: ${sh.parts[i + 1].title}, ${fmtDist(Math.max(0, sh.parts[i + 1].at - (sh.progress || 0)))} ahead. It will play when you get there.`); } });
 }
 function toggleShow(btn) {
   if (!S.show) return;
   if (!Voice.available) return;
-  if (Voice.paused) { Voice.resume(); btn.innerHTML = `${ICON.pause}<span>Pause</span>`; }
-  else if (Voice.speaking) { Voice.pause(); btn.innerHTML = `${ICON.play}<span>Play</span>`; }
+  if (Voice.paused) { Voice.resume(); btn.innerHTML = `<span>Pause</span>${ICON.pause}`; }
+  else if (Voice.speaking) { Voice.pause(); btn.innerHTML = `<span>Play</span>${ICON.play}`; }
   else if (S.show.kind === "tour") playPart(S.show.i);
   else playOverview();
 }
@@ -274,18 +352,18 @@ function tourProgress() {
 
 // ---------- sheets ----------
 let sheetOpen = false;
-function openSheet(html) {
-  $("#sheetBody").innerHTML = html; $("#sheetBody").scrollTop = 0;
+function openSheet(html, kicker = "Field report") {
+  $("#sheetBody").innerHTML = html; $("#sheetBody").scrollTop = 0; $("#sheetKicker").textContent = kicker; delete $("#sheetBody").dataset.find;
   const sh = $("#sheet");
-  if (!sheetOpen) { sh.classList.add("off"); sh.hidden = false; $("#scrim").hidden = false; void sh.offsetWidth; sh.classList.remove("off"); }
+  if (!sheetOpen) { sh.classList.add("off"); sh.hidden = false; void sh.offsetWidth; sh.classList.remove("off"); }
   sh.style.transform = ""; sheetOpen = true;
 }
 function closeSheet() {
   if (!sheetOpen) return; sheetOpen = false; storyToken = null;
-  const sh = $("#sheet"); sh.style.transform = ""; sh.classList.add("off"); $("#scrim").hidden = true;
-  setTimeout(() => { if (!sheetOpen) sh.hidden = true; }, 400);
+  const sh = $("#sheet"); sh.style.transform = ""; sh.classList.add("off");
+  setTimeout(() => { if (!sheetOpen) sh.hidden = true; }, 460);
 }
-$("#sheetClose").onclick = closeSheet; $("#scrim").onclick = closeSheet;
+$("#sheetClose").onclick = closeSheet;
 { // drag the grabber down to dismiss
   let y0 = null; const g = document.querySelector(".grab"), sh = $("#sheet");
   g.addEventListener("pointerdown", e => { y0 = e.clientY; g.setPointerCapture(e.pointerId); sh.style.transition = "none"; });
@@ -294,25 +372,28 @@ $("#sheetClose").onclick = closeSheet; $("#scrim").onclick = closeSheet;
 }
 
 function findRow(f) {
-  return `<button class="row" data-find="${esc(f.id)}"><span class="kind">${iconSvg(f.icon)}</span><span class="t"><b>${esc(f.title)}</b><span>${esc([f.born != null ? fmtTime(f.born, true) : "", f.hook || ""].filter(Boolean).join(" · "))}</span></span><span class="d">${esc(f.underfoot ? "here" : fmtDist(f.dist))}</span></button>`;
+  return `<button class="row" data-find="${esc(f.id)}"><span class="kind">${iconSvg(f.icon)}</span><span class="t"><b>${esc(f.title)}</b><span>${esc([f.born != null ? fmtTime(f.born, true) : "", f.hook || ""].filter(Boolean).join(" · "))}</span></span><span class="d">${f.underfoot ? "here" : `${esc(fmtDist(f.dist))}<small>${compass(f.bearing)}</small>`}</span></button>`;
 }
 function openReport() {
-  const r = S.res;
-  if (!r) { openSheet(`<h1>${esc(S.place?.local || S.place?.town || "Field report")}</h1><p class="sub">Reading the records within five miles.</p>${'<div class="shimmer"></div>'.repeat(6)}`); return; }
-  const near = [...S.finds].sort((a, b) => a.dist - b.dist);
+  const r = S.res, kicker = S.loc ? `Field report · ${fmtCoord(S.loc)}` : "Field report";
+  if (!r) { openSheet(`<h1>${esc(S.place?.local || S.place?.town || "Field report")}</h1><p class="sub">Reading the records within five miles.</p>${'<div class="shimmer"></div>'.repeat(6)}`, kicker); return; }
+  const near = [...S.finds].filter(f => !f.scattered).sort((a, b) => a.dist - b.dist);
   const eras = [...(r.eras || [])].sort((a, b) => b.to_year - a.to_year);
+  const local = S.sheets.filter(x => x.scale <= 63360 && !x.bad), surveys = (local.length ? local : S.sheets).slice().reverse();
   openSheet(`
     <h1>${esc(r.place_title)}</h1>
     <p class="sub">${esc(r.place_line || "")}</p>
     <button class="play" data-act="overview">${ICON.play}<span><b>History where you are</b><i>Listen, from today back to bedrock</i></span></button>
-    <span class="label">Where you stand</span>
-    ${paras(r.here)}
-    ${(r.report || []).map(sec => `<h2>${esc(sec.heading)}</h2>${paras(sec.body)}`).join("")}
-    ${eras.length ? `<span class="label">This ground through time</span><div class="rows">${eras.map(e => `<button class="row era-row" data-era="${NOW - (e.from_year + e.to_year) / 2}"><span class="y">${esc(fmtTime(Math.max(0, NOW - e.from_year), true))}</span><span class="t"><b>${esc(e.title)}</b><span>${esc(e.line)}</span></span></button>`).join("")}</div>` : ""}
-    ${S.scenes.length ? `<span class="label">The land before the map</span>${S.scenes.map(o => `<button class="scene row" style="padding:8px 0" data-era="${Math.sqrt(Math.max(o.to, 12000) * o.from)}"><span class="sw" style="background:${rgb(SETTINGS[o.key].color)}"></span><p><b>${esc(fmtTime(o.to, true))} to ${esc(fmtTime(o.from, true))} · ${esc(SETTINGS[o.key].name)}</b>${esc(o.line)}${o.background ? " (general background, not a record from this spot)" : o.source ? ` (${esc(o.source)})` : ""}</p></button>`).join("")}` : ""}
-    <span class="label">Within five miles, nearest first</span>
-    <div class="rows">${near.map(findRow).join("") || '<p class="note" style="padding:0 22px">No located records were found here.</p>'}</div>
-    <p class="note" style="margin-top:22px">${S.counts.records} located records read from Wikipedia and Wikidata${S.bedrock ? ", bedrock and the rock column from Macrostrat" : ""}${S.counts.fossils ? ", fossil collections from the Paleobiology Database" : ""}. ${r.plain ? "Add a Claude API key in Settings and Layr will write the history of this spot from these records." : "Written by Claude from those records and, for regional background, general knowledge. Places marked approximate were located by the model."}</p>`);
+    ${r.plain ? `<div class="needkey"><b>This is the plain record, not the story.</b><p>No Claude API key is saved on this phone, so nothing here was written for you: these are the entries the open records hold for this spot, set in order. With a key, Layr writes the history of this ground from them: where the place came from, what happened here and nowhere else, and what lies under it.</p><button class="btn go" data-act="settings">Add a key${ICON.go}</button></div>` : ""}
+    <div class="lead">${paras(r.here)}</div>
+    ${(r.report || []).map(sec => `<h2>${esc(sec.heading)}</h2>${sec.quote ? `<blockquote>${paras(sec.body)}<cite>${sec.url ? `<a href="${esc(sec.url)}" target="_blank" rel="noopener">${esc(sec.quote)}</a>` : esc(sec.quote)}</cite></blockquote>` : paras(sec.body)}${sec.life ? `<div class="rows life">${sec.life.map(x => `<button class="row" data-find="${esc(x.id)}"><span class="kind">${iconSvg(x.icon)}</span><span class="t"><b>${esc(x.title)}</b><span>${esc(x.line)}</span></span><span class="d">${esc(x.when.replace(/ (million )?years ago$/, (m, mil) => mil ? "M" : ""))}<small>years ago</small></span></button>`).join("")}</div>` : ""}`).join("")}
+    ${(r.under || []).length ? `<span class="label">Under your feet, from the surface down</span><div class="rows core">${r.under.map((u, i) => `<div class="layer"><i class="sw" style="--k:${(i / Math.max(1, r.under.length - 1)).toFixed(2)}"></i><span class="tx">${u.depth ? `<span class="when">${esc(u.depth)}</span>` : ""}<b>${esc(u.title)}</b><span>${esc(u.line)}${u.basis === "background" ? " (general for ground like this, not a record from this spot)" : ""}</span></span></div>`).join("")}</div>` : ""}
+    ${surveys.length ? `<span class="label">This ground as surveyed<small>US Geological Survey</small></span><div class="rows">${surveys.map(x => `<button class="row" data-era="${NOW - x.year}"><span class="y">${x.year}</span><span class="t"><b>${esc(x.name)} sheet</b><span>Scale 1:${x.scale.toLocaleString("en-US")}. Tap to lay it on the map.</span></span></button>`).join("")}</div>` : ""}
+    ${S.scenes.length ? `<span class="label">The land before the map<small>youngest on top</small></span><div class="rows">${S.scenes.map(o => `<button class="scene" data-era="${Math.sqrt(Math.max(o.to, 12000) * o.from)}"><i class="sw" style="background:${rgb(SETTINGS[o.key].color)}"></i><span class="tx"><span class="when">${esc(fmtTime(o.to, true))} to ${esc(fmtTime(o.from, true))}</span><b>${esc(SETTINGS[o.key].name)}</b><span>${esc(o.line)}${o.background ? " (general background, not a record from this spot)" : o.source ? ` (${esc(o.source)})` : ""}</span></span></button>`).join("")}</div>` : ""}
+    ${eras.length ? `<span class="label">This ground through time</span><div class="rows">${eras.map(e => `<button class="row" data-era="${NOW - (e.from_year + e.to_year) / 2}"><span class="y">${esc(fmtTime(Math.max(0, NOW - e.from_year), true))}</span><span class="t"><b>${esc(e.title)}</b><span>${esc(e.line)}</span></span></button>`).join("")}</div>` : ""}
+    <span class="label">Within five miles, nearest first<small>${near.length} on record</small></span>
+    <div class="rows">${near.map(findRow).join("") || '<p class="note" style="padding:12px 20px">No located records were found here.</p>'}</div>
+    <p class="note" style="margin-top:26px">${S.counts.records} located records read from Wikipedia and Wikidata${S.bedrock ? ", bedrock and the rock column from Macrostrat" : ""}${S.counts.fossils || S.counts.life ? ", fossil records from the Paleobiology Database" : ""}. ${r.plain ? "" : "Written by Claude from those records and, for regional background, general knowledge. Places marked approximate were located by the model."}</p>`, kicker);
 }
 let storyToken = null;
 async function openFind(f) {
@@ -320,10 +401,10 @@ async function openFind(f) {
   openSheet(`
     ${f.thumb ? `<img class="hero" src="${esc(f.thumb)}" alt="">` : ""}
     <h1>${esc(f.title)}</h1>
-    <div class="meta" style="margin:0 0 16px;font-size:13.5px"><span class="when">${esc(whenText(f))}</span><span class="dotsep">${esc(whereText(f))}</span>${f.heritage ? `<span class="dotsep">${esc(f.heritage)}</span>` : ""}${f.approx ? '<span class="dotsep">approximate location</span>' : ""}</div>
-    <div id="storyWrap">${body}</div>
-    ${f.underfoot ? "" : `<div class="stack"><button class="btn go" data-act="route">${ICON.route}Route here</button><button class="btn" data-act="see">${S.mode === "map" ? ICON.eye + "Find it in ground view" : ICON.map + "Show on map"}</button></div>`}
-    <p class="note" style="margin-top:18px">${f.basis ? `How this location is known: ${esc(f.basis)}. ` : ""}${f.dateGuess ? "The date is the earliest year named in the source and may not be the founding date. " : ""}Source: ${f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.source)}</a>` : esc(f.source || "")}.</p>`);
+    ${findCells(f)}
+    <div id="storyWrap" class="lead">${body}</div>
+    ${f.underfoot || f.scattered ? "" : `<div class="stack"><button class="btn go" data-act="route">Route here${ICON.go}</button><button class="btn" data-act="see">${S.mode === "map" ? "Ground view" + ICON.eye : "Show on map" + ICON.map}</button></div>`}
+    <p class="note" style="margin-top:18px">${f.basis ? `How this location is known: ${esc(f.basis)}. ` : ""}${f.dateGuess ? "The date is the earliest year named in the source and may not be the founding date. " : ""}Source: ${f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.source)}</a>` : esc(f.source || "")}.${f.heritage ? ` Listed: ${esc(f.heritage)}.` : ""}</p>`, f.scattered ? "Life of the time" : `${KIND[f.icon] || "Site"}${f.approx ? " · approximate location" : ""}`);
   $("#sheetBody").dataset.find = f.id;
   if (!f.story && nar.hasKey()) {
     const token = storyToken = {};
@@ -338,16 +419,16 @@ function openSettings() {
   openSheet(`
     <h1>Settings</h1>
     <p class="sub">Signed in as ${esc(auth.username())} on this phone.</p>
-    <span class="label">Claude API key</span>
+    <span class="label">Claude API key<small>${nar.hasKey() ? "saved" : "none saved"}</small></span>
     <p class="note">With a key, Layr writes the history of each spot from the records it finds. The key is encrypted with your password and kept on this phone. It is sent only to the Claude API, and nobody who opens this link on another device has it.</p>
     <input class="field" id="keyField" type="password" placeholder="${nar.hasKey() ? "A key is saved. Paste a new one to replace it" : "sk-ant-..."}" autocomplete="off" autocapitalize="none" spellcheck="false">
-    <div class="stack"><button class="btn go" data-act="savekey">Save key</button>${nar.hasKey() ? '<button class="btn" data-act="dropkey">Remove key</button>' : ""}</div>
+    <div class="stack"><button class="btn go" data-act="savekey">Save key${ICON.go}</button>${nar.hasKey() ? '<button class="btn" data-act="dropkey">Remove key</button>' : ""}</div>
     <span class="label">This spot</span>
     <div class="stack"><button class="btn" data-act="refresh">Research again</button><button class="btn" data-act="visit">Look elsewhere</button></div>
     <span class="label">Account</span>
     <div class="stack"><button class="btn" data-act="signout">Sign out</button></div>
     <span class="label">Where the facts come from</span>
-    <p class="note">Located records: Wikipedia and Wikidata. Bedrock: Macrostrat. Fossils: Paleobiology Database. Map: OpenStreetMap contributors via OpenFreeMap. Terrain: Mapzen terrain tiles. Routes: OpenStreetMap routing by FOSSGIS. Place names: Nominatim. Every find links to its source.</p>`);
+    <p class="note" style="padding-top:4px">Located records: Wikipedia and Wikidata. Bedrock: Macrostrat. Fossils: Paleobiology Database. Map: OpenStreetMap contributors via OpenFreeMap. Terrain: Mapzen terrain tiles. Routes: OpenStreetMap routing by FOSSGIS. Place names: Nominatim. Every find links to its source. Lettering: Archivo and Newsreader, under the SIL Open Font License.</p>`, "Settings");
 }
 $("#sheetBody").addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
@@ -355,6 +436,7 @@ $("#sheetBody").addEventListener("click", async e => {
   if (b.dataset.find && f) { closeSheet(); select(f); return; }
   if (b.dataset.era) { closeSheet(); dial.go(sAt(+b.dataset.era)); return; }
   if (act === "overview") playOverview();
+  if (act === "settings") openSettings();
   if (act === "route" && f) startRoute(f);
   if (act === "see" && f) { closeSheet(); setMode(S.mode === "map" ? "ground" : "map"); select(f); }
   if (act === "savekey") {
@@ -369,15 +451,16 @@ $("#sheetBody").addEventListener("click", async e => {
 
 // ---------- modes and controls ----------
 function layoutInsets() {
-  document.documentElement.style.setProperty("--dock-h", dockH() + "px");
-  ground?.setInsets(110, dockH() + ($("#card").hidden ? 0 : $("#card").offsetHeight) + 40);
+  const card = $("#card").hidden ? 0 : $("#card").offsetHeight;
+  setVar("--dock-h", dockH() + "px"); setVar("--card-h", card + "px");
+  ground?.setInsets(126, dockH() + card + 40);
 }
 async function setMode(m) {
   if (S.mode === m) return;
   S.mode = m;
   document.body.classList.toggle("ground", m === "ground");
   $("#modeMap").classList.toggle("on", m === "map"); $("#modeGround").classList.toggle("on", m === "ground");
-  $("#heading").hidden = m !== "ground";
+  schedule();
   ground.setActive(m === "ground");
   if (m === "ground") {
     ground.setSun(src.sunPosition(S.loc));
@@ -386,11 +469,17 @@ async function setMode(m) {
     else if (S.selected && !S.selected.underfoot) ground.lookAt(S.selected.bearing);
   } else if (S.route?.coords) {
     layoutInsets();
-    map.fitRoute(S.route.coords, { top: 110, bottom: Math.min(innerHeight * 0.55, dockH() + $("#card").offsetHeight + 40), left: 44, right: 64 });
+    map.fitRoute(S.route.coords, { top: 160, bottom: Math.min(innerHeight * 0.6, dockH() + $("#card").offsetHeight + 40), left: 44, right: 44 });
   }
   if (S.card === "route") renderRouteCard();
   layoutInsets();
 }
+$("#sheetCap").onclick = () => {
+  if (sheets.state === "fail" && S.sheetOn) { sheets.state = "wait"; fetchSheet(sheets.want); sheetCaption(); return; }
+  S.sheetOn = !S.sheetOn;
+  if (S.sheetOn && sheets.want && !sheets.cache.has(sheets.want.id)) { sheets.state = "wait"; fetchSheet(sheets.want); }
+  schedule();
+};
 $("#modeMap").onclick = () => setMode("map");
 $("#modeGround").onclick = () => setMode("ground");
 $("#btnMotion").onclick = async () => {
@@ -398,7 +487,7 @@ $("#btnMotion").onclick = async () => {
   else { const ok = await ground.startMotion(); $("#btnMotion").setAttribute("aria-pressed", ok); toast(ok ? "Aim the phone to look around." : "Motion sensors are not available here."); }
 };
 $("#btn3d").onclick = () => { S.view3d = !S.view3d; $("#btn3d").setAttribute("aria-pressed", S.view3d); map.set3D(S.view3d); };
-$("#btnModern").onclick = () => { S.modernTarget = S.modernTarget ? 0 : 1; $("#btnModern").setAttribute("aria-pressed", !!S.modernTarget); toast(S.modernTarget ? "Today's streets shown" : "Today's streets hidden", 1400); schedule(); };
+$("#btnModern").onclick = () => { S.modernTarget = S.modernTarget ? 0 : 1; $("#btnModern").setAttribute("aria-pressed", !!S.modernTarget); schedule(); };
 $("#btnLocate").onclick = () => map.setLocation(S.loc, true);
 $("#btnRadius").onclick = () => map.overview();
 $("#placeBtn").onclick = openReport;
@@ -409,11 +498,11 @@ $("#overviewBtn").onclick = playOverview;
 const CACHE = "layr.history.cache";
 function cacheKey() { return `${S.origin.lat.toFixed(3)},${S.origin.lon.toFixed(3)},${nar.hasKey() ? 1 : 0}`; }
 function saveCache() {
-  try { localStorage.setItem(CACHE, JSON.stringify({ k: cacheKey(), t: Date.now(), v: 2, partial: S.partial, place: S.place, context: S.context, bedrock: S.bedrock, scenes: S.scenes, counts: S.counts, res: S.res, finds: S.finds.map(({ win, story, ...f }) => f) })); } catch (e) { /* storage full */ }
+  try { localStorage.setItem(CACHE, JSON.stringify({ k: cacheKey(), t: Date.now(), v: 3, partial: S.partial, place: S.place, context: S.context, bedrock: S.bedrock, article: S.article, scenes: S.scenes, counts: S.counts, res: S.res, finds: S.finds.map(({ win, story, ...f }) => f) })); } catch (e) { /* storage full */ }
 }
 function readCache() {
   // a result with a source missing is only kept five minutes
-  try { const c = JSON.parse(localStorage.getItem(CACHE) || "null"); return c && c.v === 2 && c.k === cacheKey() && Date.now() - c.t < (c.partial ? 3e5 : 7 * 864e5) ? c : null; } catch { return null; }
+  try { const c = JSON.parse(localStorage.getItem(CACHE) || "null"); return c && c.v === 3 && c.k === cacheKey() && Date.now() - c.t < (c.partial ? 3e5 : 7 * 864e5) ? c : null; } catch { return null; }
 }
 function setResearch(res) {
   S.res = res;
@@ -421,16 +510,18 @@ function setResearch(res) {
   setBusy(null);
   if (!S.card) $("#overviewBtn").hidden = false;
   schedule(); layoutInsets();
-  if (sheetOpen && !$("#sheetBody").dataset.find && $("#sheetBody h1")?.textContent !== "Settings") openReport();
+  if (sheetOpen && $("#sheetKicker").textContent.startsWith("Field report")) openReport();
 }
 
 async function load(force) {
   const token = S.loadToken = {};
   S.origin = { ...S.loc };
   select(null); S.res = null; $("#overviewBtn").hidden = true;
+  resetSheets();
+  topo.sheetsAt(S.loc).then(list => { if (S.loadToken === token) { S.sheets = list; schedule(); } }).catch(e => console.warn("sheets", e));
   const cached = !force && readCache();
   if (cached) {
-    Object.assign(S, { place: cached.place, context: cached.context, bedrock: cached.bedrock, counts: cached.counts, scenes: cached.scenes || [] });
+    Object.assign(S, { place: cached.place, context: cached.context, bedrock: cached.bedrock, article: cached.article || null, counts: cached.counts, scenes: cached.scenes || [] });
     $("#placeTitle").textContent = cached.res?.place_title || "Layr";
     setFinds(cached.finds); setResearch(cached.res);
     return;
@@ -441,7 +532,7 @@ async function load(force) {
   try { got = await src.gather(S.loc, step => { if (S.loadToken === token) setBusy(step); }); }
   catch (e) { console.warn(e); setBusy(null); toast("Could not read the records. Check your connection."); return; }
   if (S.loadToken !== token) return;
-  Object.assign(S, { context: got.context, bedrock: got.bedrock, counts: got.counts, partial: got.partial, scenes: got.scenes || [] });
+  Object.assign(S, { context: got.context, bedrock: got.bedrock, article: got.article || null, counts: got.counts, partial: got.partial, scenes: got.scenes || [] });
   setFinds(got.finds);
   if (!got.finds.length) toast("No located records within five miles of here.");
   if (nar.hasKey()) {
@@ -463,7 +554,7 @@ function onPosition(pos) {
   if (S.visiting) return;
   const l = { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy };
   if (S.loc && src.distance(S.loc, l) < 8) return;
-  S.loc = l;
+  S.loc = l; $("#placeCoords").textContent = fmtCoord(l);
   map.setLocation(l); ground.setLocation(l);
   for (const f of S.finds) if (!f.underfoot) { f.dist = src.distance(l, f); f.bearing = src.bearing(l, f); }
   ground.setFinds(S.finds);
@@ -475,11 +566,12 @@ function onPosition(pos) {
 
 function start(loc, visiting) {
   S.loc = loc; S.visiting = visiting;
-  $("#intro").classList.add("off");
+  $("#intro").classList.add("off"); $("#placeCoords").textContent = fmtCoord(loc);
+  document.fonts?.ready.then(() => { dial?.resize(); ground?.resize(); });
   dial = createDial($("#dial"), v => { S.s = v; schedule(); });
   dial.onGrab(() => { if (S.show) S.show.follow = false; });
   map = createMap($("#map"), loc, { onSelect: f => { if (f) select(f, { fly: false }); else if (S.card === "find") select(null); }, onReady: schedule });
-  ground = createGround($("#ground"), { onSelect: f => { if (f) select(f); else if (S.card === "find") select(null); }, onHeading: h => { $("#heading").textContent = `${compass(h)} · ${Math.round(h)}°`; } });
+  ground = createGround($("#ground"), { onSelect: f => { if (f) select(f); else if (S.card === "find") select(null); }, onHeading: h => setText("#heading", `${compass(h)} ${Math.round(h)}°`) });
   ground.setLocation(loc); ground.applyEra(S.era);
   new ResizeObserver(() => { dial.resize(); layoutInsets(); }).observe($("#dock"));
   addEventListener("resize", () => { map.resize(); ground.resize(); dial.resize(); });
@@ -487,12 +579,15 @@ function start(loc, visiting) {
   src.skyline(loc).then(sk => ground.setSkyline(sk)).catch(e => console.warn("skyline", e));
   if (!visiting && navigator.geolocation) watchId = navigator.geolocation.watchPosition(onPosition, () => {}, { enableHighAccuracy: true, maximumAge: 4000 });
   load();
-  window.layr = { S, dial, map, ground, select, setMode }; // for debugging from the console
+  window.layr = { S, dial, map, ground, select, setMode, sAt, sheets }; // for debugging from the console
 }
 
 // ---------- intro: sign in, then choose where ----------
 function showWhere() { $("#authForm").hidden = true; $("#whereStep").hidden = false; }
 async function boot() {
+  // a section through the eras, in the colours the map takes in each
+  const AT = [0, 76, 126, 176, 250, 426, 3000, 18000, 1e6, 2e7, 1e8, 5.4e8];
+  $("#strata").innerHTML = AT.map((ya, i) => { const e = eraAt(sAt(ya)); return `<i style="flex:${(1 + i * 0.17).toFixed(2)};background:${rgb(e.land)};color:${rgb(e.label)};animation-delay:${(AT.length - 1 - i) * 38}ms"><span>${esc(fmtTime(ya))}</span><u style="background:${rgb(e.accent)}"></u></i>`; }).join("");
   const q = new URLSearchParams(location.search);
   const creating = !auth.hasAccount();
   if (await auth.resume()) {

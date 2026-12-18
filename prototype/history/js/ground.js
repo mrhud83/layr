@@ -12,7 +12,7 @@ const L0 = Math.log(15), L1 = Math.log(RADIUS_M);
 const depthOf = d => Math.min(1, Math.max(0, (Math.log(Math.max(d, 15)) - L0) / (L1 - L0)));
 const depression = d => -52 + 50.2 * Math.pow(depthOf(d), 0.85); // degrees below level
 const RINGS = [[0.1, "0.1 mi"], [0.25, "¼ mi"], [0.5, "½ mi"], [1, "1 mi"], [2, "2 mi"], [5, "5 mi"]];
-const FONT = '-apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif';
+const FONT = 'Archivo, -apple-system, "Helvetica Neue", system-ui, sans-serif';
 
 export function createGround(canvas, { onSelect, onHeading }) {
   const ctx = canvas.getContext("2d");
@@ -207,34 +207,35 @@ export function createGround(canvas, { onSelect, onHeading }) {
     for (const v of vis) {
       if (v.x < -60 || v.x > W + 60) continue;
       const a = v.p * (1 - 0.3 * v.t), stem = v.box ? 26 + 58 * v.k : 12 + 24 * v.k, top = v.y - stem, r = (v.box ? 12.5 : 8.5) * (0.55 + 0.45 * v.k) + (v.sel ? 2.5 : 0);
-      // footprint on the ground
-      ctx.strokeStyle = rgb(era.accent, a * 0.55); ctx.lineWidth = 1.2;
+      // footprint on the ground. Ink for everything; colour only for the one you chose.
+      const tone = v.sel ? era.accent : ink;
+      ctx.strokeStyle = rgb(tone, a * (v.sel ? 0.8 : 0.45)); ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.ellipse(v.x, v.y, 11 * v.k + 3, (11 * v.k + 3) * 0.32, 0, 0, 7); ctx.stroke();
-      ctx.fillStyle = rgb(era.accent, a * 0.18); ctx.fill();
-      // stem, then the badge with the symbol of the place
+      ctx.fillStyle = rgb(tone, a * 0.14); ctx.fill();
+      // stem, then the plate with the symbol of the place
       const gs = ctx.createLinearGradient(0, v.y, 0, top);
-      gs.addColorStop(0, rgb(era.accent, a * 0.15)); gs.addColorStop(1, rgb(era.accent, a * 0.95));
-      ctx.strokeStyle = gs; ctx.lineWidth = v.sel ? 2.2 : 1.4; ctx.beginPath(); ctx.moveTo(v.x, v.y); ctx.lineTo(v.x, top + r); ctx.stroke();
+      gs.addColorStop(0, rgb(tone, a * 0.12)); gs.addColorStop(1, rgb(tone, a * (v.sel ? 0.95 : 0.7)));
+      ctx.strokeStyle = gs; ctx.lineWidth = v.sel ? 2.2 : 1.3; ctx.beginPath(); ctx.moveTo(v.x, v.y); ctx.lineTo(v.x, top + r); ctx.stroke();
       ctx.globalAlpha = Math.min(1, a * 1.15);
-      const badge = rr => { ctx.beginPath(); ctx.roundRect(v.x - rr, top - rr, rr * 2, rr * 2, rr * era.round); };
-      if (v.sel) { ctx.fillStyle = rgb(era.accent, 0.3); badge(r + 7); ctx.fill(); }
-      ctx.fillStyle = rgb(era.pin.line); badge(r + 1.8); ctx.fill();
-      ctx.fillStyle = rgb(era.pin.fill); badge(r); ctx.fill();
-      if (r > 5.5) paint(ctx, v.f.icon, v.x, top, r * 1.25, rgb(era.pin.glyph));
+      const plate = rr => { ctx.beginPath(); ctx.roundRect(v.x - rr, top - rr, rr * 2, rr * 2, rr * (0.2 + 0.4 * era.round)); };
+      if (v.sel) { ctx.fillStyle = rgb(era.ui); plate(r + 3.4); ctx.fill(); ctx.fillStyle = rgb(era.accent); plate(r + 1.6); ctx.fill(); }
+      else { ctx.fillStyle = rgb(era.pin.line); plate(r + 1.5); ctx.fill(); ctx.fillStyle = rgb(era.pin.fill); plate(r); ctx.fill(); }
+      if (r > 5.5) paint(ctx, v.f.icon, v.x, top, r * 1.25, rgb(v.sel ? era.pin.on : era.pin.glyph));
       ctx.globalAlpha = 1;
       hits.push({ f: v.f, x: v.x, y: top, y2: v.y, box: v.box, p: v.p });
       if (v.box) {
-        const b = v.box;
+        // the name is lettered on the scene with a halo, as on the map
+        const b = v.box, cx = b.x + b.w / 2;
         ctx.globalAlpha = Math.min(1, v.p * 1.2);
-        ctx.fillStyle = rgb(era.ui, 0.84);
-        ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 3 + 8 * era.round); ctx.fill();
-        if (era.rule > 0.05) { ctx.strokeStyle = rgb(era.text, era.rule * 0.5); ctx.lineWidth = 1; ctx.stroke(); }
-        ctx.textAlign = "center"; ctx.textBaseline = "top";
-        ctx.fillStyle = rgb(era.text); ctx.font = `600 12px ${FONT}`;
-        let title = v.f.title; while (ctx.measureText(title).width > b.w - 16 && title.length > 4) title = title.slice(0, -2); if (title !== v.f.title) title = title.trimEnd() + "…";
-        ctx.fillText(title, b.x + b.w / 2, b.y + 5);
-        ctx.fillStyle = rgb(era.text, 0.62); ctx.font = `500 10.5px ${FONT}`;
-        ctx.fillText(v.f.underfoot ? "under your feet" : fmtDist(v.f.dist), b.x + b.w / 2, b.y + 20);
+        ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.lineJoin = "round";
+        ctx.font = `${v.sel ? 750 : 650} 12.5px ${FONT}`;
+        let title = v.f.title; while (ctx.measureText(title).width > b.w - 12 && title.length > 4) title = title.slice(0, -2); if (title !== v.f.title) title = title.trimEnd() + "…";
+        ctx.strokeStyle = rgb(era.ui, 0.92); ctx.lineWidth = 3.6; ctx.strokeText(title, cx, b.y + 6);
+        ctx.fillStyle = rgb(era.text); ctx.fillText(title, cx, b.y + 6);
+        ctx.font = `600 10.5px ${FONT}`;
+        const sub = v.f.underfoot ? "under your feet" : fmtDist(v.f.dist);
+        ctx.lineWidth = 3; ctx.strokeText(sub, cx, b.y + 21);
+        ctx.fillStyle = rgb(v.sel ? era.accent : era.text, v.sel ? 1 : 0.72); ctx.fillText(sub, cx, b.y + 21);
         ctx.globalAlpha = 1;
       }
     }
@@ -245,8 +246,8 @@ export function createGround(canvas, { onSelect, onHeading }) {
       const off = wrap(tgt.bearing - az), half = W / 2 / ppd;
       if (Math.abs(off) > half - 2) {
         const left = off < 0, x = left ? 22 : W - 22, y = hy + 40;
-        ctx.fillStyle = rgb(era.accent, 0.95); ctx.beginPath(); ctx.arc(x, y, 15, 0, 7); ctx.fill();
-        ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.4; ctx.lineCap = ctx.lineJoin = "round"; ctx.beginPath();
+        ctx.fillStyle = rgb(era.accent, 0.95); ctx.beginPath(); ctx.roundRect(x - 15, y - 15, 30, 30, 2 + 5 * era.round); ctx.fill();
+        ctx.strokeStyle = rgb(era.pin.on); ctx.lineWidth = 2.4; ctx.lineCap = ctx.lineJoin = "round"; ctx.beginPath();
         const dx = left ? -1 : 1; ctx.moveTo(x - 3 * dx, y - 6); ctx.lineTo(x + 3 * dx, y); ctx.lineTo(x - 3 * dx, y + 6); ctx.stroke();
       }
     }

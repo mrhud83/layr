@@ -201,6 +201,96 @@ async function fossils(loc) {
   } catch (e) { console.warn("pbdb", e); return []; }
 }
 
+// ---------- life before the located records ----------
+const LIFE_WORD = { Mammalia: "mammal", Aves: "bird", Reptilia: "reptile", Ornithischia: "dinosaur", Saurischia: "dinosaur", Amphibia: "amphibian", Actinopteri: "ray-finned fish", Actinopterygii: "ray-finned fish", Chondrichthyes: "shark or ray", Osteichthyes: "bony fish", Bivalvia: "clam or oyster", Gastropoda: "snail", Cephalopoda: "cephalopod, a relative of squid", Trilobita: "trilobite", Insecta: "insect", Malacostraca: "crab or shrimp", Ostracoda: "seed shrimp", Anthozoa: "coral", Echinoidea: "sea urchin", Crinoidea: "sea lily", Rhynchonellata: "lamp shell", Strophomenata: "lamp shell", Lingulata: "lamp shell", Gymnolaemata: "moss animal", Stenolaemata: "moss animal", Polychaeta: "bristle worm", Magnoliopsida: "flowering plant", Pinopsida: "conifer", Polypodiopsida: "fern", Lycopsida: "club moss", Equisetopsida: "horsetail" };
+const LIFE_ICON = { Mammalia: "paw", Aves: "bird", Reptilia: "track", Ornithischia: "track", Saurischia: "track", Amphibia: "track", Actinopteri: "fish", Actinopterygii: "fish", Chondrichthyes: "fish", Osteichthyes: "fish", Cephalopoda: "fossil", Trilobita: "bug", Insecta: "bug", Malacostraca: "bug", Ostracoda: "bug", Magnoliopsida: "leaf", Pinopsida: "leaf", Polypodiopsida: "leaf", Lycopsida: "leaf", Equisetopsida: "leaf" };
+const PLANT = /phyta$|opsida$/i;
+const BINS = [0.0117, 2.58, 23, 66, 145, 201, 252, 299, 359, 419, 444, 485, 539, 4600]; // epoch and period boundaries, millions of years
+const an = w => (/^[aeiou]/.test(w) ? "an " : "a ") + w, cap = t => t[0].toUpperCase() + t.slice(1);
+const seed = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return ((h >>> 0) % 100000) / 100000; };
+
+/**
+ * Animals and plants whose fossils are recorded in the rocks of the wider region (Paleobiology Database).
+ * No record ties them to a spot inside the radius, so each is set down at an arbitrary point near you to be found;
+ * the entry says where the fossil really came from.
+ */
+async function regionalLife(loc) {
+  try {
+    let recs = [], km = 0, box = "";
+    for (km of [70, 200]) {
+      const dLat = km * 1000 / 111320, dLon = dLat / Math.cos(rad(loc.lat));
+      const j = await getJSON(`https://paleobiodb.org/data1.2/occs/list.json?lngmin=${(loc.lon - dLon).toFixed(3)}&lngmax=${(loc.lon + dLon).toFixed(3)}&latmin=${(loc.lat - dLat).toFixed(3)}&latmax=${(loc.lat + dLat).toFixed(3)}&idreso=genus&show=coords,class&vocab=pbdb&limit=2500`, undefined, 25000);
+      recs = j.records || [];
+      if (recs.length >= 40) { box = `lngmin=${(loc.lon - dLon).toFixed(3)}&lngmax=${(loc.lon + dLon).toFixed(3)}&latmin=${(loc.lat - dLat).toFixed(3)}&latmax=${(loc.lat + dLat).toFixed(3)}`; break; }
+      box = `lngmin=${(loc.lon - dLon).toFixed(3)}&lngmax=${(loc.lon + dLon).toFixed(3)}&latmin=${(loc.lat - dLat).toFixed(3)}&latmax=${(loc.lat + dLat).toFixed(3)}`;
+    }
+    const byGenus = new Map();
+    for (const r of recs) {
+      const g = r.genus, lat = +r.lat, lon = +r.lng, max = +r.max_ma, min = +r.min_ma;
+      if (!g || /^NO_|\s/.test(g) || !isFinite(lat) || !isFinite(lon) || !(max > 0)) continue;
+      const d = distance(loc, { lat, lon });
+      const o = byGenus.get(g) || { genus: g, phylum: r.phylum, cls: r.class, order: r.order, family: r.family, trace: /I/.test(r.flags || ""), n: 0, d: Infinity };
+      o.n++;
+      if (d < o.d) Object.assign(o, { d, lat, lon, max, min: isFinite(min) ? min : max, interval: r.early_interval, col: r.collection_no });
+      byGenus.set(g, o);
+    }
+    // a few from each stretch of time: animals with backbones first, then whatever was found nearest
+    const backbone = o => o.phylum === "Chordata" ? 0 : 1, picked = [];
+    for (let i = 1; i < BINS.length; i++) {
+      const inBin = [...byGenus.values()].filter(o => (o.max + o.min) / 2 >= BINS[i - 1] && (o.max + o.min) / 2 < BINS[i]).sort((a, b) => backbone(a) - backbone(b) || a.d - b.d);
+      const classes = new Map(), take = [];
+      for (const o of inBin) { const c = classes.get(o.cls) || 0; if (c >= 2) continue; classes.set(o.cls, c + 1); take.push(o); if (take.length >= 6) break; }
+      picked.push(...take);
+    }
+    if (!picked.length) return [];
+    let common = new Map(), dinos = new Set();
+    // the database files birds and dinosaurs under Reptilia, so ask it which of these are dinosaurs
+    if (picked.some(o => o.cls === "Reptilia")) try {
+      const j = await getJSON(`https://paleobiodb.org/data1.2/occs/list.json?base_name=Dinosauria%5EAves&${box}&idreso=genus&vocab=pbdb&limit=1500`, undefined, 20000);
+      dinos = new Set((j.records || []).map(r => (r.accepted_name || "").split(" ")[0]));
+    } catch (e) { console.warn("pbdb dinosaurs", e); }
+    try {
+      const j = await getJSON(`https://paleobiodb.org/data1.2/taxa/list.json?taxon_name=${picked.map(o => encodeURIComponent(o.genus)).join(",")}&show=common&vocab=pbdb`);
+      common = new Map((j.records || []).filter(r => r.common_name).map(r => [r.taxon_name, r.common_name]));
+    } catch (e) { console.warn("pbdb names", e); }
+    return picked.map(o => {
+      const bird = o.cls === "Aves" || (o.cls === "Reptilia" && /formes$/.test(o.order || "")), dino = !bird && dinos.has(o.genus);
+      const word = bird ? "bird" : dino ? "dinosaur" : LIFE_WORD[o.cls] || (PLANT.test(o.phylum || "") || PLANT.test(o.cls || "") ? "plant" : o.phylum === "Brachiopoda" ? "lamp shell" : o.phylum === "Chordata" ? "animal with a backbone" : null);
+      const name = common.get(o.genus), a = seed(o.genus), b = seed(o.genus + "#");
+      const at = destination(loc, a * 360, 70 + b * b * 1500); // set down near you, in no particular place
+      const ages = `${+o.max.toFixed(o.max < 10 ? 2 : 0)}${o.min < o.max ? " to " + +o.min.toFixed(o.min < 10 ? 2 : 0) : ""} million years old`;
+      const from = `${fmtDist(o.d)} ${compass(bearing(loc, o))} of here`;
+      return {
+        id: "life:" + o.genus, kind: "life", scattered: true, title: name ? `${name[0].toUpperCase() + name.slice(1)} (${o.genus})` : o.genus, lat: at.lat, lon: at.lon,
+        born: o.max * 1e6, gone: o.min < o.max ? o.min * 1e6 : null, icon: bird ? "bird" : o.trace ? "track" : LIFE_ICON[o.cls] || (PLANT.test(o.phylum || "") ? "leaf" : o.phylum === "Chordata" ? "bone" : "shell"),
+        hook: `${o.trace ? `Fossil ${o.phylum === "Chordata" ? "footprints" : "traces"}${word ? ` left by ${an(word)}` : ""}. They` : `${word ? cap(an(word)) : "A fossil organism"}. Its fossils`} were found ${from}, in ${o.interval || "rock"} ${o.interval ? "rock " : ""}${ages}.`,
+        extract: `${o.genus}${name ? `, the ${name}` : ""}. Classification: ${[o.phylum, o.cls, o.order, o.family].filter(x => x && !/^NO_/.test(x)).join(", ")}. The Paleobiology Database holds ${o.n} ${o.n === 1 ? "record" : "records"} of it within ${km} km of here. The nearest is ${from}, dated to the ${o.interval || "interval given"}, ${ages}.`,
+        basis: `fossil record ${from}; the marker is placed near you for exploring and is not where the fossil was found`,
+        found: { dist: o.d, lat: o.lat, lon: o.lon, km }, word, trace: o.trace, interval: o.interval, source: "Paleobiology Database", url: `https://paleobiodb.org/classic/basicCollectionSearch?collection_no=${o.col}`, rank: 3,
+      };
+    });
+  } catch (e) { console.warn("pbdb life", e); return []; }
+}
+
+// ---------- the place's own article ----------
+const untilSentence = (t, n) => { if (t.length <= n) return t.trim(); const cut = t.slice(0, n), i = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf(".\n")); return (i > n * 0.5 ? cut.slice(0, i + 1) : cut).trim(); };
+/** The Wikipedia article for the town or neighbourhood you are in, cut into the parts a history needs. */
+async function placeArticle(page) {
+  if (!page) return null;
+  try {
+    const j = await wikiGet(`${WIKI}&action=query&pageids=${page.pageid}&prop=extracts&explaintext=1&exsectionformat=wiki&exlimit=1`);
+    const text = j.query?.pages?.[0]?.extract || "";
+    if (text.length < 200) return null;
+    const parts = text.split(/\n==\s*([^=].*?)\s*==\n/), sec = { intro: parts[0] };
+    for (let i = 1; i < parts.length; i += 2) sec[parts[i].toLowerCase()] = parts[i + 1];
+    const find = re => { const k = Object.keys(sec).find(k => re.test(k)); return k ? sec[k].replace(/\n===\s*(.*?)\s*===\n/g, "\n$1. ").replace(/\n{2,}/g, "\n").trim() : ""; };
+    return {
+      title: page.title, url: `https://en.wikipedia.org/?curid=${page.pageid}`,
+      intro: untilSentence(sec.intro.trim(), 900), history: untilSentence(find(/^history/), 5200), name: untilSentence(find(/etymology|toponym|^name/), 900), geography: untilSentence(find(/^geography|geology/), 1400),
+    };
+  } catch (e) { console.warn("place article", e); return null; }
+}
+
 // ---------- ranking ----------
 const GOOD = /\b(histor|heritage|national register|listed building|landmark|monument|memorial|battle|skirmish|siege|massacre|fort\b|fortif|castle|palace|manor|mansion|plantation|homestead|farmhouse|house\b|tavern|inn\b|mill\b|forge|furnace|foundry|mine\b|quarry|kiln|church|chapel|meeting ?house|synagogue|mosque|temple|abbey|priory|monastery|mission|cemetery|burial|graveyard|tomb|mound|earthwork|archaeolog|ruin|prehistoric|petroglyph|village site|trail|canal|lock\b|aqueduct|bridge|lighthouse|depot|railway station|railroad|ferry|shipwreck|wreck|courthouse|jail|prison|schoolhouse|observatory|library|theat|hotel|cabin|barn|windmill|watermill|tower|gate|wall\b|well\b|spring|treaty|encampment|headquarters|birthplace|settlement|colony|trading post|armory|arsenal|battery|barracks|airfield|shipyard|wharf|pier\b|museum|statue|fossil|formation|glacial|erratic|crater|cave|rock shelter)/i;
 const PLACE = /\b(city|town|township|village|borough|hamlet|census-designated place|unincorporated community|neighbou?rhood|suburb|county|municipality|district of|human settlement|civil parish|commune)\b/i;
@@ -235,9 +325,9 @@ function classify(c) {
 export async function gather(loc, onStep = () => {}) {
   onStep("Reading the records within five miles");
   let partial = false; // a source did not answer: the result is usable but should not be kept for long
-  const [pages, around, rock, fossilSites, units] = await Promise.all([
+  const [pages, around, rock, fossilSites, units, life] = await Promise.all([
     wikiNearby(loc).catch(e => { partial = true; console.warn("wikipedia", e); return []; }),
-    wikidataAround(loc), bedrock(loc), fossils(loc), column(loc),
+    wikidataAround(loc), bedrock(loc), fossils(loc), column(loc), regionalLife(loc),
   ]);
   let scenes = []; // the prehistoric land is an extra: if the rock column cannot be read, the rest still loads
   try { scenes = addBedrock(fromColumn(units, loc.lat), rock && { name: rock.name, lith: rock.lith, descrip: rock.descrip, comments: rock.comments, b: rock.baseMa * 1e6, t: rock.topMa * 1e6 }); } catch (e) { console.warn("rock column", e); }
@@ -262,7 +352,7 @@ export async function gather(loc, onStep = () => {}) {
     if (c.dist > RADIUS_M) continue;
     c.bearing = bearing(loc, c);
     const k = classify(c);
-    if (k.isPlace) { context.push({ title: c.title, desc: c.desc, year: c.year, dist: c.dist }); continue; }
+    if (k.isPlace) { context.push({ title: c.title, desc: c.desc, year: c.year, dist: c.dist, pageid: c.pageid }); continue; }
     if (k.score < 2) continue;
     // nearer things matter more: full weight at your feet, about a third at five miles
     c.rank = k.score * (0.35 + 0.65 / (1 + (c.dist / 1800) ** 1.4));
@@ -297,7 +387,11 @@ export async function gather(loc, onStep = () => {}) {
   }
 
   onStep("Reading the nearest accounts");
-  const det = await wikiDetails(kept.filter(f => f.pageid).map(f => f.pageid), kept.filter(f => !f.pageid && f.wtitle).map(f => f.wtitle));
+  context.sort((a, b) => a.dist - b.dist);
+  const [det, article] = await Promise.all([
+    wikiDetails(kept.filter(f => f.pageid).map(f => f.pageid), kept.filter(f => !f.pageid && f.wtitle).map(f => f.wtitle)),
+    placeArticle(context.find(c => c.pageid && /\b(city|town|township|village|borough|hamlet|census-designated place|unincorporated community|neighbou?rhood|suburb|municipality|settlement|commune|parish)\b/i.test(c.desc || ""))),
+  ]);
   if (det.failed) partial = true;
   for (const f of kept) {
     const d = (f.pageid && det.get(f.pageid)) || (f.wtitle && det.get(f.wtitle));
@@ -310,8 +404,8 @@ export async function gather(loc, onStep = () => {}) {
     if (!f.hook && d.extract) f.hook = d.extract.split(/(?<=\.)\s/)[0].slice(0, 160);
   }
   for (const f of kept) f.icon = iconFor(f);
-  context.sort((a, b) => a.dist - b.dist);
-  return { scenes, finds: kept, context: context.slice(0, 12), bedrock: rock, counts: { records: pages.length + around.size, fossils: fossilSites.length }, partial };
+  for (const f of life) { f.dist = distance(loc, f); f.bearing = bearing(loc, f); kept.push(f); }
+  return { scenes, finds: kept, context: context.slice(0, 12), bedrock: rock, article, counts: { records: pages.length + around.size, fossils: fossilSites.length, life: life.length }, partial };
 }
 
 // ---------- routes ----------

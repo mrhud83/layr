@@ -1,8 +1,8 @@
-// The time dial: a ribbon coloured by the eras it passes through, sliding under a fixed lens. The past is to the left.
+// The time dial: a strip coloured by the eras it passes through, sliding under a fixed index. The past is to the left.
 import { NOW, sAt, yaAt, deepest, fmtTime, eraAt, blend, rgb } from "./time.js";
 
 const TAPE = 2300; // pixels for the whole of time
-const FONT = '-apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif';
+const FONT = 'Archivo, -apple-system, "Helvetica Neue", system-ui, sans-serif';
 
 function marks() {
   const out = [];
@@ -39,55 +39,59 @@ export function createDial(canvas, onChange) {
     if (!W) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     const c = a => `rgba(${ink[0]},${ink[1]},${ink[2]},${a})`;
-    const top = 9, bh = 24, mid = top + bh / 2, x0 = Math.max(-20, xOf(1) - 10), x1 = Math.min(W + 20, xOf(0) + 10);
+    const top = 25, x0 = Math.max(0, xOf(1)), x1 = Math.min(W, xOf(0));
 
-    // the ribbon
+    // past either end of the record the strip is hatched, the way a map sheet marks ground it has no data for
+    ctx.strokeStyle = c(0.16); ctx.lineWidth = 1;
+    for (const [a, b] of [[0, x0], [x1, W]]) {
+      if (b - a < 1) continue;
+      ctx.save(); ctx.beginPath(); ctx.rect(a, top, b - a, H - top); ctx.clip(); ctx.beginPath();
+      for (let x = a - H; x < b + H; x += 7) { ctx.moveTo(x, H); ctx.lineTo(x + (H - top), top); }
+      ctx.stroke(); ctx.restore();
+    }
+
+    // the strip: a section through time, each stretch in the colour of its era, running off both edges of the screen
     const g = ctx.createLinearGradient(0, 0, W, 0);
     for (let i = 0; i <= 12; i++) g.addColorStop(i / 12, rgb(at(vOf(i / 12 * W)).c));
-    ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x0, top, x1 - x0, bh, 12); ctx.fill();
-    ctx.save(); ctx.clip();
-    const sh = ctx.createLinearGradient(0, top, 0, top + bh); sh.addColorStop(0, "rgba(255,255,255,.28)"); sh.addColorStop(0.5, "rgba(255,255,255,0)"); sh.addColorStop(1, "rgba(0,0,0,.12)");
-    ctx.fillStyle = sh; ctx.fillRect(x0, top, x1 - x0, bh);
+    ctx.fillStyle = g; ctx.fillRect(x0, top, x1 - x0, H - top);
+    ctx.fillStyle = c(0.5); ctx.fillRect(x0, top, x1 - x0, 1);
 
-    // ticks rise as they near the lens
+    // ticks hang from the top of the strip and lengthen as they reach the index
     for (const t of ticks) {
       const v = sAt(t.ya), x = xOf(v);
       if (x < -30 || x > W + 30) continue;
-      const k = lift(x - W / 2), b = at(v), h = (t.major ? 9 : 5) + k * (t.major ? 9 : 6);
-      ctx.fillStyle = `rgba(${b.ink[0]},${b.ink[1]},${b.ink[2]},${(t.major ? 0.55 : 0.28) + k * 0.3})`;
-      ctx.beginPath(); ctx.roundRect(x - (t.major ? 1 : 0.75), top + bh - h - 2, t.major ? 2 : 1.5, h, 1); ctx.fill();
+      const k = lift(x - W / 2), b = at(v), h = (t.major ? 10 : 5) + k * (t.major ? 9 : 6);
+      ctx.fillStyle = `rgba(${b.ink[0]},${b.ink[1]},${b.ink[2]},${(t.major ? 0.6 : 0.3) + k * 0.3})`;
+      ctx.fillRect(x - (t.major ? 0.75 : 0.5), top, t.major ? 1.5 : 1, h);
     }
-    ctx.restore();
 
-    // where the finds are: beads on the ribbon
+    // where the dated records are: small plates riding the strip
     for (const d of dots) {
       const x = xOf(d); if (x < -6 || x > W + 6) continue;
-      const k = lift(x - W / 2), r = 2.3 + k * 2.2, b = at(d);
-      ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.beginPath(); ctx.arc(x, top + 7, r + 1.2, 0, 7); ctx.fill();
-      ctx.fillStyle = rgb(b.acc); ctx.beginPath(); ctx.arc(x, top + 7, r, 0, 7); ctx.fill();
+      const k = lift(x - W / 2), r = 1.9 + k * 1.9, b = at(d), y = top + 19 + k * 2;
+      ctx.fillStyle = `rgba(${b.ink[0]},${b.ink[1]},${b.ink[2]},${0.55 + k * 0.45})`;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
 
-    // labels under the ribbon; the one nearest the lens stands out
+    // labels above the strip; the one nearest the index stands out
     ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     let lastLabel = -1e9;
     const label = (text, x, strong) => {
-      if (Math.abs(x - lastLabel) < 46 || x < -40 || x > W + 40) return;
+      if (Math.abs(x - lastLabel) < 48 || x < -40 || x > W + 40) return;
       const k = lift(x - W / 2);
-      ctx.font = `${strong || k > 0.5 ? 700 : 600} ${10.5 + k * 1.5}px ${FONT}`; ctx.fillStyle = c(0.5 + k * 0.45);
-      ctx.fillText(text, x, H - 5); lastLabel = x;
+      ctx.font = `${strong || k > 0.5 ? 700 : 600} ${10.5 + k * 1}px ${FONT}`; ctx.fillStyle = c(0.5 + k * 0.5);
+      ctx.fillText(text, x, top - 6); lastLabel = x;
     };
     label("Today", xOf(0), true);
     for (const t of ticks) if (t.label) label(t.label, xOf(sAt(t.ya)));
 
-    // the lens
-    const lw = 30 + pulse * 6, lx = W / 2 - lw / 2, ly = top - 5 - pulse * 2, lh = bh + 10 + pulse * 4;
-    ctx.fillStyle = "rgba(255,255,255,.16)"; ctx.strokeStyle = c(0.9); ctx.lineWidth = 2.2;
-    ctx.beginPath(); ctx.roundRect(lx, ly, lw, lh, lw / 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = accent; ctx.beginPath(); ctx.roundRect(W / 2 - 1.75, ly + 5, 3.5, lh - 10, 2); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(W / 2 - 5, ly - 5); ctx.lineTo(W / 2 + 5, ly - 5); ctx.lineTo(W / 2, ly + 1.5); ctx.closePath(); ctx.fill();
+    // the index: a fixed hairline the strip slides under, with a marker in the era's colour
+    const here = at(s), cx = W / 2, pw = 5 + pulse * 3;
+    ctx.fillStyle = `rgb(${here.ink[0]},${here.ink[1]},${here.ink[2]})`; ctx.fillRect(cx - 1, top, 2, H - top);
+    ctx.fillStyle = accent; ctx.beginPath(); ctx.moveTo(cx - pw, 0); ctx.lineTo(cx + pw, 0); ctx.lineTo(cx, 6 + pulse * 3); ctx.closePath(); ctx.fill();
   }
 
-  // a small kick of the lens (and of the phone, where it can) whenever a labelled stop passes under it
+  // a small kick of the index (and of the phone, where it can) whenever a labelled stop passes under it
   function feel() {
     let i = 0; while (i < stops.length && stops[i] <= s + 1e-6) i++;
     if (lastStop >= 0 && i !== lastStop) { pulse = 1; try { navigator.vibrate?.(3); } catch { /* not allowed */ } }

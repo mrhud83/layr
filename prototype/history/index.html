@@ -8,7 +8,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Layr">
-<meta name="theme-color" content="#f3f0e8">
+<meta name="theme-color" content="#ffffff">
+<link rel="preload" href="vendor/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
@@ -25,50 +26,42 @@
 </div>
 
 <header id="top">
-  <button id="placeBtn" class="glass place" aria-label="Open field report">
-    <span class="place-text"><b id="placeTitle">Layr</b><span id="placeSub">Finding where you stand</span></span>
-    <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
-  </button>
-  <div id="heading" class="glass chip" hidden>N · 0°</div>
-  <button id="settingsBtn" class="glass round" aria-label="Settings">
-    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></svg>
+  <div class="tl">
+    <button id="placeBtn" class="place" aria-label="Open the field report">
+      <span class="coords" id="placeCoords"></span>
+      <span class="title"><b id="placeTitle">Layr</b><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span>
+      <span class="sub" id="placeSub">Finding where you stand</span>
+    </button>
+    <button id="overviewBtn" hidden><i><svg viewBox="0 0 24 24" class="fill"><path d="M7 4.500v15l13-7.500z"/></svg></i><span>History where you are</span></button>
+  </div>
+  <button id="settingsBtn" class="sq" aria-label="Settings">
+    <svg viewBox="0 0 24 24"><path d="M4 8h8M18 8h2M4 16h2M12 16h8"/><circle cx="15" cy="8" r="2.6"/><circle cx="9" cy="16" r="2.6"/></svg>
   </button>
 </header>
 
-<nav id="rail">
-  <button id="btn3d" class="glass round map-only" aria-label="3D view" aria-pressed="false"><span class="txt">3D</span></button>
-  <button id="btnModern" class="glass round map-only" aria-label="Modern map layer" aria-pressed="true">
-    <svg viewBox="0 0 24 24"><path d="M12 4l8 4.2-8 4.2-8-4.2z"/><path d="M4 12.2l8 4.2 8-4.2M4 16l8 4.2 8-4.2" class="lower"/></svg>
-  </button>
-  <button id="btnRadius" class="glass round map-only" aria-label="Show the five mile radius">
-    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-dasharray="2.5 3"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>
-  </button>
-  <button id="btnLocate" class="glass round map-only" aria-label="Centre on me">
-    <svg viewBox="0 0 24 24"><path d="M20 4L4 10.6l6.8 2.6L13.4 20z"/></svg>
-  </button>
-  <button id="btnMotion" class="glass round ground-only" aria-label="Aim with the phone" aria-pressed="false">
-    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>
-  </button>
-</nav>
+<button id="sheetCap" hidden></button>
+<section id="card" hidden></section>
 
-<button id="overviewBtn" class="glass pill" hidden>
-  <svg viewBox="0 0 24 24" class="fill"><path d="M8 5.5v13l11-6.500z"/></svg>
-  <span><b>History where you are</b><i>Listen, from today back to bedrock</i></span>
-</button>
-
-<section id="card" class="glass" hidden></section>
-
-<footer id="dock" class="glass">
-  <div class="dock-top">
-    <div id="readout">
-      <div id="year">Today</div>
-      <div id="eraName">Recent</div>
-    </div>
-    <div class="seg" role="tablist">
+<footer id="dock">
+  <div class="bar">
+    <div class="tabs" role="tablist">
       <button id="modeMap" class="on" role="tab">Map</button>
       <button id="modeGround" role="tab">Ground</button>
     </div>
+    <div class="tools">
+      <button id="btn3d" class="tool map-only" aria-label="3D view" aria-pressed="false">3D</button>
+      <button id="btnModern" class="tool map-only" aria-label="Today's streets" aria-pressed="true">Streets</button>
+      <button id="btnRadius" class="tool map-only" aria-label="Show the five mile radius">5 mi</button>
+      <button id="btnLocate" class="tool map-only" aria-label="Centre on me"><svg viewBox="0 0 24 24"><path d="M20 4L4 10.600l6.800 2.600L13.400 20z"/></svg></button>
+      <button id="btnMotion" class="tool ground-only" aria-pressed="false">Aim with phone</button>
+      <span id="heading" class="ground-only">N 0°</span>
+    </div>
   </div>
+  <div class="read">
+    <div id="year"><span class="ys">Today</span><span class="yr" aria-hidden="true">Today</span><small id="yearUnit"></small></div>
+    <div class="stat" id="stat" hidden><b id="statN">0</b><span id="statL">places on record</span></div>
+  </div>
+  <div id="eraName">Recent</div>
   <div id="eraLine"></div>
   <div class="dial-wrap">
     <canvas id="dial" aria-label="Time"></canvas>
@@ -77,18 +70,18 @@
 
 <div id="scrim" hidden></div>
 <section id="sheet" hidden>
-  <div class="grab"><i></i></div>
-  <button class="close" id="sheetClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div class="grab"><span id="sheetKicker">Field report</span></div>
+  <button class="close" id="sheetClose">Close<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <div id="sheetBody"></div>
 </section>
 
-<div id="toast" hidden></div>
-
 <section id="intro">
-  <div class="intro-in">
-    <div class="mark"><i></i><i></i><i></i><i></i></div>
+  <header class="i-head">
     <h1>Layr</h1>
     <p class="lede">The history of the ground you are standing on, from this morning back to bedrock.</p>
+  </header>
+  <div id="strata" aria-hidden="true"></div>
+  <div class="i-form">
     <form id="authForm" hidden>
       <h2 id="authTitle">Sign in</h2>
       <input id="authUser" type="text" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
@@ -108,6 +101,8 @@
     <p class="fine">Layr reads open records within five miles of you. Your sign-in and API key are kept on this phone; the key is encrypted with your password.</p>
   </div>
 </section>
+
+<div id="toast" hidden></div>
 
 <script src="vendor/maplibre-gl.js"></script>
 <script type="module" src="js/main.js"></script>

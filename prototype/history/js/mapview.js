@@ -63,10 +63,15 @@ export function createMap(container, loc, { onSelect, onReady }) {
     container, style: style(), center: [loc.lon, loc.lat], zoom: 14.3, minZoom: 9.5, maxZoom: 18.5, maxPitch: 72,
     attributionControl: false, fadeDuration: 150, dragRotate: true, pitchWithRotate: false, touchPitch: false,
   });
-  map.addControl(new maplibregl.AttributionControl({ compact: true }), "top-left");
+  map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
   map.touchZoomRotate.enableRotation();
 
   let ready = false, finds = [], s = 0, is3d = false, last = null, lastSky = "", pins = new Map(), selId = null, patKey = "", printed = null;
+  // a scanned period sheet laid over the drawn map: two layers, so one sheet can give way to the next
+  let sheetKey = null, sheetTop = -1, sheetK = 0, sheetLive = 0, sheetT = 0, sheetStage = 0, sheetPending;
+  const sheetIds = slot => ["sheet-" + slot + "-0", "sheet-" + slot + "-1"], sheetParts = [0, 0];
+  const sheetSet = (slot, k) => sheetIds(slot).forEach((id, j) => { if (map.getLayer(id)) map.setPaintProperty(id, "raster-opacity", j < sheetParts[slot] ? k : 0, { validate: false }); });
+  const sheetPaint = () => { for (const i of [0, 1]) sheetSet(i, i === sheetTop ? sheetK : 0); sheetLive = sheetTop >= 0 ? sheetK : 0; };
   const set = (id, prop, v) => map.setPaintProperty(id, prop, v, { validate: false });
   const here = document.createElement("div"); here.className = "here-dot"; here.innerHTML = "<i></i>";
   const marker = new maplibregl.Marker({ element: here }).setLngLat([loc.lon, loc.lat]).addTo(map);
@@ -87,7 +92,7 @@ export function createMap(container, loc, { onSelect, onReady }) {
     applyEra(e, modern) {
       last = [e, modern]; s = e.s;
       if (!ready) return;
-      const g = e.ghost * modern, ink = rgb(e.label), halo = rgb(e.halo);
+      const g = e.ghost * modern, ink = rgb(e.label), halo = rgb(e.halo), bare = 1 - sheetLive; // a scanned sheet carries its own lettering
       const sc = e.scene || { k: 0 };
       set("bg", "background-color", rgb(e.land));
       set("forest", "background-opacity", e.forest * (1 - sc.k) * 0.9);
@@ -98,7 +103,7 @@ export function createMap(container, loc, { onSelect, onReady }) {
       }
       set("paleo-pat", "background-opacity", sc.k * 0.95);
       // printed-map eras letter their names in italics
-      const pr = e.rule > 0.45;
+      const pr = e.serif > 0.5;
       if (pr !== printed) { printed = pr; for (const id of ["place", "road-name"]) { map.setLayoutProperty(id, "text-font", pr ? FONT_I : FONT); } map.setLayoutProperty("place", "text-letter-spacing", pr ? 0.14 : 0.02); }
       set("cover", "fill-color", rgb(e.green));
       set("park", "fill-color", rgb(e.green)); set("park", "fill-opacity", 0.45 * Math.max(g, 0.25));
@@ -109,7 +114,7 @@ export function createMap(container, loc, { onSelect, onReady }) {
       set("hill", "hillshade-exaggeration", (0.15 + e.relief * 0.5) * (1 - sc.k * (sc.flat || 0)));
       set("hill", "hillshade-shadow-color", rgb(e.label, 0.55)); set("hill", "hillshade-highlight-color", rgb(e.halo, 0.6)); set("hill", "hillshade-accent-color", rgb(e.label, 0.3));
       set("bldg", "fill-color", rgb(e.bldg)); set("bldg", "fill-opacity", is3d ? 0 : g * (0.95 - 0.3 * e.ink));
-      set("bldg3d", "fill-extrusion-color", rgb(e.bldg)); set("bldg3d", "fill-extrusion-opacity", Math.min(0.92, g));
+      set("bldg3d", "fill-extrusion-color", rgb(e.bldg)); set("bldg3d", "fill-extrusion-opacity", Math.min(0.92, g) * bare);
       const ribbon = g * (1 - e.ink), drawn = Math.min(1, g * 1.5) * e.ink;
       for (const id of ["minor", "major"]) { set(id, "line-color", rgb(e.road)); set(id, "line-opacity", ribbon); }
       for (const id of ["minor-case", "major-case"]) { set(id, "line-color", rgb(e.casing)); set(id, "line-opacity", ribbon); }
@@ -117,7 +122,7 @@ export function createMap(container, loc, { onSelect, onReady }) {
       set("path", "line-color", rgb(e.casing)); set("path", "line-opacity", g * 0.8);
       set("rail", "line-color", rgb(e.label)); set("rail", "line-opacity", g * 0.6);
       for (const id of ["road-name", "place", "water-name"]) { set(id, "text-color", ink); set(id, "text-halo-color", halo); }
-      set("road-name", "text-opacity", g * 0.9); set("place", "text-opacity", Math.pow(g, 0.6)); set("water-name", "text-opacity", 0.55 + 0.35 * Math.max(g, 0.4));
+      set("road-name", "text-opacity", g * 0.9 * bare); set("place", "text-opacity", Math.pow(g, 0.6) * bare); set("water-name", "text-opacity", (0.55 + 0.35 * Math.max(g, 0.4)) * bare);
       set("ring", "line-color", ink);
       set("route", "line-color", rgb(e.accent)); set("route-case", "line-color", halo);
       set("find-label", "text-color", ink); set("find-label", "text-halo-color", halo);
@@ -156,6 +161,37 @@ export function createMap(container, loc, { onSelect, onReady }) {
       selId = f && !f.underfoot ? f.id : null;
       pins.get(selId)?.el.classList.add("sel");
     },
+    /** Lay a period sheet over the map, or take it away. piece: { key, parts: [{ url, coords }] } from topo.loadSheet. */
+    setSheet(piece) {
+      if (!ready) { sheetPending = piece; return; }
+      if ((piece?.key || null) === sheetKey) return;
+      sheetKey = piece?.key || null; clearTimeout(sheetT); sheetStage = 0;
+      if (!piece) { sheetTop = -1; sheetPaint(); if (last) api.applyEra(...last); return; }
+      const slot = sheetTop === 0 ? 1 : 0, ids = sheetIds(slot);
+      sheetSet(slot, 0); sheetParts[slot] = piece.parts.length;
+      piece.parts.forEach((part, j) => { // the wide piece first, the close one over it
+        const id = ids[j];
+        if (map.getSource(id)) map.getSource(id).updateImage({ url: part.url, coordinates: part.coords });
+        else {
+          map.addSource(id, { type: "image", url: part.url, coordinates: part.coords });
+          map.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": 0, "raster-opacity-transition": { duration: 450, delay: 0 }, "raster-fade-duration": 0, "raster-resampling": "linear" } }, "ring");
+        }
+        map.moveLayer(id, "ring"); // the incoming sheet comes in over the outgoing one
+      });
+      sheetStage = 1;
+      sheetT = setTimeout(() => {
+        sheetTop = slot; sheetStage = 2; sheetSet(slot, sheetK); sheetLive = sheetK;
+        if (last) api.applyEra(...last);
+        sheetT = setTimeout(() => { sheetStage = 0; sheetPaint(); }, 520);
+      }, 160);
+    },
+    /** How strongly the sheet shows, 0..1. */
+    setSheetLevel(k) {
+      if (Math.abs(k - sheetK) < 0.004) return;
+      sheetK = k;
+      if (!ready || sheetTop < 0) return;
+      if (sheetStage === 2) { sheetSet(sheetTop, k); sheetLive = k; } else sheetPaint();
+    },
     setRoute(coords) { if (ready) map.getSource("route").setData(coords ? { type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: {} } : empty()); },
     fitRoute(coords, pad) {
       const b = coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
@@ -187,6 +223,7 @@ export function createMap(container, loc, { onSelect, onReady }) {
     container.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
     if (last) api.applyEra(...last);
     api.setFinds(finds);
+    if (sheetPending) api.setSheet(sheetPending);
     onReady?.();
   });
   map.on("click", ev => {
