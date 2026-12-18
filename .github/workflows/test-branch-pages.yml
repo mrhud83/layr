@@ -1,7 +1,7 @@
 name: Deploy Layr test branch to GitHub Pages
 on:
   push:
-    branches: [feature/progressive-gps-refinement]
+    branches: [feature/progressive-gps-refinement, claude/zealous-davinci-5lc08n]
     paths:
       - "prototype/**"
       - ".github/workflows/test-branch-pages.yml"

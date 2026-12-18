@@ -1,0 +1,171 @@
+// The map. One vector style whose colours, relief and modern layer are driven by the time slider.
+import { rgb, presence } from "./time.js";
+import { RADIUS_M, destination } from "./sources.js";
+
+const TILES = "https://tiles.openfreemap.org";
+const DEM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
+const FADE = 0.03;
+const FONT = ["Noto Sans Regular"], FONT_I = ["Noto Sans Italic"], FONT_B = ["Noto Sans Bold"];
+
+const line = ["==", ["geometry-type"], "LineString"];
+const cls = (...c) => ["in", ["get", "class"], ["literal", c]];
+const w = (z12, z16, z19) => ["interpolate", ["exponential", 1.5], ["zoom"], 10, z12 * 0.4, 12, z12, 16, z16, 19, z19];
+
+function style() {
+  const dem = { type: "raster-dem", tiles: [DEM], encoding: "terrarium", tileSize: 256, maxzoom: 13, attribution: "Terrain: Mapzen, USGS and others" };
+  return {
+    version: 8,
+    glyphs: `${TILES}/fonts/{fontstack}/{range}.pbf`,
+    sources: {
+      omt: { type: "vector", url: `${TILES}/planet` },
+      hill: dem, dem: { ...dem },
+      ring: { type: "geojson", data: empty() }, route: { type: "geojson", data: empty() },
+      finds: { type: "geojson", data: empty() }, sel: { type: "geojson", data: empty() },
+    },
+    layers: [
+      { id: "bg", type: "background", paint: { "background-color": "#f3f0e8" } },
+      { id: "cover", type: "fill", source: "omt", "source-layer": "landcover", filter: ["!", cls("ice", "sand", "rock")], paint: { "fill-opacity": ["match", ["get", "class"], "wood", 0.8, "wetland", 0.55, "grass", 0.45, 0.3], "fill-antialias": false } },
+      { id: "park", type: "fill", source: "omt", "source-layer": "park", paint: { "fill-opacity": 0.4 } },
+      { id: "hill", type: "hillshade", source: "hill", paint: { "hillshade-exaggeration": 0.2 } },
+      { id: "water", type: "fill", source: "omt", "source-layer": "water", filter: ["!=", ["get", "brunnel"], "tunnel"] },
+      { id: "stream", type: "line", source: "omt", "source-layer": "waterway", filter: line, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": ["interpolate", ["linear"], ["zoom"], 10, ["match", ["get", "class"], "river", 1.4, 0.5], 16, ["match", ["get", "class"], "river", 6, 2]] } },
+      { id: "bldg", type: "fill", source: "omt", "source-layer": "building", minzoom: 13 },
+      { id: "path", type: "line", source: "omt", "source-layer": "transportation", minzoom: 14, filter: ["all", line, cls("path", "track")], layout: { "line-cap": "round" }, paint: { "line-width": w(0.6, 1.2, 3), "line-dasharray": [2, 2] } },
+      { id: "minor-case", type: "line", source: "omt", "source-layer": "transportation", minzoom: 12, filter: ["all", line, cls("minor", "service", "tertiary")], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": w(1.4, 9, 34) } },
+      { id: "major-case", type: "line", source: "omt", "source-layer": "transportation", filter: ["all", line, cls("motorway", "trunk", "primary", "secondary")], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": w(3, 14, 46) } },
+      { id: "rail", type: "line", source: "omt", "source-layer": "transportation", filter: ["all", line, cls("rail")], paint: { "line-width": w(0.8, 1.6, 3), "line-dasharray": [4, 3] } },
+      { id: "minor", type: "line", source: "omt", "source-layer": "transportation", minzoom: 12, filter: ["all", line, cls("minor", "service", "tertiary")], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": w(0.8, 7, 30) } },
+      { id: "major", type: "line", source: "omt", "source-layer": "transportation", filter: ["all", line, cls("motorway", "trunk", "primary", "secondary")], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": w(1.8, 11, 42) } },
+      { id: "minor-ink", type: "line", source: "omt", "source-layer": "transportation", minzoom: 12, filter: ["all", line, cls("minor", "service", "tertiary")], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": w(0.5, 1, 2.2), "line-opacity": 0 } },
+      { id: "major-ink", type: "line", source: "omt", "source-layer": "transportation", filter: ["all", line, cls("motorway", "trunk", "primary", "secondary")], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": w(0.9, 1.8, 3.6), "line-opacity": 0 } },
+      { id: "bldg3d", type: "fill-extrusion", source: "omt", "source-layer": "building", minzoom: 14, layout: { visibility: "none" }, paint: { "fill-extrusion-height": ["coalesce", ["get", "render_height"], 6], "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0] } },
+      { id: "ring", type: "line", source: "ring", paint: { "line-width": 1.2, "line-dasharray": [3, 4], "line-opacity": 0.5 } },
+      { id: "route-case", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": 9, "line-color": "#fff", "line-opacity": 0.85 } },
+      { id: "route", type: "line", source: "route", layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": 5 } },
+      { id: "road-name", type: "symbol", source: "omt", "source-layer": "transportation_name", minzoom: 14, layout: { "symbol-placement": "line", "text-field": ["coalesce", ["get", "name_en"], ["get", "name"]], "text-font": FONT, "text-size": 11, "text-letter-spacing": 0.04 }, paint: { "text-halo-width": 1.4 } },
+      { id: "water-name", type: "symbol", source: "omt", "source-layer": "water_name", layout: { "text-field": ["coalesce", ["get", "name_en"], ["get", "name"]], "text-font": FONT_I, "text-size": 12, "text-letter-spacing": 0.08, "text-max-width": 6 }, paint: { "text-halo-width": 1.2 } },
+      { id: "place", type: "symbol", source: "omt", "source-layer": "place", filter: cls("city", "town", "village", "suburb", "neighbourhood", "hamlet"), layout: { "text-field": ["coalesce", ["get", "name_en"], ["get", "name"]], "text-font": FONT, "text-size": ["match", ["get", "class"], "city", 17, "town", 15, 12], "text-transform": ["match", ["get", "class"], ["suburb", "neighbourhood"], "uppercase", "none"], "text-letter-spacing": ["match", ["get", "class"], ["suburb", "neighbourhood"], 0.12, 0.02], "text-max-width": 7 }, paint: { "text-halo-width": 1.6 } },
+      { id: "sel", type: "circle", source: "sel", paint: { "circle-radius": 17, "circle-color": "rgba(0,0,0,0)", "circle-stroke-width": 2.5, "circle-pitch-alignment": "map" } },
+      { id: "find-halo", type: "circle", source: "finds", paint: { "circle-radius": ["+", ["get", "r"], 7], "circle-blur": 0.5, "circle-pitch-alignment": "map" } },
+      { id: "find-dot", type: "circle", source: "finds", paint: { "circle-radius": ["get", "r"], "circle-stroke-width": 2 } },
+      { id: "find-label", type: "symbol", source: "finds", layout: { "text-field": ["get", "title"], "text-font": FONT_B, "text-size": 11.5, "text-offset": [0, 1.1], "text-anchor": "top", "text-max-width": 9, "text-optional": true, "symbol-sort-key": ["get", "order"], "text-padding": 6 }, paint: { "text-halo-width": 1.6 } },
+    ],
+  };
+}
+const empty = () => ({ type: "FeatureCollection", features: [] });
+const point = (f, props) => ({ type: "Feature", geometry: { type: "Point", coordinates: [f.lon, f.lat] }, properties: props });
+
+export function createMap(container, loc, { onSelect, onReady }) {
+  const maplibregl = window.maplibregl;
+  const map = new maplibregl.Map({
+    container, style: style(), center: [loc.lon, loc.lat], zoom: 14.3, minZoom: 9.5, maxZoom: 18.5, maxPitch: 72,
+    attributionControl: false, fadeDuration: 150, dragRotate: true, pitchWithRotate: false, touchPitch: false,
+  });
+  map.addControl(new maplibregl.AttributionControl({ compact: true }), "top-left");
+  map.touchZoomRotate.enableRotation();
+
+  let ready = false, finds = [], s = 0, is3d = false, last = null, lastSky = "";
+  const set = (id, prop, v) => map.setPaintProperty(id, prop, v, { validate: false });
+  const here = document.createElement("div"); here.className = "here-dot"; here.innerHTML = "<i></i>";
+  const marker = new maplibregl.Marker({ element: here }).setLngLat([loc.lon, loc.lat]).addTo(map);
+
+  function ring(c) {
+    const pts = []; for (let b = 0; b <= 360; b += 3) { const p = destination(c, b, RADIUS_M); pts.push([p.lon, p.lat]); }
+    map.getSource("ring").setData({ type: "Feature", geometry: { type: "LineString", coordinates: pts }, properties: {} });
+  }
+
+  function presenceExpr(T, max) {
+    const k = ["max", 0, ["min", 1, ["min", ["+", ["/", ["-", T, ["get", "a"]], FADE], 1], ["+", ["/", ["-", ["get", "b"], T], FADE], 1]]]];
+    return max === 1 ? k : ["*", k, max];
+  }
+
+  const api = {
+    map,
+    /** Recolour everything for an era. modern is 0..1 (the user's toggle, eased). */
+    applyEra(e, modern) {
+      last = [e, modern]; s = e.s;
+      if (!ready) return;
+      const g = e.ghost * modern, ink = rgb(e.label), halo = rgb(e.halo);
+      set("bg", "background-color", rgb(e.land));
+      set("cover", "fill-color", rgb(e.green));
+      set("park", "fill-color", rgb(e.green)); set("park", "fill-opacity", 0.45 * Math.max(g, 0.25));
+      set("water", "fill-color", rgb(e.water));
+      set("stream", "line-color", rgb(e.water));
+      set("hill", "hillshade-exaggeration", 0.15 + e.relief * 0.5);
+      set("hill", "hillshade-shadow-color", rgb(e.label, 0.55)); set("hill", "hillshade-highlight-color", rgb(e.halo, 0.6)); set("hill", "hillshade-accent-color", rgb(e.label, 0.3));
+      set("bldg", "fill-color", rgb(e.bldg)); set("bldg", "fill-opacity", is3d ? 0 : g * (0.95 - 0.3 * e.ink));
+      set("bldg3d", "fill-extrusion-color", rgb(e.bldg)); set("bldg3d", "fill-extrusion-opacity", Math.min(0.92, g));
+      const ribbon = g * (1 - e.ink), drawn = Math.min(1, g * 1.5) * e.ink;
+      for (const id of ["minor", "major"]) { set(id, "line-color", rgb(e.road)); set(id, "line-opacity", ribbon); }
+      for (const id of ["minor-case", "major-case"]) { set(id, "line-color", rgb(e.casing)); set(id, "line-opacity", ribbon); }
+      for (const id of ["minor-ink", "major-ink"]) { set(id, "line-color", rgb(e.casing)); set(id, "line-opacity", drawn); }
+      set("path", "line-color", rgb(e.casing)); set("path", "line-opacity", g * 0.8);
+      set("rail", "line-color", rgb(e.label)); set("rail", "line-opacity", g * 0.6);
+      for (const id of ["road-name", "place", "water-name"]) { set(id, "text-color", ink); set(id, "text-halo-color", halo); }
+      set("road-name", "text-opacity", g * 0.9); set("place", "text-opacity", Math.pow(g, 0.6)); set("water-name", "text-opacity", 0.55 + 0.35 * Math.max(g, 0.4));
+      set("ring", "line-color", ink);
+      set("route", "line-color", rgb(e.accent)); set("route-case", "line-color", halo);
+      set("sel", "circle-stroke-color", rgb(e.accent));
+      set("find-halo", "circle-color", rgb(e.accent)); set("find-dot", "circle-color", rgb(e.accent)); set("find-dot", "circle-stroke-color", halo);
+      set("find-label", "text-color", ink); set("find-label", "text-halo-color", halo);
+      set("find-halo", "circle-opacity", presenceExpr(e.s, 0.22));
+      set("find-dot", "circle-opacity", presenceExpr(e.s, 1)); set("find-dot", "circle-stroke-opacity", presenceExpr(e.s, 1));
+      set("find-label", "text-opacity", presenceExpr(e.s, 1));
+      if (is3d) {
+        const key = rgb(e.skyTop) + rgb(e.skyLow);
+        if (key !== lastSky) { lastSky = key; map.setSky({ "sky-color": rgb(e.skyTop), "horizon-color": rgb(e.skyLow), "fog-color": rgb(e.skyLow), "sky-horizon-blend": 0.7, "horizon-fog-blend": 0.7, "fog-ground-blend": 0.35 }); }
+      }
+    },
+    setFinds(list) {
+      finds = list;
+      if (!ready) return;
+      const max = Math.max(1, ...list.map(f => f.rank || 1));
+      map.getSource("finds").setData({ type: "FeatureCollection", features: list.filter(f => !f.underfoot).map((f, i) => {
+        const [a, b] = f.win;
+        return point(f, { id: f.id, title: f.title, a, b, r: 5 + 3.5 * Math.min(1, (f.rank || 1) / max) + (f.curated ? 1 : 0), order: f.dist });
+      }) });
+    },
+    setSelected(f) { if (ready) map.getSource("sel").setData(f && !f.underfoot ? point(f, {}) : empty()); },
+    setRoute(coords) { if (ready) map.getSource("route").setData(coords ? { type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: {} } : empty()); },
+    fitRoute(coords, pad) {
+      const b = coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
+      map.fitBounds(b, { padding: pad, duration: 900, maxZoom: 16.5, pitch: map.getPitch(), bearing: map.getBearing() });
+    },
+    set3D(on) {
+      is3d = on; lastSky = "";
+      map.setLayoutProperty("bldg3d", "visibility", on ? "visible" : "none");
+      if (on) { map.setTerrain({ source: "dem", exaggeration: 1.5 }); map.easeTo({ pitch: 62, zoom: Math.max(map.getZoom(), 15), duration: 1100 }); }
+      else { map.easeTo({ pitch: 0, bearing: 0, duration: 900 }); map.once("moveend", () => { if (!is3d) map.setTerrain(null); }); map.setSky(undefined); }
+      if (last) api.applyEra(...last);
+    },
+    setLocation(l, recenter) {
+      loc = l; marker.setLngLat([l.lon, l.lat]);
+      if (ready) ring(l);
+      if (recenter) map.easeTo({ center: [l.lon, l.lat], zoom: Math.max(map.getZoom(), 14.3), duration: 800 });
+    },
+    showFind(f, pad) { map.easeTo({ center: [f.lon, f.lat], zoom: Math.max(map.getZoom(), f.dist > 3000 ? 13 : 14.5), offset: [(pad.left - pad.right) / 2, (pad.top - pad.bottom) / 2], duration: 900 }); },
+    overview() { const d = RADIUS_M * 1.05, a = destination(loc, 315, d * 1.414), b = destination(loc, 135, d * 1.414); map.fitBounds([[a.lon, a.lat], [b.lon, b.lat]], { duration: 1200, pitch: map.getPitch() }); },
+    resize() { map.resize(); },
+  };
+
+  map.on("load", () => {
+    ready = true; ring(loc);
+    container.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
+    if (last) api.applyEra(...last);
+    api.setFinds(finds);
+    onReady?.();
+  });
+  map.on("click", ev => {
+    const p = ev.point, hits = map.queryRenderedFeatures([[p.x - 16, p.y - 16], [p.x + 16, p.y + 16]], { layers: ["find-dot", "find-label"] });
+    let best = null, bd = 1e9;
+    for (const h of hits) {
+      const f = finds.find(x => x.id === h.properties.id);
+      if (!f || presence(f, s) < 0.35) continue;
+      const q = map.project([f.lon, f.lat]), d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d < bd) { bd = d; best = f; }
+    }
+    onSelect(best);
+  });
+  map.on("error", e => console.warn("map", e.error?.message || e));
+  return api;
+}

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Layr · History under your feet</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Layr">
+<meta name="theme-color" content="#f3f0e8">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="stage">
+  <div id="map"></div>
+  <canvas id="ground" aria-label="Ground view"></canvas>
+  <div id="paper"></div>
+  <div id="vignette"></div>
+</div>
+
+<header id="top">
+  <button id="placeBtn" class="glass place" aria-label="Open field report">
+    <span class="place-text"><b id="placeTitle">Layr</b><span id="placeSub">Finding where you stand</span></span>
+    <svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+  </button>
+  <div id="heading" class="glass chip" hidden>N · 0°</div>
+  <button id="settingsBtn" class="glass round" aria-label="Settings">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/></svg>
+  </button>
+</header>
+
+<nav id="rail">
+  <button id="btn3d" class="glass round map-only" aria-label="3D view" aria-pressed="false"><span class="txt">3D</span></button>
+  <button id="btnModern" class="glass round map-only" aria-label="Modern map layer" aria-pressed="true">
+    <svg viewBox="0 0 24 24"><path d="M12 4l8 4.2-8 4.2-8-4.2z"/><path d="M4 12.2l8 4.2 8-4.2M4 16l8 4.2 8-4.2" class="lower"/></svg>
+  </button>
+  <button id="btnRadius" class="glass round map-only" aria-label="Show the five mile radius">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-dasharray="2.5 3"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>
+  </button>
+  <button id="btnLocate" class="glass round map-only" aria-label="Centre on me">
+    <svg viewBox="0 0 24 24"><path d="M20 4L4 10.6l6.8 2.6L13.4 20z"/></svg>
+  </button>
+  <button id="btnMotion" class="glass round ground-only" aria-label="Aim with the phone" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>
+  </button>
+</nav>
+
+<button id="overviewBtn" class="glass pill" hidden>
+  <svg viewBox="0 0 24 24" class="fill"><path d="M8 5.5v13l11-6.500z"/></svg>
+  <span><b>One-minute history</b><i>of this spot</i></span>
+</button>
+
+<section id="card" class="glass" hidden></section>
+
+<footer id="dock" class="glass">
+  <div class="dock-top">
+    <div id="readout">
+      <div id="year">Today</div>
+      <div id="eraName">Recent</div>
+    </div>
+    <div class="seg" role="tablist">
+      <button id="modeMap" class="on" role="tab">Map</button>
+      <button id="modeGround" role="tab">Ground</button>
+    </div>
+  </div>
+  <div id="eraLine"></div>
+  <div class="dial-wrap">
+    <canvas id="dial" aria-label="Time"></canvas>
+    <div class="needle"></div>
+  </div>
+</footer>
+
+<div id="scrim" hidden></div>
+<section id="sheet" hidden>
+  <div class="grab"><i></i></div>
+  <button class="close" id="sheetClose" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <div id="sheetBody"></div>
+</section>
+
+<div id="toast" hidden></div>
+
+<section id="intro">
+  <div class="intro-in">
+    <div class="mark"><i></i><i></i><i></i><i></i></div>
+    <h1>Layr</h1>
+    <p class="lede">The history of the ground you are standing on, from this morning back to bedrock.</p>
+    <form id="authForm" hidden>
+      <h2 id="authTitle">Sign in</h2>
+      <input id="authUser" type="text" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+      <input id="authPass" type="password" placeholder="Password" autocomplete="current-password" required minlength="8">
+      <input id="authPass2" type="password" placeholder="Repeat password" autocomplete="new-password" minlength="8" hidden>
+      <p id="authMsg" class="msg"></p>
+      <button class="primary" type="submit" id="authGo">Sign in</button>
+      <button type="button" class="link" id="authForgot" hidden>Forgot password</button>
+    </form>
+    <div id="whereStep" hidden>
+      <button id="startBtn" class="primary">Use my location</button>
+      <form id="visitForm">
+        <input id="visitInput" type="search" placeholder="Or look at another place" autocomplete="off" enterkeyhint="search">
+      </form>
+      <div id="visitResults"></div>
+    </div>
+    <p class="fine">Layr reads open records within five miles of you. Your sign-in and API key are kept on this phone; the key is encrypted with your password.</p>
+  </div>
+</section>
+
+<script src="vendor/maplibre-gl.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
