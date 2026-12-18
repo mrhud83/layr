@@ -8,14 +8,26 @@ Everything else from earlier designs (the Time Window, walks, the dig column, AR
 
 ---
 
-## 1. What makes a story worth telling
+## 1. The bar: only powerful stories belong
 
-Layr only tells a story if it passes two questions. Everything else is a means to them:
+**The main criterion is how powerful the story is.** Is it mind-blowing, fascinating, or deeply moving? If not, it doesn't belong in the app: not as the main story, not as a wild fact, not anywhere.
 
-1. **Would you be dying to share it?** You'd stop a friend, text someone, bring it up at dinner.
-2. **Does it change how you see where you are?** After hearing it, the street, the hill, the river or the ground looks different.
+Every candidate gets a **power score** from 1 to 5:
 
-It also has to be **true** (every claim in the sources, with doubts said out loud) and **tied to here**: it happened here, or it's why this place is the way it is. The distance is always stated.
+| Score | Means | In the app? |
+|---|---|---|
+| **5** | Mind-blowing or deeply moving. You'd remember it in a year and you'd be dying to tell someone | Yes: these lead |
+| **4** | Genuinely fascinating; it changes how you see the place | Yes |
+| **3** | Interesting | **No** |
+| **1–2** | Trivia, dates, "the building was built in…" | **No** |
+
+**Only 4s and 5s are ever shown.** Fewer, better: a spot with one 5 and two 4s shows exactly that. If nothing close by reaches 4, Layr looks further out and says so honestly. It never lowers the bar to fill the screen.
+
+**Also required** of everything shown:
+- **True:** every claim in the sources, with doubts said out loud.
+- **Tied to here:** it happened on this spot or nearby, or it's why this place is the way it is. The distance is always stated.
+
+**Ranking among the 4s and 5s:** power first. Then closeness (*right here* beats *1 km away* when power is equal), then how little-known it is to people who live there. Closeness can't lift a weak story over the bar.
 
 ### What gets a story there
 A story can be any of these, and the best ones combine them:
@@ -33,7 +45,6 @@ A story can be any of these, and the best ones combine them:
 | **A mystery or near-miss** | The town was nearly somewhere else; the thing everyone believes about the place is wrong, and here's what really happened |
 | **Deep time made personal** | The stone in the church wall is the sea floor of an ocean that no longer exists |
 
-**Ranking:** for each place, Layr ranks every story that passes by how much it would surprise someone who lives there, how much it changes the view, how close it is, and how strong the sources are. **Locals-know-it-already** stories are pushed down unless they carry a twist nobody knows.
 
 ### The quality bar: one example to aim for
 In August 1939, five young Black men walked into the new public library on Queen Street in Alexandria, each asked for a library card, were refused, then each took a book from the shelves and sat down to read. They'd been sent by a 26-year-old local lawyer, Samuel Tucker, who had planned it as a legal test. Police arrested them. Over 20 years before the lunch-counter sit-ins, it was one of the first organized sit-ins in the country, and it happened in a building you can still walk into.
@@ -70,7 +81,7 @@ Every story ends the same way: **what it changes about how you see this place**,
 Below the story, a scrolling list of **wild facts**: quick, one- or two-sentence hits about this same narrow area, each one true, sourced and surprising.
 - Each shows its **era**, **how close** (*"Right here"*, *"80 m"*, *"on this block"*) and a small source mark. For example (illustrative): *"The hill behind the school is made of the rubble from the 1910s demolition of the old market. · 1910s · 150 m"*
 - **Tap one** to see its source and a short paragraph. If there's more to it, a **Tell me the whole story** button turns it into a full story.
-- They come from the same story hunt: the seeds that are remarkable but don't need three minutes. The list grows as the hunt finds more, with a soft tap when a new one arrives.
+- They come from the same story hunt: seeds that score **4 or 5 for power** but don't need three minutes. Nothing below that appears, so a spot's list may be short. The list grows as the hunt finds more, with a soft tap when a new one arrives.
 - The era chips filter the list too. Facts I've seen are marked, and new ones go to the top.
 
 ### 3.2 Listening or reading
@@ -102,7 +113,7 @@ The research engine (`HISTORY_RESEARCH_ENGINE.md`) still does the gathering, but
 
 1. **Gather** (Haiku 5.5 and the phone): sources from the precision rings, starting at about 100 m and widening only until a story passes: Wikipedia, Wikidata, OpenStreetMap, heritage records, fossil and geology databases, and in deeper digs, newspapers, letters and survey records.
 2. **Spot story seeds** (Haiku 5.5): anything that could make someone see the place differently. A human event (*"arrested for sitting in the library"*, *"the ferry sank"*), a hidden layer (*"built on the filled-in canal"*, *"the stream was put in a culvert in 1910"*), a land revelation (*"the hill is a former landfill"*), a scale or deep-time fact, a surprising cause.
-3. **Pick and plan** (Opus 5.5): score the seeds on the two questions and the ranking in section 1, keep a ranked list for the place and the best per era, then chase the leads that make the story complete: who the people were, what happened next, first-hand quotes. It produces a **beat sheet** in the shape that suits the story (section 2), each beat with its sources.
+3. **Pick and plan** (Opus 5.5): give each seed its **power score** (section 1), drop everything below 4, rank the rest, keep a ranked list for the place and the best per era, then chase the leads that make the story complete: who the people were, what happened next, first-hand quotes. It produces a **beat sheet** in the shape that suits the story (section 2), each beat with its sources.
 4. **Write** (Sonnet 5.5): each wild fact as one or two plain sentences with its source, and each story's script from the beat sheet, in the documentary voice, streamed so narration starts within seconds. The style check and fact check from the story engine doc run on every script.
 5. **Keep a shelf ready:** the hardest part of a great story is the research, which can take a minute or two. So Layr keeps **3 to 5 finished stories ready per era** for the current area. It refills in the background after each story, and when I arrive in a new area (iOS significant location change). Opening the app is then instant.
 6. **First ever open, in a new place:** the first story takes up to about a minute. The screen says plainly what it's doing (*"Reading about Queen Street… found a court record from 1939…"*), and the story starts the moment its opening is written.
@@ -131,4 +142,4 @@ Everything in `HISTORY_EXTRAS_SPEC.md`: the Time Window, the dig column and laye
 ## 7. What's needed
 - **The Mac** with Xcode 26 (free), only to install the app on the iPhone.
 - **Mike's Claude API key**, typed into the app once.
-- **Phase 0 test:** can the story hunt find a story that passes the test, at the 10 gold-set places (including Old Town and Mount Vernon), within the default distance? Mike rates each place's number one story: *would you be dying to share it? Does it change how you see the place?*
+- **Phase 0 test:** at the 10 gold-set places (including Old Town and Mount Vernon), Mike gives every story and wild fact his own power score from 1 to 5. Phase 0 passes if the app's top story scores 4 or 5 from Mike at 8 of 10 places, and the app's own scores agree with his.

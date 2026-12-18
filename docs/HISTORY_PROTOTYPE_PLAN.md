@@ -16,7 +16,7 @@
 2. **Can it tell them well?** Would Mike tell it to a friend?
 3. **Can it have one ready every time the app opens?**
 
-**Done means:** at 8 of the 10 gold-set places, Mike opens the app and is greeted by a number one story he rates *dying to share*, it starts within 3 seconds (from the shelf), and none of its claims fail the source check.
+**Done means:** at 8 of the 10 gold-set places, Mike opens the app and is greeted by a number one story he scores 4 or 5 for power (mind-blowing, fascinating or moving), it starts within 3 seconds (from the shelf), and none of its claims fail the source check.
 
 ## 2. Free toolchain
 
@@ -130,9 +130,9 @@ struct Tour { let route: MKPolyline; let duration: TimeInterval; let stops: [Tou
 ## 6. Build plan (solo, evenings and weekends; about 5 to 6 weeks)
 
 ### Phase 0: the story hunt (1 to 2 weeks)
-- A bare app on the phone: gather sources around where Mike stands, spot story seeds (Haiku 5.5), rank them by the two questions (dying to share? changes how you see the place?) and plan the number one story plus the best per era (Opus 5.5), write it (Sonnet 5.5), and show it as text with its sources.
-- Run it at the 10 gold-set places. Mike rates every place's number one story: *dying to share / fine / dull / wrong*, and whether it changed how he sees the place.
-- **Go/no-go:** a *dying to share* number one story at 8 of the 10 places within the default distance, with zero claims failing the source check.
+- A bare app on the phone: gather sources around where Mike stands, spot story seeds (Haiku 5.5), give each a power score from 1 to 5, keep only 4s and 5s and plan the number one story plus the best per era (Opus 5.5), write it (Sonnet 5.5), and show it as text with its sources.
+- Run it at the 10 gold-set places. Mike gives every story and wild fact his own power score (1 to 5) and marks anything wrong. Compare his scores with the app's to tune the scoring prompt.
+- **Go/no-go:** a number one story Mike scores 4 or 5 at 8 of the 10 places, with zero claims failing the source check.
 - Measure time and cost per story.
 - Voice check: Kokoro through two Swift packages on Mike's phone.
 
