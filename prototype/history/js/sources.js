@@ -56,7 +56,7 @@ let wikiQueue = Promise.resolve();
 function wikiGet(url) {
   const job = wikiQueue.then(async () => {
     for (let i = 0; ; i++) {
-      try { return await getJSON(url); } catch (e) { if (i >= 1) throw e; await wait(1800); }
+      try { return await getJSON(url); } catch (e) { if (i >= 2) throw e; await wait(i ? 4000 : 1500); }
     }
   });
   wikiQueue = job.catch(() => {});
@@ -94,7 +94,7 @@ export async function wikiDetails(pageids, titles = []) {
         const d = { extract: (p.extract || "").trim(), thumb: p.thumbnail?.source || null, pageid: p.pageid };
         out.set(p.pageid, d); out.set(p.title, d); if (back.has(p.title)) out.set(back.get(p.title), d);
       }
-    } catch (e) { console.warn("wiki details", e); }
+    } catch (e) { out.failed = true; console.warn("wiki details", e); }
   }));
   return out;
 }
@@ -221,12 +221,13 @@ function classify(c) {
 
 /**
  * Everything on record within five miles, nearest and oldest first.
- * Returns { finds, context, bedrock, counts } where context lists the towns and neighbourhoods (used for the narrative, not pinned).
+ * Returns { finds, context, bedrock, counts, partial } where context lists the towns and neighbourhoods (used for the narrative, not pinned).
  */
 export async function gather(loc, onStep = () => {}) {
   onStep("Reading the records within five miles");
+  let partial = false; // a source did not answer: the result is usable but should not be kept for long
   const [pages, around, rock, fossilSites] = await Promise.all([
-    wikiNearby(loc).catch(e => { console.warn("wikipedia", e); return []; }),
+    wikiNearby(loc).catch(e => { partial = true; console.warn("wikipedia", e); return []; }),
     wikidataAround(loc), bedrock(loc), fossils(loc),
   ]);
   onStep(`${pages.length + around.size} located records. Dating them`);
@@ -286,6 +287,7 @@ export async function gather(loc, onStep = () => {}) {
 
   onStep("Reading the nearest accounts");
   const det = await wikiDetails(kept.filter(f => f.pageid).map(f => f.pageid), kept.filter(f => !f.pageid && f.wtitle).map(f => f.wtitle));
+  if (det.failed) partial = true;
   for (const f of kept) {
     const d = (f.pageid && det.get(f.pageid)) || (f.wtitle && det.get(f.wtitle));
     if (!d) continue;
@@ -297,7 +299,7 @@ export async function gather(loc, onStep = () => {}) {
     if (!f.hook && d.extract) f.hook = d.extract.split(/(?<=\.)\s/)[0].slice(0, 160);
   }
   context.sort((a, b) => a.dist - b.dist);
-  return { finds: kept, context: context.slice(0, 12), bedrock: rock, counts: { records: pages.length + around.size, fossils: fossilSites.length } };
+  return { finds: kept, context: context.slice(0, 12), bedrock: rock, counts: { records: pages.length + around.size, fossils: fossilSites.length }, partial };
 }
 
 // ---------- routes ----------

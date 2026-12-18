@@ -44,6 +44,7 @@ Each phone does everything itself: fetches the records, asks Claude to write the
 - The same spot is researched and paid for again by every person and every device.
 - Nothing accumulates. A story written for a house today is thrown away.
 - Sources that cannot be called from a browser (PDF nomination forms, newspaper search at volume, anything needing a secret key) are out of reach.
+- Wikipedia throttles traffic that does not identify itself. During testing from a cloud address it answered "too many requests" after a handful of calls, and the app fell back to Wikidata alone (fewer descriptions, pictures and dates). A phone on a home or mobile connection should fare better, but a server that fetches once, identifies itself as Wikimedia asks, and stores the result removes the problem.
 
 ## 3. A shared store
 

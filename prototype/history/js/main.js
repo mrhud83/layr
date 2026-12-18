@@ -398,10 +398,11 @@ $("#overviewBtn").onclick = playOverview;
 const CACHE = "layr.history.cache";
 function cacheKey() { return `${S.origin.lat.toFixed(3)},${S.origin.lon.toFixed(3)},${nar.hasKey() ? 1 : 0}`; }
 function saveCache() {
-  try { localStorage.setItem(CACHE, JSON.stringify({ k: cacheKey(), t: Date.now(), place: S.place, context: S.context, bedrock: S.bedrock, counts: S.counts, res: S.res, finds: S.finds.map(({ win, story, ...f }) => f) })); } catch (e) { /* storage full */ }
+  try { localStorage.setItem(CACHE, JSON.stringify({ k: cacheKey(), t: Date.now(), partial: S.partial, place: S.place, context: S.context, bedrock: S.bedrock, counts: S.counts, res: S.res, finds: S.finds.map(({ win, story, ...f }) => f) })); } catch (e) { /* storage full */ }
 }
 function readCache() {
-  try { const c = JSON.parse(localStorage.getItem(CACHE) || "null"); return c && c.k === cacheKey() && Date.now() - c.t < 7 * 864e5 ? c : null; } catch { return null; }
+  // a result with a source missing is only kept five minutes
+  try { const c = JSON.parse(localStorage.getItem(CACHE) || "null"); return c && c.k === cacheKey() && Date.now() - c.t < (c.partial ? 3e5 : 7 * 864e5) ? c : null; } catch { return null; }
 }
 function setResearch(res) {
   S.res = res;
@@ -429,7 +430,7 @@ async function load(force) {
   try { got = await src.gather(S.loc, step => { if (S.loadToken === token) setBusy(step); }); }
   catch (e) { console.warn(e); setBusy(null); toast("Could not read the records. Check your connection."); return; }
   if (S.loadToken !== token) return;
-  Object.assign(S, { context: got.context, bedrock: got.bedrock, counts: got.counts });
+  Object.assign(S, { context: got.context, bedrock: got.bedrock, counts: got.counts, partial: got.partial });
   setFinds(got.finds);
   if (!got.finds.length) toast("No located records within five miles of here.");
   if (nar.hasKey()) {
