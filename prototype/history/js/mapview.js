@@ -1,6 +1,8 @@
 // The map. One vector style whose colours, relief and modern layer are driven by the time slider.
 import { rgb, presence } from "./time.js";
 import { RADIUS_M, destination } from "./sources.js";
+import { svg } from "./icons.js";
+import { texture, TEXTURES, PATTERN } from "./paleo.js";
 
 const TILES = "https://tiles.openfreemap.org";
 const DEM = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
@@ -28,6 +30,9 @@ function style() {
       { id: "park", type: "fill", source: "omt", "source-layer": "park", paint: { "fill-opacity": 0.4 } },
       { id: "hill", type: "hillshade", source: "hill", paint: { "hillshade-exaggeration": 0.2 } },
       { id: "water", type: "fill", source: "omt", "source-layer": "water", filter: ["!=", ["get", "brunnel"], "tunnel"] },
+      { id: "shore", type: "line", source: "omt", "source-layer": "water", filter: ["!=", ["get", "brunnel"], "tunnel"], paint: { "line-width": 1, "line-opacity": 0 } },
+      { id: "shore2", type: "line", source: "omt", "source-layer": "water", minzoom: 11, filter: ["!=", ["get", "brunnel"], "tunnel"], paint: { "line-width": 0.7, "line-offset": 3, "line-opacity": 0 } },
+      { id: "shore3", type: "line", source: "omt", "source-layer": "water", minzoom: 12, filter: ["!=", ["get", "brunnel"], "tunnel"], paint: { "line-width": 0.6, "line-offset": 6.5, "line-opacity": 0 } },
       { id: "stream", type: "line", source: "omt", "source-layer": "waterway", filter: line, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-width": ["interpolate", ["linear"], ["zoom"], 10, ["match", ["get", "class"], "river", 1.4, 0.5], 16, ["match", ["get", "class"], "river", 6, 2]] } },
       { id: "bldg", type: "fill", source: "omt", "source-layer": "building", minzoom: 13 },
       { id: "path", type: "line", source: "omt", "source-layer": "transportation", minzoom: 14, filter: ["all", line, cls("path", "track")], layout: { "line-cap": "round" }, paint: { "line-width": w(0.6, 1.2, 3), "line-dasharray": [2, 2] } },
@@ -45,10 +50,7 @@ function style() {
       { id: "road-name", type: "symbol", source: "omt", "source-layer": "transportation_name", minzoom: 14, layout: { "symbol-placement": "line", "text-field": ["coalesce", ["get", "name_en"], ["get", "name"]], "text-font": FONT, "text-size": 11, "text-letter-spacing": 0.04 }, paint: { "text-halo-width": 1.4 } },
       { id: "water-name", type: "symbol", source: "omt", "source-layer": "water_name", layout: { "text-field": ["coalesce", ["get", "name_en"], ["get", "name"]], "text-font": FONT_I, "text-size": 12, "text-letter-spacing": 0.08, "text-max-width": 6 }, paint: { "text-halo-width": 1.2 } },
       { id: "place", type: "symbol", source: "omt", "source-layer": "place", filter: cls("city", "town", "village", "suburb", "neighbourhood", "hamlet"), layout: { "text-field": ["coalesce", ["get", "name_en"], ["get", "name"]], "text-font": FONT, "text-size": ["match", ["get", "class"], "city", 17, "town", 15, 12], "text-transform": ["match", ["get", "class"], ["suburb", "neighbourhood"], "uppercase", "none"], "text-letter-spacing": ["match", ["get", "class"], ["suburb", "neighbourhood"], 0.12, 0.02], "text-max-width": 7 }, paint: { "text-halo-width": 1.6 } },
-      { id: "sel", type: "circle", source: "sel", paint: { "circle-radius": 17, "circle-color": "rgba(0,0,0,0)", "circle-stroke-width": 2.5, "circle-pitch-alignment": "map" } },
-      { id: "find-halo", type: "circle", source: "finds", paint: { "circle-radius": ["+", ["get", "r"], 7], "circle-blur": 0.5, "circle-pitch-alignment": "map" } },
-      { id: "find-dot", type: "circle", source: "finds", paint: { "circle-radius": ["get", "r"], "circle-stroke-width": 2 } },
-      { id: "find-label", type: "symbol", source: "finds", layout: { "text-field": ["get", "title"], "text-font": FONT_B, "text-size": 11.5, "text-offset": [0, 1.1], "text-anchor": "top", "text-max-width": 9, "text-optional": true, "symbol-sort-key": ["get", "order"], "text-padding": 6 }, paint: { "text-halo-width": 1.6 } },
+      { id: "find-label", type: "symbol", source: "finds", layout: { "text-field": ["get", "title"], "text-font": FONT_B, "text-size": 11.5, "text-offset": [0, 1.55], "text-anchor": "top", "text-max-width": 9, "text-optional": true, "symbol-sort-key": ["get", "order"], "text-padding": 6 }, paint: { "text-halo-width": 1.6 } },
     ],
   };
 }
@@ -64,7 +66,7 @@ export function createMap(container, loc, { onSelect, onReady }) {
   map.addControl(new maplibregl.AttributionControl({ compact: true }), "top-left");
   map.touchZoomRotate.enableRotation();
 
-  let ready = false, finds = [], s = 0, is3d = false, last = null, lastSky = "";
+  let ready = false, finds = [], s = 0, is3d = false, last = null, lastSky = "", pins = new Map(), selId = null, patKey = "", printed = null;
   const set = (id, prop, v) => map.setPaintProperty(id, prop, v, { validate: false });
   const here = document.createElement("div"); here.className = "here-dot"; here.innerHTML = "<i></i>";
   const marker = new maplibregl.Marker({ element: here }).setLngLat([loc.lon, loc.lat]).addTo(map);
@@ -86,12 +88,25 @@ export function createMap(container, loc, { onSelect, onReady }) {
       last = [e, modern]; s = e.s;
       if (!ready) return;
       const g = e.ghost * modern, ink = rgb(e.label), halo = rgb(e.halo);
+      const sc = e.scene || { k: 0 };
       set("bg", "background-color", rgb(e.land));
+      set("forest", "background-opacity", e.forest * (1 - sc.k) * 0.9);
+      set("paleo", "background-opacity", sc.k);
+      if (sc.k) {
+        set("paleo", "background-color", rgb(sc.color));
+        if (sc.key !== patKey) { patKey = sc.key; map.setPaintProperty("paleo-pat", "background-pattern", "pat-" + PATTERN[sc.key]); }
+      }
+      set("paleo-pat", "background-opacity", sc.k * 0.95);
+      // printed-map eras letter their names in italics
+      const pr = e.rule > 0.45;
+      if (pr !== printed) { printed = pr; for (const id of ["place", "road-name"]) { map.setLayoutProperty(id, "text-font", pr ? FONT_I : FONT); } map.setLayoutProperty("place", "text-letter-spacing", pr ? 0.14 : 0.02); }
       set("cover", "fill-color", rgb(e.green));
       set("park", "fill-color", rgb(e.green)); set("park", "fill-opacity", 0.45 * Math.max(g, 0.25));
-      set("water", "fill-color", rgb(e.water));
-      set("stream", "line-color", rgb(e.water));
-      set("hill", "hillshade-exaggeration", 0.15 + e.relief * 0.5);
+      const wet = (1 - sc.k) + sc.k * g * 0.5; // today's rivers and shores step back once the old land takes over
+      set("water", "fill-color", rgb(e.water)); set("water", "fill-opacity", wet);
+      set("stream", "line-color", rgb(e.water)); set("stream", "line-opacity", wet);
+      [["shore", 0.75], ["shore2", 0.4], ["shore3", 0.22]].forEach(([id, a]) => { set(id, "line-color", rgb(e.casing)); set(id, "line-opacity", a * e.rule * wet); });
+      set("hill", "hillshade-exaggeration", (0.15 + e.relief * 0.5) * (1 - sc.k * (sc.flat || 0)));
       set("hill", "hillshade-shadow-color", rgb(e.label, 0.55)); set("hill", "hillshade-highlight-color", rgb(e.halo, 0.6)); set("hill", "hillshade-accent-color", rgb(e.label, 0.3));
       set("bldg", "fill-color", rgb(e.bldg)); set("bldg", "fill-opacity", is3d ? 0 : g * (0.95 - 0.3 * e.ink));
       set("bldg3d", "fill-extrusion-color", rgb(e.bldg)); set("bldg3d", "fill-extrusion-opacity", Math.min(0.92, g));
@@ -105,11 +120,13 @@ export function createMap(container, loc, { onSelect, onReady }) {
       set("road-name", "text-opacity", g * 0.9); set("place", "text-opacity", Math.pow(g, 0.6)); set("water-name", "text-opacity", 0.55 + 0.35 * Math.max(g, 0.4));
       set("ring", "line-color", ink);
       set("route", "line-color", rgb(e.accent)); set("route-case", "line-color", halo);
-      set("sel", "circle-stroke-color", rgb(e.accent));
-      set("find-halo", "circle-color", rgb(e.accent)); set("find-dot", "circle-color", rgb(e.accent)); set("find-dot", "circle-stroke-color", halo);
       set("find-label", "text-color", ink); set("find-label", "text-halo-color", halo);
-      set("find-halo", "circle-opacity", presenceExpr(e.s, 0.22));
-      set("find-dot", "circle-opacity", presenceExpr(e.s, 1)); set("find-dot", "circle-stroke-opacity", presenceExpr(e.s, 1));
+      for (const f of finds) { // pins come and go with their time
+        const pin = pins.get(f.id); if (!pin) continue;
+        const p = presence(f, e.s);
+        if (Math.abs(p - pin.p) < 0.01 && (p > 0) === (pin.p > 0)) continue;
+        pin.p = p; pin.el.style.setProperty("--p", p.toFixed(2)); pin.el.style.visibility = p > 0.02 ? "visible" : "hidden"; pin.root.style.pointerEvents = p > 0.35 ? "auto" : "none";
+      }
       set("find-label", "text-opacity", presenceExpr(e.s, 1));
       if (is3d) {
         const key = rgb(e.skyTop) + rgb(e.skyLow);
@@ -119,13 +136,26 @@ export function createMap(container, loc, { onSelect, onReady }) {
     setFinds(list) {
       finds = list;
       if (!ready) return;
-      const max = Math.max(1, ...list.map(f => f.rank || 1));
-      map.getSource("finds").setData({ type: "FeatureCollection", features: list.filter(f => !f.underfoot).map((f, i) => {
-        const [a, b] = f.win;
-        return point(f, { id: f.id, title: f.title, a, b, r: 5 + 3.5 * Math.min(1, (f.rank || 1) / max) + (f.curated ? 1 : 0), order: f.dist });
-      }) });
+      const max = Math.max(1, ...list.map(f => f.rank || 1)), shown = list.filter(f => !f.underfoot);
+      map.getSource("finds").setData({ type: "FeatureCollection", features: shown.map(f => { const [a, b] = f.win; return point(f, { id: f.id, title: f.title, a, b, order: f.dist }); }) });
+      for (const pin of pins.values()) pin.marker.remove();
+      pins = new Map();
+      shown.forEach((f, i) => {
+        const root = document.createElement("div"), el = document.createElement("button");
+        root.className = "pin-root"; root.style.zIndex = String(200 - i);
+        el.className = "pin" + ((f.rank || 1) / max > 0.55 || f.curated ? "" : " s"); el.setAttribute("aria-label", f.title); el.innerHTML = svg(f.icon);
+        el.addEventListener("click", ev => { ev.stopPropagation(); onSelect(f); });
+        root.appendChild(el);
+        pins.set(f.id, { root, el, p: -1, marker: new maplibregl.Marker({ element: root }).setLngLat([f.lon, f.lat]).addTo(map) });
+      });
+      api.setSelected(finds.find(f => f.id === selId) || null);
+      if (last) api.applyEra(...last);
     },
-    setSelected(f) { if (ready) map.getSource("sel").setData(f && !f.underfoot ? point(f, {}) : empty()); },
+    setSelected(f) {
+      pins.get(selId)?.el.classList.remove("sel");
+      selId = f && !f.underfoot ? f.id : null;
+      pins.get(selId)?.el.classList.add("sel");
+    },
     setRoute(coords) { if (ready) map.getSource("route").setData(coords ? { type: "Feature", geometry: { type: "LineString", coordinates: coords }, properties: {} } : empty()); },
     fitRoute(coords, pad) {
       const b = coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
@@ -149,6 +179,10 @@ export function createMap(container, loc, { onSelect, onReady }) {
   };
 
   map.on("load", () => {
+    for (const name of TEXTURES) map.addImage("pat-" + name, texture(name), { pixelRatio: 2 });
+    map.addLayer({ id: "forest", type: "background", paint: { "background-pattern": "pat-trees", "background-opacity": 0 } }, "cover");
+    map.addLayer({ id: "paleo", type: "background", paint: { "background-color": "#77736c", "background-opacity": 0 } }, "hill");
+    map.addLayer({ id: "paleo-pat", type: "background", paint: { "background-pattern": "pat-hatch", "background-opacity": 0 } }, "water");
     ready = true; ring(loc);
     container.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
     if (last) api.applyEra(...last);
@@ -156,16 +190,14 @@ export function createMap(container, loc, { onSelect, onReady }) {
     onReady?.();
   });
   map.on("click", ev => {
-    const p = ev.point, hits = map.queryRenderedFeatures([[p.x - 16, p.y - 16], [p.x + 16, p.y + 16]], { layers: ["find-dot", "find-label"] });
-    let best = null, bd = 1e9;
-    for (const h of hits) {
-      const f = finds.find(x => x.id === h.properties.id);
-      if (!f || presence(f, s) < 0.35) continue;
-      const q = map.project([f.lon, f.lat]), d = Math.hypot(q.x - p.x, q.y - p.y);
-      if (d < bd) { bd = d; best = f; }
-    }
-    onSelect(best);
+    const p = ev.point, hits = map.queryRenderedFeatures([[p.x - 10, p.y - 10], [p.x + 10, p.y + 10]], { layers: ["find-label"] });
+    const f = hits.map(h => finds.find(x => x.id === h.properties.id)).find(f => f && presence(f, s) >= 0.35);
+    onSelect(f || null);
   });
+  // pins shrink when the whole radius is in view; the compass rose follows the map
+  const root = document.documentElement.style;
+  const view = () => { root.setProperty("--pin-zoom", Math.min(1, Math.max(0.62, 0.62 + (map.getZoom() - 11.5) * 0.19)).toFixed(2)); root.setProperty("--bearing", (-map.getBearing()).toFixed(1) + "deg"); };
+  map.on("zoom", view); map.on("rotate", view); view();
   map.on("error", e => console.warn("map", e.error?.message || e));
   return api;
 }

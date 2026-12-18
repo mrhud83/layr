@@ -4,6 +4,8 @@ import Anthropic from "../vendor/anthropic-sdk.js";
 import { NOW, fmtWhen, fmtTime } from "./time.js";
 import { fmtDist, compass, RADIUS_M, distance } from "./sources.js";
 import { apiKey } from "./auth.js";
+import { iconFor } from "./icons.js";
+import { SETTINGS, SETTING_KEYS } from "./paleo.js";
 
 const MODEL = "claude-opus-5-5";
 export const hasKey = () => !!apiKey();
@@ -11,6 +13,8 @@ export const hasKey = () => !!apiKey();
 const VOICE = `You write for Layr, a phone app that shows people the history of the exact ground they are standing on, from today back to bedrock.
 
 Voice: the plain narration of a Ken Burns film or a David Attenborough documentary. Say what happened, where, when and to whom, with names, dates, numbers, distances and, when a source supplies one, a short verbatim quotation. The interest comes from the precision of a fact and how near it is to the reader. It never comes from adjectives. Do not use "imagine", superlatives, rhetorical questions or teasers, and do not tell the reader how to feel or why something matters. Place things relative to the reader when you can ("400 feet north of you", "under this street"). Write in full sentences a narrator could read aloud. Use plain punctuation: no em dashes, no bullet points, no headings, no markdown.
+
+Storytelling: you are the reader's own guide, standing beside them. Tell one continuous story, not a list. Each period leads into the one before it: what was here, who came, what they built or lost, and what that left behind for the next arrivals to find. Carry threads through (a road that was a trail, a mill that used the same falls, a family that reappears). Use people when the records name them and let a quoted line do the work when you have one. Vary sentence length. A plain short sentence after a long one is how this voice lands a fact. The restraint above still holds: the story is made of specifics.
 
 Accuracy: a claim about a specific building, person, event or date at a specific spot must come from the records you are given. Regional background (geology, ice sheets, sea level, which peoples lived here and what they called places, colonial claims, roads and railways) may come from what is well established. If you are not sure of something, leave it out. Never invent a quotation, a name or a number. When records disagree or a date is approximate, say so in a few words.`;
 
@@ -59,12 +63,13 @@ const RESEARCH_SCHEMA = obj({
   eras: { type: "array", items: obj({ from_year: I, to_year: I, title: S, line: S }) },
   finds: { type: "array", items: obj({ ref: I, start_year: I, end_year: I, kind: KINDS, hook: S }) },
   extra_finds: { type: "array", items: obj({ title: S, lat: N, lon: N, start_year: I, end_year: I, kind: KINDS, hook: S, basis: S }) },
+  landscapes: { type: "array", items: obj({ from_years_ago: I, to_years_ago: I, setting: { type: "string", enum: SETTING_KEYS }, line: S, basis: { type: "string", enum: ["record", "background"] } }) },
 });
 
 const where = f => f.dist < 25 ? "at your position" : `${fmtDist(f.dist)} ${compass(f.bearing)}`;
 
 /** One pass over everything found: the overview, the report, local era names, and a dated, curated list of finds. */
-export async function research({ loc, place, finds, context, bedrock }, onText) {
+export async function research({ loc, place, finds, context, bedrock, scenes }, onText) {
   const cands = finds.filter(f => f.kind !== "rock" && f.kind !== "fossil").slice(0, 48);
   const fossils = finds.filter(f => f.kind === "fossil");
   const lines = cands.map((f, i) =>
@@ -80,6 +85,9 @@ ${context.map(c => `- ${c.title}: ${c.desc || ""}${c.year ? ` (${c.year})` : ""}
 BEDROCK MAPPED AT THIS POINT (Macrostrat)
 ${bedrock ? `${bedrock.name}; ${bedrock.interval}; ${bedrock.baseMa} to ${bedrock.topMa} million years old; ${bedrock.lith}. ${bedrock.descrip} ${bedrock.comments}`.trim() : "(no record)"}
 
+ROCK COLUMN FOR THIS AREA, YOUNGEST FIRST (Macrostrat; each unit records what the surface was while it was laid down; gaps mean no rock of that age survives)
+${(scenes || []).filter(o => !o.background).map(o => `- ${fmtTime(o.to)} to ${fmtTime(o.from)}: ${o.line} [read as: ${o.key}]`).join("\n") || "(no record)"}
+
 FOSSIL COLLECTIONS IN THE RADIUS (Paleobiology Database)
 ${fossils.map(f => `- ${where(f)}: ${f.hook}. ${f.extract}`).join("\n") || "(none recorded)"}
 
@@ -90,9 +98,11 @@ place_line: one sentence of at most 16 words that says what this ground is, as a
 
 here: 110 to 150 words about the exact spot and the few hundred yards around it, nearest things first. This is the first thing the reader sees.
 
-overview_script: a narration of 150 to 170 words, read aloud in about one minute. Start with the ground at the reader's position today and step back in time: the last century, the centuries before it, the people who lived here before written records and what is known of them, the last ice age or the equivalent for this region, and finally the bedrock under their feet and what the world was when it formed. Choose the six or seven most concrete facts. End on the oldest fact, stated plainly.
+overview_script: a narration of 170 to 200 words, read aloud by the phone. It is the story of this ground told backwards, in one breath. Begin where the reader's feet are today, then let each paragraph step further back, with every step tied to the last one by something that connects them (the same road, the same river, the same hill, the people who were displaced by the people just described). Pass through the last century, the centuries before it, the people who lived here before written records and what is known of them, the cold of the last ice age or its equivalent here, and the sea, swamp, river or desert that the rock column records. End on the oldest thing, stated plainly, with the reader standing on it. Do not list. Do not open sentences with a bare year more than twice.
 
-report: four to six sections that together survey the five-mile radius, ordered from the nearest and most recent to the oldest. Each has a short heading (a period or a subject, no colon) and a body of 60 to 110 words.
+report: this is the long read, the piece a guide would write for one visitor about this one place. Six to eight sections that move backwards through time, from the street as it is to the bedrock, each one picking up where the last left off. Each has a short heading (a period or a subject, no colon) and a body of 130 to 220 words in two paragraphs. Open each section on a scene or a person, not a summary. Name the people, give the numbers, quote the line when a record has one, and say where each thing is from the reader. Follow the consequences from one section into the next. For the prehistoric sections, describe what the land was according to the rock column and fossil records, and say when the record is silent.
+
+landscapes: what the land at this spot was in prehistory, as consecutive stretches from 11,700 years ago back to the oldest rock, without overlaps. Use the rock column: each unit's setting covers its age range. Choose setting from the list; use "ice" only where glacial ice is known to have covered this spot, "tundra" for cold open ground beyond the ice, and "unknown" for any stretch the records and established regional geology do not cover. line: one sentence of at most 26 words that says what was here and what records it. basis: "record" if it comes from the rock column or fossils above, "background" if it comes from established regional geology.
 
 eras: eight to eleven consecutive spans that cover this place from ${NOW} back to the age of the bedrock. from_year is the older end, to_year the newer end, as calendar years (negative for BCE; for deep time use minus the number of years ago, for example -12000 or -200000000). title: at most five words naming what this place was in that span (for example "Lenape homeland", "Under the Laurentide ice", "Canal and railroad town"). line: one factual sentence of at most 22 words.
 
@@ -114,7 +124,7 @@ export function applyResearch(res, state) {
     if (born != null) { f.born = born; f.dateGuess = false; }
     f.gone = r.end_year !== 0 && r.end_year < NOW - 1 ? ya(r.end_year) : null;
     if (f.gone != null && f.born != null && f.gone > f.born) f.gone = f.born;
-    f.kind = r.kind; f.hook = r.hook; f.curated = true; f.win = null;
+    f.kind = r.kind; f.hook = r.hook; f.curated = true; f.win = null; f.icon = iconFor(f);
     keep.set(f.id, f);
   }
   const others = state.finds.filter(f => f.kind === "rock" || f.kind === "fossil");
@@ -127,6 +137,7 @@ export function applyResearch(res, state) {
       id: "x" + i, title: x.title, lat: x.lat, lon: x.lon, dist: d, kind: x.kind, born: ya(x.start_year), gone: x.end_year !== 0 && x.end_year < NOW - 1 ? ya(x.end_year) : null,
       hook: x.hook, extract: "", basis: x.basis, approx: true, source: "Claude, from general knowledge", curated: true,
     });
+    extras[extras.length - 1].icon = iconFor(extras[extras.length - 1]);
   });
   // Keep Claude's picks first; if it kept very few, top up with the best remaining records.
   const rest = cands.filter(f => !keep.has(f.id)).slice(0, Math.max(0, 12 - keep.size));
@@ -165,24 +176,74 @@ arrival: 90 to 140 words, spoken when they reach ${dest.title}.`;
   return run({ system: VOICE, user, schema: TOUR_SCHEMA, onText });
 }
 
-// ---------- without a key: plain statements built from the records ----------
-export function plainResearch({ place, finds, bedrock, counts }) {
-  const dated = finds.filter(f => f.born != null && f.kind !== "rock" && f.kind !== "fossil");
-  const near = [...finds].filter(f => f.kind !== "rock").sort((a, b) => a.dist - b.dist);
-  const oldest = [...dated].sort((a, b) => b.born - a.born)[0];
-  const n = near[0], fossils = finds.filter(f => f.kind === "fossil");
+/** Claude's reading of the prehistoric land replaces the automatic one where it is usable. */
+export function applyScenes(res, scenes) {
+  const mine = (res.landscapes || []).filter(o => SETTINGS[o.setting] && o.from_years_ago > o.to_years_ago && o.from_years_ago > 11700)
+    .map(o => ({ from: o.from_years_ago, to: Math.max(o.to_years_ago, 11700), key: o.setting, line: o.line, source: o.basis === "record" ? "Macrostrat rock column, read by Claude" : "Regional geology, from Claude's general knowledge", background: o.basis !== "record" }))
+    .sort((a, b) => a.to - b.to);
+  for (let i = 1; i < mine.length; i++) if (mine[i].to < mine[i - 1].from) mine[i].to = mine[i - 1].from; // no overlaps
+  const ok = mine.filter(o => o.from > o.to);
+  return ok.length >= 2 ? ok : scenes;
+}
+
+// ---------- without a key: the same story, assembled from the records as they stand ----------
+const firstSentence = t => ((t || "").replace(/\s+/g, " ").match(/^.{20,260}?[.!?](?=\s|$)/) || [""])[0];
+const lc = t => t ? t[0].toLowerCase() + t.slice(1) : t;
+export function plainResearch({ place, finds, bedrock, counts, scenes }) {
+  const sites = finds.filter(f => f.kind !== "rock" && f.kind !== "fossil");
+  const dated = sites.filter(f => f.born != null).sort((a, b) => a.born - b.born);
+  const near = [...sites].sort((a, b) => a.dist - b.dist);
+  const fossils = finds.filter(f => f.kind === "fossil");
   const title = place?.local || place?.town || "Where you stand";
-  const s = [];
-  if (place?.town) s.push(`You are ${place.local ? `on ${place.local} in` : "in"} ${place.town}${place.state ? ", " + place.state : ""}.`);
-  s.push(`${counts.records} located records lie within five miles of this spot.`);
-  if (n) s.push(`The nearest is ${n.title}, ${fmtDist(n.dist)} to the ${compass(n.bearing)}${n.born != null ? `, dated ${fmtWhen(n.born)}` : ""}.`);
-  if (oldest && oldest !== n) s.push(`The oldest dated record is ${oldest.title}, from ${fmtWhen(oldest.born)}, ${fmtDist(oldest.dist)} to the ${compass(oldest.bearing)}.`);
-  if (fossils.length) s.push(`${fossils.length} fossil ${fossils.length === 1 ? "collection is" : "collections are"} recorded in the radius.`);
-  if (bedrock) s.push(`The bedrock mapped under you is ${bedrock.name}${bedrock.lith ? ", " + bedrock.lith.split(/[;,]/)[0].trim().toLowerCase() : ""}, laid down ${fmtTime(bedrock.baseMa * 1e6)}.`);
-  const text = s.join(" ");
+  const DIR = { N: "north", NE: "north-east", E: "east", SE: "south-east", S: "south", SW: "south-west", W: "west", NW: "north-west" };
+  const whereIs = f => f.dist < 25 ? "where you are standing" : `${fmtDist(f.dist)} to your ${DIR[compass(f.bearing)]}`;
+  const cap = t => t[0].toUpperCase() + t.slice(1), age = ya => fmtTime(ya).replace(/ ago$/, "");
+  const tell = f => { const x = firstSentence(f.extract); return x ? ` ${x}` : ""; };
+
+  // where you stand
+  const here = [];
+  if (place?.town) here.push(`You are ${place.local ? `on ${place.local} in` : "in"} ${place.town}${place.state ? ", " + place.state : ""}.`);
+  if (near[0]) here.push(`The nearest thing on record is ${near[0].title}, ${whereIs(near[0])}${near[0].born != null ? `, which dates from ${fmtWhen(near[0].born)}` : ""}.${tell(near[0])}`);
+  if (near[1]) here.push(`${near[1].title} is ${whereIs(near[1])}${near[1].born != null ? ` (${fmtWhen(near[1].born)})` : ""}.`);
+  here.push(`In all, ${counts.records} located records lie within five miles of you.`);
+
+  // the story, walking backwards: one find from each stretch of time, the nearest that is on record
+  const pick = (lo, hi) => dated.filter(f => f.born >= lo && f.born < hi).sort((a, b) => a.dist - b.dist)[0];
+  const spans = [[0, 75], [75, 150], [150, 225], [225, 320], [320, 1e4]];
+  const say = [
+    (f, y) => `Step back to ${y}, and ${f.title} is ${whereIs(f)}.`,
+    (f, y) => `Keep going, to ${y}: ${f.title}, ${whereIs(f)}.`,
+    (f, y) => `By ${y} you have reached ${f.title}, ${whereIs(f)}.`,
+    (f, y) => `Older still is ${f.title}, from ${y}, ${whereIs(f)}.`,
+    (f, y) => `And the oldest thing with a date on it near you is ${f.title}, ${y}, ${whereIs(f)}.`,
+  ];
+  const story = [], used = [];
+  if (place?.town) story.push(`This is ${place.local ? place.local + ", " : ""}${place.town}, as it stands today.`);
+  for (const [lo, hi] of spans) {
+    const f = pick(lo, hi); if (!f) continue;
+    story.push(say[Math.min(used.length, say.length - 1)](f, fmtWhen(f.born)) + tell(f)); used.push(f);
+  }
+  const prehistory = (scenes || []).filter(o => o.key !== "unknown");
+  const cold = prehistory.find(o => o.background), rocks = prehistory.filter(o => !o.background);
+  if (used.length && prehistory.length) story.push("Earlier than the written record, the trail runs through the ground itself.");
+  if (cold) story.push(`Twenty thousand years ago, in the last glacial period, this was ${SETTINGS[cold.key].name.toLowerCase()}.`);
+  // three stops down the rock column: the youngest, one from the middle, the oldest
+  const stops = [...new Set([rocks[0], rocks[Math.floor(rocks.length / 2)], rocks[rocks.length - 1]])].filter(Boolean);
+  stops.forEach((o, i) => story.push(`${i ? "Deeper, " + age(o.from) + " back" : cap(age(o.from)) + " back"}, the rock recorded for this region is the ${o.unit || "local bedrock"}, left by ${/^[aeiou]/i.test(SETTINGS[o.key].name) ? "an" : "a"} ${SETTINGS[o.key].name.toLowerCase()}.`));
+  if (fossils[0]) story.push(`${fossils[0].title.replace(/^Fossils: /, "")} ${fossils.length > 1 ? "and other fossils have" : "has"} been collected ${fmtDist(fossils[0].dist)} from here, in rock ${age(fossils[0].born)} old.`);
+  if (bedrock) story.push(`And under all of it, under your feet now, is the ${bedrock.name}${bedrock.lith ? ": " + bedrock.lith.split(/[;,]/)[0].trim().toLowerCase() : ""}, laid down ${fmtTime(bedrock.baseMa * 1e6)}.`);
+
+  // the long read: the same walk backwards, with everything that is on record
+  const sect = (heading, list) => list.length ? { heading, body: list.map(f => `${f.title}${f.born != null ? ` (${fmtWhen(f.born)})` : ""}, ${whereIs(f)}.${tell(f) || (f.hook ? " " + f.hook + "." : "")}`).join("\n\n") } : null;
+  const report = [
+    sect("The last hundred years", dated.filter(f => f.born < 100).slice(0, 5)),
+    sect("The nineteenth century and after", dated.filter(f => f.born >= 100 && f.born < NOW - 1800).slice(0, 6)),
+    sect("Before 1800", dated.filter(f => f.born >= NOW - 1800).slice(0, 6)),
+    prehistory.length ? { heading: "Before the map", body: prehistory.slice(0, 10).map(o => `${fmtTime(o.to)} to ${fmtTime(o.from)}: ${SETTINGS[o.key].name}. ${o.line}`).join("\n\n") } : null,
+  ].filter(Boolean);
   return {
     place_title: title, place_line: place?.town ? `${place.town}${place.state ? ", " + place.state : ""}` : "",
-    here: text, overview_script: text, report: [], eras: [], plain: true,
+    here: here.join(" "), overview_script: story.join(" "), report, eras: [], plain: true,
   };
 }
 export function plainTour({ dest, total, near }) {

@@ -20,6 +20,8 @@
   <canvas id="ground" aria-label="Ground view"></canvas>
   <div id="paper"></div>
   <div id="vignette"></div>
+  <div id="frame"></div>
+  <div id="rose"><svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="19"/><circle cx="30" cy="30" r="15.5" stroke-dasharray="1 3.06"/><path d="M30 3l4.5 22.5L30 30l-4.5-4.5z" fill="currentColor"/><path d="M30 57l-4.5-22.5L30 30l4.5 4.5zM3 30l22.5-4.5L30 30l-4.5 4.5zM57 30l-22.5 4.5L30 30l4.5-4.5z"/><path d="M11 11l13 9.5M49 11 36 20.5M11 49l13-9.5M49 49 36 39.5"/></svg></div>
 </div>
 
 <header id="top">
@@ -51,7 +53,7 @@
 
 <button id="overviewBtn" class="glass pill" hidden>
   <svg viewBox="0 0 24 24" class="fill"><path d="M8 5.5v13l11-6.500z"/></svg>
-  <span><b>One-minute history</b><i>of this spot</i></span>
+  <span><b>History where you are</b><i>Listen, from today back to bedrock</i></span>
 </button>
 
 <section id="card" class="glass" hidden></section>
@@ -70,7 +72,6 @@
   <div id="eraLine"></div>
   <div class="dial-wrap">
     <canvas id="dial" aria-label="Time"></canvas>
-    <div class="needle"></div>
   </div>
 </footer>
 

@@ -1,6 +1,7 @@
 // Ground view: an illustrated 360° panorama you aim with the phone, like a star chart for the ground.
 // Bearings are true compass bearings; the skyline is cut from real elevation data; the sun sits where it is now.
 import { rgb, presence } from "./time.js";
+import { paint } from "./icons.js";
 import { fmtDist, compass, bearing as bearingTo, distance, RADIUS_M } from "./sources.js";
 
 const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
@@ -32,6 +33,9 @@ export function createGround(canvas, { onSelect, onHeading }) {
   }
   const X = b => W / 2 + wrap(b - az) * ppd;
   let hyF = null, depK = 1;
+  let lowK = 1, trees = 0; // how much of today's skyline and how much tree cover the scene keeps
+  const TREES = { forest: 1, swamp: 0.85, river: 0.3, tundra: 0.04, coast: 0.05 };
+  const MOTIF = { sea: "wave", lake: "wave", coast: "wave", ice: "crack", desert: "dune", tundra: "tuft", swamp: "reed", river: "tuft", volcanic: "crack" };
   const hyTarget = () => insetTop + Math.max(120, H - insetTop - insetBottom) * 0.36;
   const horizonY = () => (hyF ?? hyTarget()) + pitch * ppd;
   const Y = alt => horizonY() - alt * ppd;
@@ -39,10 +43,30 @@ export function createGround(canvas, { onSelect, onHeading }) {
 
   const sample = (arr, b) => { const x = ((b % 360) + 360) % 360, i = Math.floor(x), f = x - i; return arr[i] * (1 - f) + arr[(i + 1) % 360] * f; };
   function bandAlt(band, b) {
-    const real = sky ? Math.min(24, Math.max(0, sample(sky[band], b)) * 2.2) : 0;
-    if (band === "far") return 3.4 + real + noise(b / 14) * 2.2 + noise(b / 4 + 11) * 0.6;
-    if (band === "mid") return 1.9 + real * 0.9 + noise(b / 7 + 40) * 1.1 + era.trees * (noise(b * 1.1) * 0.9 + noise(b * 3.3) * 0.4);
-    return 0.35 + real * 0.8 + noise(b / 5 + 90) * 0.5 + era.trees * (1.1 + noise(b * 0.7 + 7) * 2.4 + noise(b * 2.3) * 1.1 + noise(b * 6.5) * 0.45);
+    const real = (sky ? Math.min(24, Math.max(0, sample(sky[band], b)) * 2.2) : 0) * lowK;
+    if (band === "far") return (3.4 + noise(b / 14) * 2.2 + noise(b / 4 + 11) * 0.6) * (0.12 + 0.88 * lowK) + real;
+    if (band === "mid") return (1.9 + noise(b / 7 + 40) * 1.1) * (0.1 + 0.9 * lowK) + real * 0.9 + trees * (noise(b * 1.1) * 0.9 + noise(b * 3.3) * 0.4);
+    return (0.35 + noise(b / 5 + 90) * 0.5) * (0.15 + 0.85 * lowK) + real * 0.8 + trees * (1.1 + noise(b * 0.7 + 7) * 2.4 + noise(b * 2.3) * 1.1 + noise(b * 6.5) * 0.45);
+  }
+  // What covered the ground in prehistory: waves, dunes, ice cracks, reeds. Drawn in rows that recede to the horizon and pan with the compass.
+  function motifs(sc, hy) {
+    const kind = MOTIF[sc.key]; if (!kind) return;
+    const light = kind === "wave" || kind === "dune" ? "255,255,255" : kind === "crack" ? (sc.key === "ice" ? "60,130,180" : "255,140,60") : "30,45,25";
+    ctx.lineCap = ctx.lineJoin = "round";
+    for (let i = 0; i < 15; i++) {
+      const d = 22 * Math.pow(RADIUS_M / 22, i / 14), y = YG(d); if (y < hy + 1 || y > H + 20) continue;
+      const t = depthOf(d), size = 3 + 22 * (1 - t) * (1 - t), step = 6 + 9 * (1 - t), b0 = Math.floor((az - W / 2 / ppd) / step) - 1, b1 = Math.ceil((az + W / 2 / ppd) / step) + 1;
+      ctx.strokeStyle = `rgba(${light},${(sc.k * (0.16 + 0.34 * (1 - t))).toFixed(3)})`; ctx.lineWidth = 0.8 + 1.6 * (1 - t);
+      for (let j = b0; j <= b1; j++) {
+        const n = ((j * 31 + i * 17) % 997 + 997) % 997, x = X((j + hash(n) * 0.8) * step), yy = y + (hash(n + 5) - 0.5) * size * 0.5;
+        ctx.beginPath();
+        if (kind === "wave") { ctx.moveTo(x - size, yy); ctx.quadraticCurveTo(x - size / 2, yy - size * 0.28, x, yy); ctx.quadraticCurveTo(x + size / 2, yy + size * 0.28, x + size, yy); }
+        else if (kind === "dune") { ctx.moveTo(x - size * 1.3, yy); ctx.quadraticCurveTo(x, yy - size * 0.7, x + size * 1.3, yy); }
+        else if (kind === "crack") { ctx.moveTo(x - size, yy); ctx.lineTo(x - size * 0.3, yy - size * 0.18); ctx.lineTo(x + size * 0.2, yy + size * 0.1); ctx.lineTo(x + size, yy - size * 0.1); }
+        else { const h = size * (kind === "reed" ? 0.85 : 0.3); ctx.lineWidth = 0.7 + 0.8 * (1 - t); for (const a of [-0.7, -0.3, 0.05, 0.4, 0.75]) { ctx.moveTo(x + a * h * 0.3, yy); ctx.quadraticCurveTo(x + a * h * 0.4, yy - h * 0.6, x + a * h, yy - h * (1 - Math.abs(a) * 0.35)); } }
+        ctx.stroke();
+      }
+    }
   }
   function band(name, color, hazeTo) {
     const y0 = Y(0) + 2;
@@ -80,6 +104,10 @@ export function createGround(canvas, { onSelect, onHeading }) {
     if (!era || !W) return;
     depK = Math.min(1.15, Math.max(0.4, (H - insetBottom - 26 - (hyF ?? hyTarget())) / ppd / 52));
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const sc = era.scene && era.scene.k > 0 ? era.scene : null; // the prehistoric setting, when the dial is that far back
+    lowK = sc ? 1 - sc.k * sc.flat : 1;
+    trees = sc ? era.trees + ((TREES[sc.key] || 0) - era.trees) * sc.k : era.trees;
+    const C = sc ? { far: blend(era.far, blend(sc.ground, era.skyLow, 0.55), sc.k), mid: blend(era.mid, blend(sc.ground, era.label, 0.25), sc.k * 0.8), near: blend(era.near, blend(sc.ground, era.label, 0.45), sc.k * 0.8), ground: blend(era.ground, sc.ground, sc.k) } : era;
     const hy = Y(0), ink = era.label, dark = era.dark;
 
     // sky
@@ -102,15 +130,25 @@ export function createGround(canvas, { onSelect, onHeading }) {
       }
     }
 
-    band("far", era.far, blend(era.far, era.skyLow, 0.45));
-    band("mid", era.mid, blend(era.mid, era.far, 0.5));
+    band("far", C.far, blend(C.far, era.skyLow, 0.45));
+    band("mid", C.mid, blend(C.mid, C.far, 0.5));
 
     // ground
     g = ctx.createLinearGradient(0, hy, 0, hy + 56 * ppd);
-    g.addColorStop(0, rgb(blend(era.ground, era.skyLow, 0.35))); g.addColorStop(0.25, rgb(era.ground)); g.addColorStop(1, rgb(blend(era.ground, era.near, 0.55)));
+    g.addColorStop(0, rgb(blend(C.ground, era.skyLow, 0.35))); g.addColorStop(0.25, rgb(C.ground)); g.addColorStop(1, rgb(blend(C.ground, C.near, sc ? 0.3 : 0.55)));
     ctx.fillStyle = g; ctx.fillRect(0, hy, W, H - hy + 2);
+    if (sc) {
+      motifs(sc, hy);
+      if (sc.key === "ice") { // the ice front along the horizon
+        const gi = ctx.createLinearGradient(0, hy - 3.2 * ppd, 0, hy + 2); gi.addColorStop(0, `rgba(255,255,255,${0.95 * sc.k})`); gi.addColorStop(1, `rgba(190,220,236,${0.9 * sc.k})`);
+        ctx.fillStyle = gi; ctx.beginPath(); ctx.moveTo(-4, hy + 2);
+        for (let x = -4; x <= W + 4; x += 3) { const b = az + (x - W / 2) / ppd; ctx.lineTo(x, hy - (1.6 + noise(b / 9) * 1.3 + noise(b * 1.7) * 0.35) * ppd); }
+        ctx.lineTo(W + 4, hy + 2); ctx.fill();
+      }
+      if (sc.key === "unknown") { ctx.font = `500 12px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "top"; ctx.fillStyle = rgb(ink, 0.6 * sc.k); ctx.fillText("No record of the land at this time", W / 2, hy + 26); }
+    }
 
-    band("near", era.near, blend(era.near, era.mid, 0.35));
+    band("near", C.near, blend(C.near, C.mid, 0.35));
     buildings();
 
     // distance rings and bearing lines on the ground
@@ -162,35 +200,40 @@ export function createGround(canvas, { onSelect, onHeading }) {
     for (const v of order) {
       if (labelled.size >= 7 && !v.sel) break;
       const stem = 26 + 58 * v.k, tw = Math.min(170, ctx.measureText(v.f.title).width) + 18;
-      const box = { x: v.x - tw / 2, y: v.y - stem - 40, w: tw, h: 36 };
+      const box = { x: v.x - tw / 2, y: v.y - stem - 54, w: tw, h: 36 };
       if (box.y < insetTop || (!v.sel && boxes.some(o => box.x < o.x + o.w + 6 && box.x + box.w + 6 > o.x && box.y < o.y + o.h + 4 && box.y + box.h + 4 > o.y))) continue;
       boxes.push(box); labelled.add(v.f.id); v.box = box;
     }
     for (const v of vis) {
       if (v.x < -60 || v.x > W + 60) continue;
-      const a = v.p * (1 - 0.4 * v.t), stem = v.box ? 26 + 58 * v.k : 10 + 22 * v.k, top = v.y - stem, r = (v.box ? 6.5 : 4.5) * (0.55 + 0.45 * v.k) + (v.sel ? 2 : 0);
+      const a = v.p * (1 - 0.3 * v.t), stem = v.box ? 26 + 58 * v.k : 12 + 24 * v.k, top = v.y - stem, r = (v.box ? 12.5 : 8.5) * (0.55 + 0.45 * v.k) + (v.sel ? 2.5 : 0);
       // footprint on the ground
       ctx.strokeStyle = rgb(era.accent, a * 0.55); ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.ellipse(v.x, v.y, 11 * v.k + 3, (11 * v.k + 3) * 0.32, 0, 0, 7); ctx.stroke();
       ctx.fillStyle = rgb(era.accent, a * 0.18); ctx.fill();
-      // stem and head
+      // stem, then the badge with the symbol of the place
       const gs = ctx.createLinearGradient(0, v.y, 0, top);
       gs.addColorStop(0, rgb(era.accent, a * 0.15)); gs.addColorStop(1, rgb(era.accent, a * 0.95));
-      ctx.strokeStyle = gs; ctx.lineWidth = v.sel ? 2.2 : 1.4; ctx.beginPath(); ctx.moveTo(v.x, v.y); ctx.lineTo(v.x, top); ctx.stroke();
-      ctx.fillStyle = rgb(era.halo, a); ctx.beginPath(); ctx.arc(v.x, top, r + 2, 0, 7); ctx.fill();
-      ctx.fillStyle = rgb(era.accent, a); ctx.beginPath(); ctx.arc(v.x, top, r, 0, 7); ctx.fill();
-      if (v.sel) { ctx.strokeStyle = rgb(era.accent, a * 0.8); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(v.x, top, r + 7, 0, 7); ctx.stroke(); }
+      ctx.strokeStyle = gs; ctx.lineWidth = v.sel ? 2.2 : 1.4; ctx.beginPath(); ctx.moveTo(v.x, v.y); ctx.lineTo(v.x, top + r); ctx.stroke();
+      ctx.globalAlpha = Math.min(1, a * 1.15);
+      const badge = rr => { ctx.beginPath(); ctx.roundRect(v.x - rr, top - rr, rr * 2, rr * 2, rr * era.round); };
+      if (v.sel) { ctx.fillStyle = rgb(era.accent, 0.3); badge(r + 7); ctx.fill(); }
+      ctx.fillStyle = rgb(era.pin.line); badge(r + 1.8); ctx.fill();
+      ctx.fillStyle = rgb(era.pin.fill); badge(r); ctx.fill();
+      if (r > 5.5) paint(ctx, v.f.icon, v.x, top, r * 1.25, rgb(era.pin.glyph));
+      ctx.globalAlpha = 1;
       hits.push({ f: v.f, x: v.x, y: top, y2: v.y, box: v.box, p: v.p });
       if (v.box) {
         const b = v.box;
         ctx.globalAlpha = Math.min(1, v.p * 1.2);
-        ctx.fillStyle = rgb(dark > 0.5 ? [24, 24, 28] : [255, 255, 255], 0.78);
-        ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 11); ctx.fill();
+        ctx.fillStyle = rgb(era.ui, 0.84);
+        ctx.beginPath(); ctx.roundRect(b.x, b.y, b.w, b.h, 3 + 8 * era.round); ctx.fill();
+        if (era.rule > 0.05) { ctx.strokeStyle = rgb(era.text, era.rule * 0.5); ctx.lineWidth = 1; ctx.stroke(); }
         ctx.textAlign = "center"; ctx.textBaseline = "top";
-        ctx.fillStyle = dark > 0.5 ? "#f3f1ea" : "#1d1d1f"; ctx.font = `600 12px ${FONT}`;
+        ctx.fillStyle = rgb(era.text); ctx.font = `600 12px ${FONT}`;
         let title = v.f.title; while (ctx.measureText(title).width > b.w - 16 && title.length > 4) title = title.slice(0, -2); if (title !== v.f.title) title = title.trimEnd() + "…";
         ctx.fillText(title, b.x + b.w / 2, b.y + 5);
-        ctx.fillStyle = dark > 0.5 ? "rgba(243,241,234,.62)" : "rgba(29,29,31,.55)"; ctx.font = `500 10.5px ${FONT}`;
+        ctx.fillStyle = rgb(era.text, 0.62); ctx.font = `500 10.5px ${FONT}`;
         ctx.fillText(v.f.underfoot ? "under your feet" : fmtDist(v.f.dist), b.x + b.w / 2, b.y + 20);
         ctx.globalAlpha = 1;
       }

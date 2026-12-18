@@ -11,7 +11,9 @@ No build step. Open `index.html` over HTTPS (GPS, the compass and the sign-in al
 - **Time dial.** Steps of decades near the present, then centuries, then thousands and millions of years, ending at the age of the bedrock mapped under you. Dots on the dial show where the records are.
 - **Ground view.** A 360° illustrated panorama you aim with the phone (or drag). Bearings are true, the skyline is cut from real elevation data, and the sun is where it is now. Finds stand on the ground at their real bearing; farther ones are smaller and nearer the horizon. Tap one for a short card, then Read more or Route.
 - **Field report.** Tap the place name: what is at your position, a survey of the radius, the periods this ground went through, and every find nearest first.
-- **One-minute history.** A narrated overview; the dial and the map travel back in time as it is read.
+- **History where you are.** A narrated story of the spot, told backwards; the dial and the map travel back in time as it is read.
+- **The land before the map.** Past the end of the last ice age the map and ground view stop restyling today's terrain and show the setting the rock column records for each stretch of time (sea, coast, lake, swamp, river plain, desert, ice). Where no rock of an age survives, it says so and shows no landscape.
+- **Era styling.** Map, pins, controls and lettering change with the period: a street map today, a survey sheet around 1900, an engraved chart in the 1700s, woodland before that.
 - **Routes and audio tours.** Walk, drive or straight line to any find. For walks under two miles, an audio tour is written for what the path passes and each part plays as you reach it.
 
 ## Where the facts come from
@@ -20,7 +22,7 @@ No build step. Open `index.html` over HTTPS (GPS, the compass and the sign-in al
 |---|---|
 | Located records, text, pictures | Wikipedia geosearch |
 | Dates, heritage listings, records without an article | Wikidata |
-| Bedrock under you | Macrostrat |
+| Bedrock under you, and the rock column that gives the prehistoric settings | Macrostrat |
 | Fossil collections | Paleobiology Database |
 | Map | OpenStreetMap via OpenFreeMap vector tiles |
 | Terrain and skyline | Mapzen terrain tiles |
@@ -38,6 +40,8 @@ With a Claude API key (Settings), one request writes the overview, the report, l
 - `js/mapview.js` MapLibre style driven by the dial
 - `js/ground.js` the panorama
 - `js/dial.js` the time dial
+- `js/icons.js` the symbol for each kind of place
+- `js/paleo.js` prehistoric settings read from the rock column, and their map textures
 - `js/main.js` state and interface
 - `vendor/` MapLibre GL JS 5.24.2 and the Anthropic SDK 1.23.0 bundled for the browser
 

@@ -97,25 +97,39 @@ export const rgb = (c, a) => a == null ? `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0
 // Era palettes. `at` is years ago. Colours are [r,g,b]; plain numbers are 0..1 strengths.
 // ghost = how strongly today's streets, buildings and names show through.
 // ink = how far those streets have turned from modern road ribbons into thin drawn lines.
+// ui/text = the colour of the controls and their lettering. round = how round the controls are.
+// rule = how much engraved line work (panel rules, map frame, shoreline lines) is drawn. forest = tree cover over open land.
 const K = (at, o) => {
   const out = { at };
   for (const k in o) out[k] = typeof o[k] === "string" ? hex(o[k]) : o[k];
   return out;
 };
 const KEYS = [
-  K(0,     { land: "#f3f0e8", water: "#a6cde6", green: "#cfe2c0", road: "#ffffff", casing: "#d6d0c3", bldg: "#e2dbcf", label: "#4b4a47", halo: "#ffffff", skyTop: "#6fa8dc", skyLow: "#e4eef6", far: "#a9bccb", mid: "#8ba38f", near: "#5f7d68", ground: "#dfe5d6", accent: "#c2542d", ink: 0, ghost: 1,    relief: 0.25, paper: 0,    trees: 0.25, built: 1,    dark: 0 }),
-  K(76,    { land: "#efe8d8", water: "#a2c3d3", green: "#c8d6b1", road: "#fbf5e6", casing: "#cdbfa6", bldg: "#d6cbb8", label: "#56504a", halo: "#f6efdf", skyTop: "#7fa9cf", skyLow: "#ece9dc", far: "#a9b6bb", mid: "#8a9c85", near: "#5e7460", ground: "#dcdcc4", accent: "#b9502c", ink: 0.3, ghost: 0.8,  relief: 0.3,  paper: 0.25, trees: 0.3,  built: 0.75, dark: 0 }),
-  K(126,   { land: "#eadbb9", water: "#9bb6b3", green: "#c0c592", road: "#8c6c4c", casing: "#8c6c4c", bldg: "#b3956f", label: "#5a4530", halo: "#f0e2c2", skyTop: "#a9b9b4", skyLow: "#f0e4c6", far: "#b3b09a", mid: "#8d8f68", near: "#5f6645", ground: "#d9c998", accent: "#a2401f", ink: 1, ghost: 0.55, relief: 0.4,  paper: 0.6,  trees: 0.4,  built: 0.45, dark: 0 }),
-  K(176,   { land: "#e6d4aa", water: "#90aaa2", green: "#b3b87f", road: "#70553a", casing: "#70553a", bldg: "#8e7253", label: "#4d3a26", halo: "#ecdcb4", skyTop: "#b5b9a4", skyLow: "#f1e3bd", far: "#b0a987", mid: "#8a8a5c", near: "#59603d", ground: "#d4c188", accent: "#98391c", ink: 1, ghost: 0.4,  relief: 0.5,  paper: 0.8,  trees: 0.55, built: 0.25, dark: 0 }),
-  K(250,   { land: "#e0cc9c", water: "#86a498", green: "#a2ad70", road: "#6b5034", casing: "#6b5034", bldg: "#7c6247", label: "#46331f", halo: "#e6d5a8", skyTop: "#b9b596", skyLow: "#f0deb0", far: "#a8a37a", mid: "#7f8752", near: "#4f5c36", ground: "#cbbb7c", accent: "#8f3319", ink: 1, ghost: 0.28, relief: 0.6,  paper: 0.9,  trees: 0.75, built: 0.1,  dark: 0 }),
-  K(426,   { land: "#bcc088", water: "#6c9b98", green: "#7e995b", road: "#5c5236", casing: "#5c5236", bldg: "#6a6044", label: "#33381f", halo: "#cfd09c", skyTop: "#8fb3b5", skyLow: "#e9e6bf", far: "#8ea183", mid: "#62854f", near: "#3c5b34", ground: "#a9b377", accent: "#8a3a17", ink: 1, ghost: 0.18, relief: 0.7,  paper: 0.55, trees: 1,    built: 0,    dark: 0 }),
-  K(3000,  { land: "#9fb277", water: "#5b9195", green: "#5f8550", road: "#48502f", casing: "#48502f", bldg: "#566040", label: "#26331c", halo: "#b9c690", skyTop: "#79a9b8", skyLow: "#e2e8c4", far: "#7f9a7b", mid: "#4f7a48", near: "#2f5330", ground: "#8fa468", accent: "#8a3f14", ink: 1, ghost: 0.13, relief: 0.75, paper: 0.35, trees: 1,    built: 0,    dark: 0 }),
-  K(18000, { land: "#d6dee0", water: "#9cc0d4", green: "#b7c6c0", road: "#6f8088", casing: "#6f8088", bldg: "#8b989c", label: "#3d525c", halo: "#e6ecee", skyTop: "#8fb0c8", skyLow: "#f1f4f4", far: "#c3d0d6", mid: "#a3b5b8", near: "#7b9194", ground: "#cfd8d8", accent: "#2e6f8e", ink: 1, ghost: 0.1,  relief: 0.85, paper: 0.2,  trees: 0.15, built: 0,    dark: 0 }),
-  K(1e6,   { land: "#a9ad78", water: "#588c8c", green: "#6f8a52", road: "#4c4f31", casing: "#4c4f31", bldg: "#5a5e3e", label: "#2c331d", halo: "#c0c38f", skyTop: "#86a9a7", skyLow: "#ece2b8", far: "#909b76", mid: "#667c49", near: "#3f5630", ground: "#99a068", accent: "#8c4a12", ink: 1, ghost: 0.09, relief: 0.85, paper: 0.3,  trees: 0.7,  built: 0,    dark: 0 }),
-  K(2e7,   { land: "#b99a62", water: "#3f7d82", green: "#7c8046", road: "#4f3f25", casing: "#4f3f25", bldg: "#5e4c2e", label: "#33260f", halo: "#cdb27b", skyTop: "#c08f5a", skyLow: "#f3d9a0", far: "#a8895c", mid: "#7c6a3c", near: "#4d4424", ground: "#a98b55", accent: "#7a2e0c", ink: 1, ghost: 0.08, relief: 0.9,  paper: 0.35, trees: 0.35, built: 0,    dark: 0 }),
-  K(1e8,   { land: "#3d322b", water: "#1d4d59", green: "#4a5638", road: "#8c7a60", casing: "#8c7a60", bldg: "#6e5f4b", label: "#e6d6b4", halo: "#2a221d", skyTop: "#1c2740", skyLow: "#c9774a", far: "#5a4638", mid: "#3d3128", near: "#261f1a", ground: "#342a24", accent: "#f0a04b", ink: 1, ghost: 0.07, relief: 1,    paper: 0.15, trees: 0.1,  built: 0,    dark: 1 }),
-  K(5.4e8, { land: "#1d2026", water: "#12384a", green: "#2a3336", road: "#77808c", casing: "#77808c", bldg: "#4c535c", label: "#d8dee6", halo: "#15171b", skyTop: "#070b18", skyLow: "#3b3f63", far: "#2a2d3c", mid: "#1c1e28", near: "#111219", ground: "#191b21", accent: "#7fd0e0", ink: 1, ghost: 0.06, relief: 1,    paper: 0.1,  trees: 0,    built: 0,    dark: 1 }),
+  // today: a crisp street map
+  K(0,     { land: "#f4f3ef", water: "#9ccbf0", green: "#c9e8c2", road: "#ffffff", casing: "#d9d5cb", bldg: "#e5e0d7", label: "#3c4043", halo: "#ffffff", skyTop: "#4f9be6", skyLow: "#dcecf9", far: "#a7bfd6", mid: "#86a98f", near: "#557f62", ground: "#dde8d4", accent: "#e2472b", ui: "#ffffff", text: "#1d1d1f", glass: 0.74, round: 1,    rule: 0,    forest: 0,    ink: 0,   ghost: 1,    relief: 0.25, paper: 0,    trees: 0.25, built: 1,    dark: 0 }),
+  // mid-century road map: cream paper, pastel washes, aqua water
+  K(76,    { land: "#f4ecd9", water: "#9ccfd8", green: "#cbdfb0", road: "#fffaf0", casing: "#dba88f", bldg: "#ebcdb9", label: "#4a4038", halo: "#fbf4e4", skyTop: "#6fb0d8", skyLow: "#f3ecd8", far: "#a9c0c4", mid: "#8fae8a", near: "#5c8262", ground: "#dfe2c2", accent: "#dc5a2a", ui: "#fbf4e4", text: "#2b2622", glass: 0.8,  round: 0.85, rule: 0.15, forest: 0,    ink: 0.3, ghost: 0.8,  relief: 0.3,  paper: 0.25, trees: 0.3,  built: 0.75, dark: 0 }),
+  // 1900: a survey sheet, black line work, blue water, vermilion overprint
+  K(126,   { land: "#f3ead3", water: "#8fb9dc", green: "#d0e2ae", road: "#3a332c", casing: "#3a332c", bldg: "#4a4038", label: "#2f2a25", halo: "#f6ecd4", skyTop: "#9fc0d4", skyLow: "#f5ebd0", far: "#b4bfae", mid: "#8fa57c", near: "#5f7a52", ground: "#dfd9ac", accent: "#c8372d", ui: "#f6ecd4", text: "#2a241e", glass: 0.88, round: 0.45, rule: 0.7,  forest: 0.06, ink: 1,   ghost: 0.55, relief: 0.4,  paper: 0.55, trees: 0.4,  built: 0.45, dark: 0 }),
+  // 1850: a hand-coloured county atlas, sepia line and wine-red
+  K(176,   { land: "#f1e0b9", water: "#a3c4c6", green: "#c5d090", road: "#5a4632", casing: "#5a4632", bldg: "#8f7a62", label: "#4a3826", halo: "#f3e3bf", skyTop: "#b3c2b4", skyLow: "#f4e4bc", far: "#b5b594", mid: "#8d9a66", near: "#5c6e44", ground: "#d9cd94", accent: "#9b2d3f", ui: "#f3e3bf", text: "#3a2a1b", glass: 0.9,  round: 0.35, rule: 0.9,  forest: 0.16, ink: 1,   ghost: 0.42, relief: 0.5,  paper: 0.8,  trees: 0.55, built: 0.25, dark: 0 }),
+  // 1776: an engraved chart on parchment, oxblood ink
+  K(250,   { land: "#ebd9b0", water: "#b3c9b8", green: "#b8bf88", road: "#4a3520", casing: "#4a3520", bldg: "#6b5038", label: "#463320", halo: "#efdcb0", skyTop: "#bcbb9c", skyLow: "#f3e0b2", far: "#aca986", mid: "#84905a", near: "#52623a", ground: "#d0c184", accent: "#7d2a1e", ui: "#efdcb0", text: "#3b2a18", glass: 0.92, round: 0.3,  rule: 1,    forest: 0.3,  ink: 1,   ghost: 0.28, relief: 0.6,  paper: 0.9,  trees: 0.75, built: 0.1,  dark: 0 }),
+  // 1600: woodland and water, a watercolour of the country before the towns
+  K(426,   { land: "#cfd29a", water: "#6aa5ac", green: "#86a862", road: "#4e4a2e", casing: "#4e4a2e", bldg: "#6a6044", label: "#30381f", halo: "#e6e2b4", skyTop: "#86b6c2", skyLow: "#ecebc6", far: "#8fa98a", mid: "#628c52", near: "#3b6236", ground: "#b3bf80", accent: "#b5541c", ui: "#e6e2b4", text: "#33331c", glass: 0.85, round: 0.5,  rule: 0.5,  forest: 0.6,  ink: 1,   ghost: 0.18, relief: 0.7,  paper: 0.5,  trees: 1,    built: 0,    dark: 0 }),
+  // 3,000 years ago: deep forest
+  K(3000,  { land: "#a8c080", water: "#4c929c", green: "#5d9054", road: "#3e4a2a", casing: "#3e4a2a", bldg: "#566040", label: "#22331c", halo: "#dfe8c8", skyTop: "#6fb0c4", skyLow: "#e4ecca", far: "#7da182", mid: "#4d824a", near: "#2c5a30", ground: "#93ad6c", accent: "#c9661a", ui: "#dfe8c8", text: "#1f2e1a", glass: 0.78, round: 0.8,  rule: 0.15, forest: 0.75, ink: 1,   ghost: 0.13, relief: 0.75, paper: 0.3,  trees: 1,    built: 0,    dark: 0 }),
+  // the last glacial period: cold light
+  K(18000, { land: "#dde6ea", water: "#9cc4dc", green: "#c0d0cc", road: "#6b808a", casing: "#6b808a", bldg: "#8b989c", label: "#33505f", halo: "#f0f5f7", skyTop: "#86b2d0", skyLow: "#f3f7f8", far: "#c5d3da", mid: "#a5b9be", near: "#7b959a", ground: "#d3dddf", accent: "#1e6a94", ui: "#f0f5f7", text: "#23404d", glass: 0.72, round: 1,    rule: 0,    forest: 0.06, ink: 1,   ghost: 0.1,  relief: 0.85, paper: 0.15, trees: 0.12, built: 0,    dark: 0 }),
+  K(1e6,   { land: "#c3bd83", water: "#5a9696", green: "#7d9858", road: "#4c4f31", casing: "#4c4f31", bldg: "#5a5e3e", label: "#2c331d", halo: "#e4dfb2", skyTop: "#7fb0b4", skyLow: "#efe6be", far: "#93a07a", mid: "#68824c", near: "#405a32", ground: "#a8aa70", accent: "#a8501a", ui: "#e4dfb2", text: "#2f321b", glass: 0.78, round: 0.85, rule: 0.1,  forest: 0.4,  ink: 1,   ghost: 0.09, relief: 0.85, paper: 0.25, trees: 0.7,  built: 0,    dark: 0 }),
+  K(2e7,   { land: "#cda86a", water: "#3f888c", green: "#868b4c", road: "#4f3f25", casing: "#4f3f25", bldg: "#5e4c2e", label: "#33260f", halo: "#ecd3a0", skyTop: "#d59a5e", skyLow: "#f6dda6", far: "#ad8e60", mid: "#7f6e3e", near: "#504626", ground: "#b59458", accent: "#8a2f10", ui: "#ecd3a0", text: "#38260f", glass: 0.8,  round: 0.85, rule: 0.1,  forest: 0.25, ink: 1,   ghost: 0.08, relief: 0.9,  paper: 0.3,  trees: 0.35, built: 0,    dark: 0 }),
+  // deep time: the controls go dark and the record thins out
+  K(1e8,   { land: "#3a2f29", water: "#1a4d5c", green: "#44502f", road: "#8c7a60", casing: "#8c7a60", bldg: "#6e5f4b", label: "#ecd9b4", halo: "#201a17", skyTop: "#1b2742", skyLow: "#cf7b4b", far: "#5a4638", mid: "#3d3128", near: "#261f1a", ground: "#342a24", accent: "#ff9d3c", ui: "#2a211c", text: "#f3e3c2", glass: 0.72, round: 1,    rule: 0,    forest: 0,    ink: 1,   ghost: 0.07, relief: 1,    paper: 0.12, trees: 0.1,  built: 0,    dark: 1 }),
+  K(5.4e8, { land: "#161a22", water: "#0e3a4f", green: "#20303a", road: "#77808c", casing: "#77808c", bldg: "#4c535c", label: "#d6e2ee", halo: "#0e1116", skyTop: "#060a17", skyLow: "#3a4068", far: "#2a2d3c", mid: "#1c1e28", near: "#111219", ground: "#171a21", accent: "#5fd4e6", ui: "#10141b", text: "#dfe9f3", glass: 0.7,  round: 1,    rule: 0,    forest: 0,    ink: 1,   ghost: 0.06, relief: 1,    paper: 0.08, trees: 0,    built: 0,    dark: 1 }),
 ];
+
+export const blend = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
+const ramp = (k, a, b) => { const x = Math.min(1, Math.max(0, (k - a) / (b - a))); return x * x * (3 - 2 * x); };
 
 /** Interpolated palette for a slider position. */
 export function eraAt(s) {
@@ -126,11 +140,16 @@ export function eraAt(s) {
   const sa = sAt(a.at), sb = i === KEYS.length - 1 ? 1 : sAt(b.at);
   let k = sb > sa ? Math.min(1, Math.max(0, (s - sa) / (sb - sa))) : 1;
   k = k * k * (3 - 2 * k);
+  const flip = a.dark !== b.dark; // light controls turning dark: cross quickly so lettering never sits on a mid tone
   const out = { ya, s };
   for (const key in a) {
     if (key === "at") continue;
-    out[key] = Array.isArray(a[key]) ? [mix(a[key][0], b[key][0], k), mix(a[key][1], b[key][1], k), mix(a[key][2], b[key][2], k)] : mix(a[key], b[key], k);
+    const kk = !flip ? k : key === "text" ? (k < 0.5 ? 0 : 1) : key === "ui" ? ramp(k, 0.38, 0.62) : k;
+    out[key] = Array.isArray(a[key]) ? blend(a[key], b[key], kk) : mix(a[key], b[key], kk);
   }
+  // Pins: a solid accent badge today and in deep time, a drawn paper badge with an inked symbol on the printed maps.
+  const solid = Math.min(1, Math.max(0, 1 - out.ink + out.dark)), on = blend([255, 255, 255], out.halo, out.dark);
+  out.pin = { fill: blend(out.ui, out.accent, solid), line: blend(out.accent, on, solid), glyph: blend(out.text, on, solid), on };
   return out;
 }
 

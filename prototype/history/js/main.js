@@ -1,4 +1,6 @@
 import { NOW, eraAt, yaAt, sAt, setDeepest, fmtTime, fmtWhen, ageName, rgb, presence, windowOf } from "./time.js";
+import { svg as iconSvg, iconFor } from "./icons.js";
+import { sceneAt, SETTINGS } from "./paleo.js";
 import * as src from "./sources.js";
 import { fmtDist, compass } from "./sources.js";
 import * as nar from "./narrator.js";
@@ -24,7 +26,7 @@ const ICON = {
 
 const S = {
   loc: null, origin: null, visiting: false, place: null,
-  finds: [], context: [], bedrock: null, counts: { records: 0, fossils: 0 }, res: null,
+  finds: [], context: [], bedrock: null, scenes: [], counts: { records: 0, fossils: 0 }, res: null,
   s: 0, era: eraAt(0), mode: "map", modern: 1, modernTarget: 1, view3d: false,
   selected: null, card: null, route: null, routeMode: "walk", tour: null, show: null, busy: false,
 };
@@ -50,21 +52,29 @@ function localEra(ya) {
 function applyTime() {
   frame = 0;
   const e = S.era = eraAt(S.s);
+  const sc = e.scene = sceneAt(S.scenes, e.ya, S.s); // what the land was, once the dial is in prehistory
   if (Math.abs(S.modern - S.modernTarget) > 0.01) { S.modern += (S.modernTarget - S.modern) * 0.18; schedule(); } else S.modern = S.modernTarget;
   map?.applyEra(e, S.modern);
   ground?.applyEra(e);
   const y = fmtTime(e.ya), yearEl = $("#year");
   if (yearEl.textContent !== y) { yearEl.textContent = y; yearEl.classList.toggle("long", y.length > 9); }
   const le = localEra(e.ya), n = S.finds.reduce((k, f) => k + (presence(f, S.s) > 0.5 ? 1 : 0), 0);
-  $("#eraName").textContent = le ? `${le.title} · ${ageName(e.ya)}` : ageName(e.ya);
-  $("#eraLine").textContent = le ? le.line : S.finds.length ? (n ? `${n} ${n === 1 ? "place" : "places"} on record within five miles.` : "No located records from this time.") : "";
-  const st = document.documentElement.style;
-  st.setProperty("--accent", rgb(e.accent)); st.setProperty("--paper", e.paper.toFixed(3));
-  const dark = e.dark > 0.5;
-  if (document.body.classList.contains("dark") !== dark) { document.body.classList.toggle("dark", dark); document.querySelector('meta[name="theme-color"]').content = rgb(e.land); }
-  dial?.setInk(dark ? [244, 242, 236] : [29, 29, 31], rgb(e.accent));
+  const deep = sc.k > 0.5;
+  $("#eraName").textContent = deep ? `${sc.name} · ${ageName(e.ya)}` : le ? `${le.title} · ${ageName(e.ya)}` : ageName(e.ya);
+  $("#eraLine").textContent = deep ? sc.line + (/regional/i.test(sc.source || "") ? " (regional rock column)" : "") : le ? le.line : S.finds.length ? (n ? `${n} ${n === 1 ? "place" : "places"} on record within five miles.` : "No located records from this time.") : "";
+  // the controls take their colour, shape and line work from the era
+  const tri = c => `${c[0] | 0} ${c[1] | 0} ${c[2] | 0}`;
+  setVar("--ui-rgb", tri(e.ui)); setVar("--ink-rgb", tri(e.text)); setVar("--accent-rgb", tri(e.accent)); setVar("--ui-a", e.glass.toFixed(2));
+  setVar("--round", e.round.toFixed(2)); setVar("--rule", e.rule.toFixed(2)); setVar("--paper", e.paper.toFixed(2));
+  setVar("--pin-fill", tri(e.pin.fill)); setVar("--pin-line", tri(e.pin.line)); setVar("--pin-glyph", tri(e.pin.glyph)); setVar("--on-accent", tri(e.pin.on));
+  const dark = e.dark > 0.5, body = document.body.classList;
+  if (body.contains("dark") !== dark) { body.toggle("dark", dark); document.querySelector('meta[name="theme-color"]').content = rgb(e.land); }
+  if (body.contains("print") !== e.rule > 0.45) body.toggle("print", e.rule > 0.45);
+  dial?.setInk(e.text, rgb(e.accent));
   if (S.selected && S.card === "find" && presence(S.selected, S.s) < 0.15) select(null);
 }
+const vars = {};
+function setVar(k, v) { if (vars[k] !== v) { vars[k] = v; document.documentElement.style.setProperty(k, v); } }
 function schedule() { if (!frame) frame = requestAnimationFrame(applyTime); }
 
 // ---------- finds ----------
@@ -75,7 +85,7 @@ function setFinds(list) {
     if (f.born > oldest) oldest = f.born;
   }
   if (oldest > 2e7) setDeepest(oldest * 1.04);
-  for (const f of list) f.win = windowOf(f);
+  for (const f of list) { f.win = windowOf(f); if (!f.icon) f.icon = iconFor(f); }
   S.finds = list;
   map?.setFinds(list); ground?.setFinds(list);
   dial?.rebuild();
@@ -110,7 +120,7 @@ function renderFindCard() {
   const f = S.selected;
   $("#card").innerHTML = `
     <div class="card-head">
-      ${f.thumb ? `<img class="thumb" src="${esc(f.thumb)}" alt="">` : ""}
+      ${f.thumb ? `<img class="thumb" src="${esc(f.thumb)}" alt="">` : `<span class="kind">${iconSvg(f.icon)}</span>`}
       <div style="min-width:0;flex:1"><h3>${esc(f.title)}</h3>
         <div class="meta"><span class="when">${esc(whenText(f))}</span><span class="dotsep">${esc(whereText(f))}</span>${f.approx ? '<span class="dotsep">approximate location</span>' : ""}</div></div>
       <button class="card-x" data-act="close" aria-label="Close">${ICON.x}</button>
@@ -181,7 +191,7 @@ function routeAim() {
 }
 function endRoute() { stopShow(true); S.route = null; map.setRoute(null); ground.setRoute(null); showCard(S.selected ? "find" : null); }
 
-// ---------- narration: the one-minute history and walking tours ----------
+// ---------- narration: the history where you are, and walking tours ----------
 function speak(text, onSentence, onEnd) {
   const list = Voice.sentences(text);
   const t0 = performance.now();
@@ -197,7 +207,7 @@ function playOverview() {
   if (!S.res) return;
   Voice.prime();
   closeSheet(); stopShow(true);
-  S.show = { kind: "overview", label: "One-minute history", title: S.res.place_title || "Where you stand", follow: true };
+  S.show = { kind: "overview", label: "History where you are", title: S.res.place_title || "Where you stand", follow: true };
   showCard("show");
   dial.go(0);
   speak(S.res.overview_script, (i, n, text) => {
@@ -284,7 +294,7 @@ $("#sheetClose").onclick = closeSheet; $("#scrim").onclick = closeSheet;
 }
 
 function findRow(f) {
-  return `<button class="row" data-find="${esc(f.id)}"><span class="y">${esc(f.born != null ? fmtTime(f.born, true) : "")}</span><span class="t"><b>${esc(f.title)}</b><span>${esc(f.hook || "")}</span></span><span class="d">${esc(f.underfoot ? "here" : fmtDist(f.dist))}</span></button>`;
+  return `<button class="row" data-find="${esc(f.id)}"><span class="kind">${iconSvg(f.icon)}</span><span class="t"><b>${esc(f.title)}</b><span>${esc([f.born != null ? fmtTime(f.born, true) : "", f.hook || ""].filter(Boolean).join(" · "))}</span></span><span class="d">${esc(f.underfoot ? "here" : fmtDist(f.dist))}</span></button>`;
 }
 function openReport() {
   const r = S.res;
@@ -294,14 +304,15 @@ function openReport() {
   openSheet(`
     <h1>${esc(r.place_title)}</h1>
     <p class="sub">${esc(r.place_line || "")}</p>
-    <button class="play" data-act="overview">${ICON.play}<span><b>One-minute history of this spot</b><i>Narrated, from today back to bedrock</i></span></button>
+    <button class="play" data-act="overview">${ICON.play}<span><b>History where you are</b><i>Listen, from today back to bedrock</i></span></button>
     <span class="label">Where you stand</span>
     ${paras(r.here)}
     ${(r.report || []).map(sec => `<h2>${esc(sec.heading)}</h2>${paras(sec.body)}`).join("")}
     ${eras.length ? `<span class="label">This ground through time</span><div class="rows">${eras.map(e => `<button class="row era-row" data-era="${NOW - (e.from_year + e.to_year) / 2}"><span class="y">${esc(fmtTime(Math.max(0, NOW - e.from_year), true))}</span><span class="t"><b>${esc(e.title)}</b><span>${esc(e.line)}</span></span></button>`).join("")}</div>` : ""}
+    ${S.scenes.length ? `<span class="label">The land before the map</span>${S.scenes.map(o => `<button class="scene row" style="padding:8px 0" data-era="${Math.sqrt(Math.max(o.to, 12000) * o.from)}"><span class="sw" style="background:${rgb(SETTINGS[o.key].color)}"></span><p><b>${esc(fmtTime(o.to, true))} to ${esc(fmtTime(o.from, true))} · ${esc(SETTINGS[o.key].name)}</b>${esc(o.line)}${o.background ? " (general background, not a record from this spot)" : o.source ? ` (${esc(o.source)})` : ""}</p></button>`).join("")}` : ""}
     <span class="label">Within five miles, nearest first</span>
     <div class="rows">${near.map(findRow).join("") || '<p class="note" style="padding:0 22px">No located records were found here.</p>'}</div>
-    <p class="note" style="margin-top:22px">${S.counts.records} located records read from Wikipedia and Wikidata${S.bedrock ? ", bedrock from Macrostrat" : ""}${S.counts.fossils ? ", fossil collections from the Paleobiology Database" : ""}. ${r.plain ? "Add a Claude API key in Settings and Layr will write the history of this spot from these records." : "Written by Claude from those records and, for regional background, general knowledge. Places marked approximate were located by the model."}</p>`);
+    <p class="note" style="margin-top:22px">${S.counts.records} located records read from Wikipedia and Wikidata${S.bedrock ? ", bedrock and the rock column from Macrostrat" : ""}${S.counts.fossils ? ", fossil collections from the Paleobiology Database" : ""}. ${r.plain ? "Add a Claude API key in Settings and Layr will write the history of this spot from these records." : "Written by Claude from those records and, for regional background, general knowledge. Places marked approximate were located by the model."}</p>`);
 }
 let storyToken = null;
 async function openFind(f) {
@@ -398,11 +409,11 @@ $("#overviewBtn").onclick = playOverview;
 const CACHE = "layr.history.cache";
 function cacheKey() { return `${S.origin.lat.toFixed(3)},${S.origin.lon.toFixed(3)},${nar.hasKey() ? 1 : 0}`; }
 function saveCache() {
-  try { localStorage.setItem(CACHE, JSON.stringify({ k: cacheKey(), t: Date.now(), partial: S.partial, place: S.place, context: S.context, bedrock: S.bedrock, counts: S.counts, res: S.res, finds: S.finds.map(({ win, story, ...f }) => f) })); } catch (e) { /* storage full */ }
+  try { localStorage.setItem(CACHE, JSON.stringify({ k: cacheKey(), t: Date.now(), v: 2, partial: S.partial, place: S.place, context: S.context, bedrock: S.bedrock, scenes: S.scenes, counts: S.counts, res: S.res, finds: S.finds.map(({ win, story, ...f }) => f) })); } catch (e) { /* storage full */ }
 }
 function readCache() {
   // a result with a source missing is only kept five minutes
-  try { const c = JSON.parse(localStorage.getItem(CACHE) || "null"); return c && c.k === cacheKey() && Date.now() - c.t < (c.partial ? 3e5 : 7 * 864e5) ? c : null; } catch { return null; }
+  try { const c = JSON.parse(localStorage.getItem(CACHE) || "null"); return c && c.v === 2 && c.k === cacheKey() && Date.now() - c.t < (c.partial ? 3e5 : 7 * 864e5) ? c : null; } catch { return null; }
 }
 function setResearch(res) {
   S.res = res;
@@ -419,7 +430,7 @@ async function load(force) {
   select(null); S.res = null; $("#overviewBtn").hidden = true;
   const cached = !force && readCache();
   if (cached) {
-    Object.assign(S, { place: cached.place, context: cached.context, bedrock: cached.bedrock, counts: cached.counts });
+    Object.assign(S, { place: cached.place, context: cached.context, bedrock: cached.bedrock, counts: cached.counts, scenes: cached.scenes || [] });
     $("#placeTitle").textContent = cached.res?.place_title || "Layr";
     setFinds(cached.finds); setResearch(cached.res);
     return;
@@ -430,7 +441,7 @@ async function load(force) {
   try { got = await src.gather(S.loc, step => { if (S.loadToken === token) setBusy(step); }); }
   catch (e) { console.warn(e); setBusy(null); toast("Could not read the records. Check your connection."); return; }
   if (S.loadToken !== token) return;
-  Object.assign(S, { context: got.context, bedrock: got.bedrock, counts: got.counts, partial: got.partial });
+  Object.assign(S, { context: got.context, bedrock: got.bedrock, counts: got.counts, partial: got.partial, scenes: got.scenes || [] });
   setFinds(got.finds);
   if (!got.finds.length) toast("No located records within five miles of here.");
   if (nar.hasKey()) {
@@ -438,6 +449,7 @@ async function load(force) {
     try {
       const res = await nar.research(S);
       if (S.loadToken !== token) return;
+      S.scenes = nar.applyScenes(res, S.scenes);
       setFinds(nar.applyResearch(res, S)); setResearch(res);
     } catch (e) {
       console.warn(e); if (S.loadToken !== token) return;

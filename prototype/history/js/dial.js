@@ -1,5 +1,5 @@
-// The time dial: a ruled tape that slides under a fixed needle. The past is to the left.
-import { NOW, sAt, yaAt, deepest, fmtTime } from "./time.js";
+// The time dial: a ribbon coloured by the eras it passes through, sliding under a fixed lens. The past is to the left.
+import { NOW, sAt, yaAt, deepest, fmtTime, eraAt, blend, rgb } from "./time.js";
 
 const TAPE = 2300; // pixels for the whole of time
 const FONT = '-apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif';
@@ -18,51 +18,98 @@ function marks() {
 
 export function createDial(canvas, onChange) {
   const ctx = canvas.getContext("2d");
-  let W = 0, H = 0, dpr = 1, s = 0, target = null, vel = 0, raf = 0, ticks = marks(), dots = [], ink = [29, 29, 31], accent = "#c2542d", onGrab = null;
+  let W = 0, H = 0, dpr = 1, s = 0, target = null, vel = 0, raf = 0, ticks = marks(), dots = [], ink = [29, 29, 31], accent = "#e2472b", onGrab = null;
+  let stops = [], lastStop = -1, pulse = 0;
+  // the ribbon's colour at each point in time, sampled once
+  const N = 200, sample = () => Array.from({ length: N + 1 }, (_, i) => { const e = eraAt(i / N); return { c: blend(e.land, e.accent, 0.26), ink: e.dark > 0.5 ? [255, 255, 255] : [20, 20, 22], acc: e.accent }; });
+  let band = sample();
+  const at = v => band[Math.round(Math.min(1, Math.max(0, v)) * N)];
+  const lift = dx => Math.exp(-(dx * dx) / 1500); // things swell as they pass under the lens
 
   function resize() {
     const r = canvas.getBoundingClientRect(); dpr = Math.min(window.devicePixelRatio || 1, 3);
     W = r.width; H = r.height; canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); draw();
   }
   const xOf = v => W / 2 - (v - s) * TAPE;
+  const vOf = x => s - (x - W / 2) / TAPE;
+  function rebuild() { band = sample(); ticks = marks(); stops = [0, ...ticks.filter(t => t.label).map(t => sAt(t.ya))].sort((a, b) => a - b); }
+  rebuild();
 
   function draw() {
     if (!W) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     const c = a => `rgba(${ink[0]},${ink[1]},${ink[2]},${a})`;
-    // the tape's ends
-    ctx.fillStyle = c(0.05);
-    const x0 = xOf(1), x1 = xOf(0);
-    ctx.beginPath(); ctx.roundRect(x0 - 8, 4, x1 - x0 + 16, 30, 6); ctx.fill();
-    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.font = `600 10.5px ${FONT}`;
-    let lastLabel = -1e9;
+    const top = 9, bh = 24, mid = top + bh / 2, x0 = Math.max(-20, xOf(1) - 10), x1 = Math.min(W + 20, xOf(0) + 10);
+
+    // the ribbon
+    const g = ctx.createLinearGradient(0, 0, W, 0);
+    for (let i = 0; i <= 12; i++) g.addColorStop(i / 12, rgb(at(vOf(i / 12 * W)).c));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(x0, top, x1 - x0, bh, 12); ctx.fill();
+    ctx.save(); ctx.clip();
+    const sh = ctx.createLinearGradient(0, top, 0, top + bh); sh.addColorStop(0, "rgba(255,255,255,.28)"); sh.addColorStop(0.5, "rgba(255,255,255,0)"); sh.addColorStop(1, "rgba(0,0,0,.12)");
+    ctx.fillStyle = sh; ctx.fillRect(x0, top, x1 - x0, bh);
+
+    // ticks rise as they near the lens
     for (const t of ticks) {
-      const x = xOf(sAt(t.ya));
+      const v = sAt(t.ya), x = xOf(v);
       if (x < -30 || x > W + 30) continue;
-      ctx.fillStyle = c(t.major ? 0.55 : 0.22);
-      ctx.fillRect(x - 0.5, 8, 1, t.major ? 20 : 11);
-      if (t.label && Math.abs(x - lastLabel) > 44) { ctx.fillStyle = c(0.6); ctx.fillText(t.label, x, 50); lastLabel = x; }
+      const k = lift(x - W / 2), b = at(v), h = (t.major ? 9 : 5) + k * (t.major ? 9 : 6);
+      ctx.fillStyle = `rgba(${b.ink[0]},${b.ink[1]},${b.ink[2]},${(t.major ? 0.55 : 0.28) + k * 0.3})`;
+      ctx.beginPath(); ctx.roundRect(x - (t.major ? 1 : 0.75), top + bh - h - 2, t.major ? 2 : 1.5, h, 1); ctx.fill();
     }
-    { const x = xOf(0); if (x < W + 40) { ctx.fillStyle = c(0.8); ctx.fillRect(x - 1, 6, 2, 24); ctx.font = `700 10.5px ${FONT}`; if (Math.abs(x - lastLabel) > 36) ctx.fillText("Today", x, 50); } }
-    // where the finds are
-    ctx.fillStyle = accent;
-    for (const d of dots) { const x = xOf(d); if (x < -4 || x > W + 4) continue; ctx.globalAlpha = 0.75; ctx.beginPath(); ctx.arc(x, 32, 2.1, 0, 7); ctx.fill(); }
-    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    // where the finds are: beads on the ribbon
+    for (const d of dots) {
+      const x = xOf(d); if (x < -6 || x > W + 6) continue;
+      const k = lift(x - W / 2), r = 2.3 + k * 2.2, b = at(d);
+      ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.beginPath(); ctx.arc(x, top + 7, r + 1.2, 0, 7); ctx.fill();
+      ctx.fillStyle = rgb(b.acc); ctx.beginPath(); ctx.arc(x, top + 7, r, 0, 7); ctx.fill();
+    }
+
+    // labels under the ribbon; the one nearest the lens stands out
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    let lastLabel = -1e9;
+    const label = (text, x, strong) => {
+      if (Math.abs(x - lastLabel) < 46 || x < -40 || x > W + 40) return;
+      const k = lift(x - W / 2);
+      ctx.font = `${strong || k > 0.5 ? 700 : 600} ${10.5 + k * 1.5}px ${FONT}`; ctx.fillStyle = c(0.5 + k * 0.45);
+      ctx.fillText(text, x, H - 5); lastLabel = x;
+    };
+    label("Today", xOf(0), true);
+    for (const t of ticks) if (t.label) label(t.label, xOf(sAt(t.ya)));
+
+    // the lens
+    const lw = 30 + pulse * 6, lx = W / 2 - lw / 2, ly = top - 5 - pulse * 2, lh = bh + 10 + pulse * 4;
+    ctx.fillStyle = "rgba(255,255,255,.16)"; ctx.strokeStyle = c(0.9); ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.roundRect(lx, ly, lw, lh, lw / 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = accent; ctx.beginPath(); ctx.roundRect(W / 2 - 1.75, ly + 5, 3.5, lh - 10, 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(W / 2 - 5, ly - 5); ctx.lineTo(W / 2 + 5, ly - 5); ctx.lineTo(W / 2, ly + 1.5); ctx.closePath(); ctx.fill();
   }
 
-  function emit() { draw(); onChange(s); }
+  // a small kick of the lens (and of the phone, where it can) whenever a labelled stop passes under it
+  function feel() {
+    let i = 0; while (i < stops.length && stops[i] <= s + 1e-6) i++;
+    if (lastStop >= 0 && i !== lastStop) { pulse = 1; try { navigator.vibrate?.(3); } catch { /* not allowed */ } }
+    lastStop = i;
+  }
+  function emit() { feel(); draw(); onChange(s); }
+  const nearestStop = () => { let best = null; for (const v of stops) if (best == null || Math.abs(v - s) < Math.abs(best - s)) best = v; return best != null && Math.abs(best - s) * TAPE < 9 ? best : null; };
   function step() {
     raf = 0;
+    let again = false;
+    if (pulse > 0.01) { pulse *= 0.82; again = true; } else pulse = 0;
     if (target != null) {
-      const d = target - s; s += d * 0.12;
-      if (Math.abs(d) < 0.0006) { s = target; target = null; }
-      emit();
+      const d = target - s; s += d * 0.14;
+      if (Math.abs(d) < 0.0005) { s = target; target = null; }
+      emit(); again = true;
     } else if (Math.abs(vel) > 0.00004) {
-      s = Math.min(1, Math.max(0, s + vel)); vel *= 0.94;
-      if (s === 0 || s === 1) vel = 0;
-      emit();
-    } else return;
-    raf = requestAnimationFrame(step);
+      const next = s + vel;
+      if (next < 0 || next > 1) { s = Math.min(1, Math.max(0, next)); vel = 0; pulse = 1; } else { s = next; vel *= 0.945; }
+      if (Math.abs(vel) <= 0.00004) { const n = nearestStop(); if (n != null && !drag) target = n; } // settle onto a stop if one is close
+      emit(); again = true;
+    } else if (again) draw();
+    if (again) raf = requestAnimationFrame(step);
   }
   const run = () => { if (!raf) raf = requestAnimationFrame(step); };
 
@@ -78,16 +125,17 @@ export function createDial(canvas, onChange) {
     drag.moved = true;
     const now = performance.now(), dt = Math.max(1, now - drag.lt);
     drag.v = drag.v * 0.6 + ((e.clientX - drag.lx) / TAPE) * (16.7 / dt) * 0.4; drag.lx = e.clientX; drag.lt = now;
-    s = Math.min(1, Math.max(0, drag.s + dx / TAPE)); emit();
+    s = Math.min(1, Math.max(0, drag.s + dx / TAPE)); emit(); run();
   });
   const end = e => {
     const d = drag; drag = null;
     if (!d) return;
     if (!d.moved) { const r = canvas.getBoundingClientRect(); target = Math.min(1, Math.max(0, s - (e.clientX - r.left - W / 2) / TAPE)); run(); return; }
-    if (performance.now() - d.lt < 80) { vel = d.v; run(); }
+    if (performance.now() - d.lt < 80 && Math.abs(d.v) > 0.0004) { vel = d.v; run(); }
+    else { const n = nearestStop(); if (n != null) { target = n; run(); } }
   };
   canvas.addEventListener("pointerup", end); canvas.addEventListener("pointercancel", () => { drag = null; });
-  canvas.addEventListener("wheel", e => { e.preventDefault(); target = null; s = Math.min(1, Math.max(0, s - (e.deltaX || e.deltaY) / TAPE * 0.6)); emit(); }, { passive: false });
+  canvas.addEventListener("wheel", e => { e.preventDefault(); target = null; s = Math.min(1, Math.max(0, s - (e.deltaX || e.deltaY) / TAPE * 0.6)); emit(); run(); }, { passive: false });
   addEventListener("keydown", e => {
     if (e.target.matches?.("input,textarea")) return;
     if (e.key === "ArrowLeft") { target = Math.min(1, (target ?? s) + 0.02); run(); }
@@ -102,7 +150,7 @@ export function createDial(canvas, onChange) {
     go(v, instant) { v = Math.min(1, Math.max(0, v)); if (instant) { s = v; target = null; emit(); } else { target = v; vel = 0; run(); } },
     setDots(list) { dots = list; draw(); },
     setInk(rgbArr, acc) { ink = rgbArr.map(Math.round); accent = acc; draw(); },
-    rebuild() { ticks = marks(); draw(); },
+    rebuild() { rebuild(); draw(); },
     onGrab(fn) { onGrab = fn; },
   };
 }

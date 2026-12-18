@@ -1,5 +1,7 @@
 // Located records from open sources. Everything here is fetched live from the phone.
 import { NOW } from "./time.js";
+import { iconFor } from "./icons.js";
+import { fromColumn, addBedrock } from "./paleo.js";
 
 export const RADIUS_M = 8047; // 5 miles
 const R = 6371008.8, rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
@@ -170,6 +172,13 @@ async function bedrock(loc) {
     };
   } catch (e) { console.warn("macrostrat", e); return null; }
 }
+/** The column of rock units recorded for this area, youngest first, each with the setting it was laid down in (Macrostrat). */
+async function column(loc) {
+  try {
+    const j = await getJSON(`https://macrostrat.org/api/v2/units?lat=${loc.lat}&lng=${loc.lon}&response=long`);
+    return j.success?.data || [];
+  } catch (e) { console.warn("macrostrat column", e); return []; }
+}
 /** Fossil collections recorded inside the radius (Paleobiology Database). */
 async function fossils(loc) {
   try {
@@ -226,10 +235,12 @@ function classify(c) {
 export async function gather(loc, onStep = () => {}) {
   onStep("Reading the records within five miles");
   let partial = false; // a source did not answer: the result is usable but should not be kept for long
-  const [pages, around, rock, fossilSites] = await Promise.all([
+  const [pages, around, rock, fossilSites, units] = await Promise.all([
     wikiNearby(loc).catch(e => { partial = true; console.warn("wikipedia", e); return []; }),
-    wikidataAround(loc), bedrock(loc), fossils(loc),
+    wikidataAround(loc), bedrock(loc), fossils(loc), column(loc),
   ]);
+  let scenes = []; // the prehistoric land is an extra: if the rock column cannot be read, the rest still loads
+  try { scenes = addBedrock(fromColumn(units, loc.lat), rock && { name: rock.name, lith: rock.lith, descrip: rock.descrip, comments: rock.comments, b: rock.baseMa * 1e6, t: rock.topMa * 1e6 }); } catch (e) { console.warn("rock column", e); }
   onStep(`${pages.length + around.size} located records. Dating them`);
   const wd = await wikidataFor(pages.map(p => p.qid).filter(q => q && !around.has(q)));
   for (const [q, o] of around) wd.set(q, o);
@@ -298,8 +309,9 @@ export async function gather(loc, onStep = () => {}) {
     }
     if (!f.hook && d.extract) f.hook = d.extract.split(/(?<=\.)\s/)[0].slice(0, 160);
   }
+  for (const f of kept) f.icon = iconFor(f);
   context.sort((a, b) => a.dist - b.dist);
-  return { finds: kept, context: context.slice(0, 12), bedrock: rock, counts: { records: pages.length + around.size, fossils: fossilSites.length }, partial };
+  return { scenes, finds: kept, context: context.slice(0, 12), bedrock: rock, counts: { records: pages.length + around.size, fossils: fossilSites.length }, partial };
 }
 
 // ---------- routes ----------
