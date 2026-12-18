@@ -1,5 +1,7 @@
 # Layr History: finds and voice
 
+> **Status (2026-12-18):** v1 is now a storytelling app; see `HISTORY_V1_SPEC.md`. The voice rules here still apply. The "find" anatomy is replaced in v1 by the story shape in the spec.
+
 Every unearthed detail, a **find**, should be strong enough to stop someone in the street and make them send it to a friend. The wonder comes from the fact itself and from how precisely it is placed under your feet, never from the narration telling you to feel it.
 
 **Tone reference:** Ken Burns documentaries and the best nature documentaries. Plain, exact sentences, real names, numbers and dates, primary sources read aloud, and room for silence. A tour guide for anywhere and everywhere, who knows exactly what happened on this spot and tells you straight.

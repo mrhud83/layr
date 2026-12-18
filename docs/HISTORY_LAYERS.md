@@ -1,5 +1,7 @@
 # Layr History: the layers, from your street to the dinosaurs and beyond
 
+> **Status (2026-12-18):** v1 is now a storytelling app; see `HISTORY_V1_SPEC.md`. This doc describes an extra for after v1.
+
 What sits in the column under your feet, which stories each layer can unearth, and how Layr picks the layers with the best stories for the exact spot you're on. Companion to `HISTORY_V1_SPEC.md` and `HISTORY_STORY_ENGINE.md`.
 
 **The aim:** go as far back as possible, through the dinosaurs to the oldest rock on Earth, and make every layer about *this spot*, not a generic textbook.

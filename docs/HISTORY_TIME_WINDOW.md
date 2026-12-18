@@ -1,5 +1,7 @@
 # Layr History: the Time Window
 
+> **Status (2026-12-18):** v1 is now a storytelling app; see `HISTORY_V1_SPEC.md`. This doc describes an extra for after v1.
+
 The app's main view: a **window into the past that you look around in by moving your phone.** It shows an **illustrated view of the real land around you, drawn in the style of each era**, with the stories of that era placed exactly where they happened. Swipe to slide further back in time. Turn to find where the stories are. Look down for the story of the ground you're standing on. Any story can be followed deeper.
 
 **Priorities for v1:** (1) it holds still as accurately as AR, (2) the illustration overlay for each era, (3) a story for each layer, and (4) a deeper dive into any story. 3D objects of the past (buildings, animals) come later.

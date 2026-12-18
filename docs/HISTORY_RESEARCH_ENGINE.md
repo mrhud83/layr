@@ -1,5 +1,7 @@
 # Layr History: the research engine and power sessions
 
+> **Status (2026-12-18):** v1 is now a storytelling app; see `HISTORY_V1_SPEC.md`. This doc's pipeline and sources still apply, but v1 hunts for **stories**, not facts (see the spec's story hunt). Power sessions are an extra.
+
 How Layr researches a spot: finding, following and checking sources until it has finds that pass the tests in `HISTORY_FINDS_AND_VOICE.md`. It has to be **efficient** (fast on a phone, light on free APIs), **relevant** (narrowest and best first), and **deep** (it digs past the first paragraph of Wikipedia to things people genuinely don't know).
 
 It also covers **power sessions**: deep, curated digs at famous places such as Mount Vernon and Old Town Alexandria. Everything runs live on the phone.

@@ -1,5 +1,7 @@
 # Layr History: the story engine
 
+> **Status (2026-12-18):** v1 is now a storytelling app; see `HISTORY_V1_SPEC.md`. The voice, the Claude setup and the honesty rules still apply. The "pin to panorama" structure is replaced by the story shape in the spec.
+
 How Layr finds the narrowest true detail about an exact spot, weaves it into the bigger picture of its time, and turns it into audio on the phone. Companion to `HISTORY_V1_SPEC.md` (what the user experiences) and `HISTORY_PROTOTYPE_PLAN.md` (how it's built).
 
 **The rule:** start as narrow as possible, then widen. A small, true, hyper-local detail is the hook; the bigger picture is the reward. Every fact in both comes from a source.

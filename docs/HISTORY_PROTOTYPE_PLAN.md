@@ -2,7 +2,9 @@
 
 **Idea (Mike):** a history lesson for the ground under your feet, as specific to the exact GPS coordinate as the data allows. You scrub through eras from recent to deep time and any place becomes a virtual museum. Draw a walk on the map; Layr knows how long it takes, builds an audio tour that fits, and fills the app with stories and background along the way.
 
-**Constraints:** native iPhone app, free tools only, no paid APIs, no server to run.
+**Refocused on 2026-12-18:** v1 is a **historical storytelling app**: an incredible true story about where you are, every time you open it, from an era you pick or a surprise. See `HISTORY_V1_SPEC.md`. Sections 4 and 5 below describe the earlier map-and-walk design, which is now an extra.
+
+**Constraints:** native iPhone app, free tools wherever possible; the Claude API on Mike's key is the one paid service. No server to run.
 
 **This is a separate app** from Layr's AR drops (`docs/MVP_PLAN.md`): its own Xcode project, bundle ID, name and App Store listing, with no shared code or backend. It needs no AR, so it is plain SwiftUI rather than Unity. "Layr History" is a working name until it gets its own. The plan lives in this repo for now; move it to its own repository when the Xcode project is created (see section 9).
 
@@ -10,15 +12,11 @@
 
 ## 1. What the prototype must prove
 
-Three questions decide whether the idea works. The prototype answers them and nothing else.
+1. **Can it find incredible stories at ordinary places?** Not just facts: stories with people, stakes, a turn and a consequence, true and sourced.
+2. **Can it tell them well?** Would Mike tell it to a friend?
+3. **Can it have one ready every time the app opens?**
 
-1. **Is there enough history at an ordinary spot?** A random suburban street corner, not only a famous downtown. Can free open data fill at least 5 eras within 1 km, and say something true at the exact point?
-2. **Does a drawn walk turn into a good audio tour?** It should fit the walk's length, play the right story at the right place, and not leave long silences or pile stories on top of each other.
-3. **Can the stories be engaging without being made up?** Every claim must trace back to a source.
-
-**Done means:** Mike draws a 20 to 30 minute walk in his own neighborhood, walks it with the phone in his pocket, and hears about 8 to 12 stories that cover at least 4 eras, with no factual errors found when the sources are checked.
-
----
+**Done means:** at 8 of the 10 gold-set places, Mike opens the app and gets a story he rates *would tell a friend*, it starts within 3 seconds (from the shelf), and none of its claims fail the source check.
 
 ## 2. Free toolchain
 
@@ -129,42 +127,25 @@ struct Tour { let route: MKPolyline; let duration: TimeInterval; let stops: [Tou
 
 ---
 
-## 6. Build plan (solo, evenings and weekends; about 10 to 12 weeks)
+## 6. Build plan (solo, evenings and weekends; about 5 to 6 weeks)
 
-The research engine is the heart of the product, so it comes first and gets measured before any screens are built. Details are in `HISTORY_RESEARCH_ENGINE.md`.
+### Phase 0: the story hunt (1 to 2 weeks)
+- A bare app on the phone: gather sources around where Mike stands, spot story seeds (Haiku 5.5), score them against the story test and plan the best one per era (Opus 5.5), write it (Sonnet 5.5), and show it as text with its sources.
+- Run it at the 10 gold-set places. Mike rates every story: *would tell a friend / fine / dull / wrong*.
+- **Go/no-go:** a *would tell a friend* story at 8 of the 10 places within the default distance, with zero claims failing the source check.
+- Measure time and cost per story.
+- Voice check: Kokoro through two Swift packages on Mike's phone.
 
-### Phase 0: research spike (1 week)
-- `LayrResearch` Swift package plus the `layr-research` macOS CLI. Locate, tier 1 gather, rings, and a printout of candidate finds by layer for any lat/lng.
-- **Gold set:** 10 places with the 5 finds a great guide would tell, hand-listed (Mike's street, Old Town Alexandria, Mount Vernon, a downtown, a suburb, a park, a rural crossroads, three outside the US).
-- **Go/no-go:** a ring 1 or ring 2 find and at least 5 layers with real content at 7 of the 10 places.
-- **Voice check:** Kokoro through two Swift packages on Mike's phone, against Apple's Premium voice and one expressive open model on the Mac.
-- **Writer check:** 10 real finds written by Sonnet 5.5 against the style and fact checks. Mike rates them, and the ratings set the prompt's before/after examples. Measure time to first spoken sentence with streaming, and the real cost per find and per dig.
-- Save every response as fixtures.
+### Phase 1: the storyteller (2 weeks)
+- Open to a ready story; era chips with Surprise me; Play (Kokoro, sound bed, archival image pans, captions, Lock Screen) and Read; Another story; Sources; My stories; settings.
+- The story shelf: 3 to 5 ready stories per era, refilled in the background and on arriving somewhere new.
+- First-open experience with live progress.
 
-### Phase 1: research depth (2 weeks)
-- Follow leads (names, named-after, "was here", people, heritage records), claim extraction with geo-resolution, verify, and the five-test scoring.
-- Gold-set metrics in the CLI: recall, discovery rate, precision, speed and requests per spot.
-- Deep dig with Claude web search and fetch on approved sites; first runs at Old Town and Mount Vernon from the phone. Great / fine / cut on every find.
+### Phase 2: Go deeper, and field test (1 to 2 weeks)
+- Go deeper chapters with follow-up chips; Where it happened map.
+- A week of real use: Mike opens it wherever he goes, rates every story, and the ratings tune the story test scoring and the prompt's examples.
 
-### Phase 2: the Time Window and the Dig (3 weeks)
-- **Time Window:** always-on ARKit session (geo tracking where available, heading smoothing, manual nudge) with the camera image hidden; illustrated terrain from AWS Terrain Tiles drawn from the AR camera pose; 9 era styles as RealityKit shader-graph materials; swipe between eras; the era strip; illustrated markers anchored in the AR session; look-down overview; the camera toggle. Week 1: AR-locked terrain and markers in one style. Week 2: era styles, water, ice and sea, transitions. Week 3: layer stories, Go deeper, polish.
-- **Phase 0 add-ons:** confirm geo tracking coverage at the test places, and try the skyline lock.
-- Map view: first sentence, map plus core column, layers, spotlight seams, haptics, finds with closeness marks, Find cards with Sources.
-- Live research on the phone with tile cache and progressive results: the filling column, the dig log, and narration from the first strong find.
-- **Show me:** AR pointer to nearby finds (direction, distance, Walk me there or Straight there) and approach mode. ARKit world tracking aligned to compass heading, positions from GPS, using the same approach as Layr's AR overlay.
-
-### Phase 3: listening (2 weeks)
-- Kokoro narrator, background audio, Lock Screen controls, era sound beds.
-- Explore here, then walks: suggested and drawn, with re-planning, Go deeper here, and Wander mode. Stories are written and voiced ahead of the listener.
-- Walk test #1. Log trigger timing.
-
-### Phase 4: power sessions and sharing (1 to 2 weeks)
-- Seeds and threads for Mount Vernon and Old Town, the power-session banner and deep dig on arrival, and curated walks built live.
-- Share a find: clip and card with a privacy-safe place name.
-
-### Phase 5: field tests and polish (1 week)
-- Walk tests in Mike's area, at both power sessions, and at one unfamiliar place. Mike rates every find heard and fact-checks the spotlight ones.
-- Fix, tune scoring from the ratings, and record a demo video.
+After v1, extras from `HISTORY_EXTRAS_SPEC.md` are added in whatever order the stories suggest.
 
 ## 7. Risks
 
@@ -190,6 +171,6 @@ The research engine is the heart of the product, so it comes first and gets meas
 
 ## 9. First steps
 1. Mike: install Xcode 26 on the Mac (only for installing the app) and have a Claude API key ready to paste into the app.
-2. Create a new repository for the app (for example `layr-history`), move this plan into it, and create the Xcode project there (SwiftUI, iOS 26, its own bundle ID), signed with the Personal Team. The layout in section 5 is the repository's root.
-3. Build Phase 0 as a bare app on the phone: the tier 1 sources and a **Test this spot** screen that lists candidate finds by layer, wherever Mike is standing.
-4. Mike tries it at the 10 gold-set places. Make the go/no-go call together before building the full UI.
+2. Create a new repository for the app (for example `layr-history`), move these docs into it, and create the Xcode project there (SwiftUI, iOS 26, its own bundle ID), signed with the Personal Team.
+3. Build Phase 0: the story hunt, showing stories as text with sources, on the phone.
+4. Mike tries it at the 10 gold-set places. Make the go/no-go call together before building the storyteller screens.

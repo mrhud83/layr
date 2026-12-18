@@ -1,5 +1,7 @@
 # Layr History: experience design
 
+> **Status (2026-12-18):** v1 is now a storytelling app; see `HISTORY_V1_SPEC.md`. This doc describes an extra for after v1.
+
 Companion to `HISTORY_PROTOTYPE_PLAN.md`. That plan covers how to build it. This one covers what it should feel like, and which moments should make people say "wait, *here*?"
 
 ---
