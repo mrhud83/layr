@@ -1,6 +1,6 @@
 # Layr History v1: a storyteller for wherever you are
 
-**One idea:** you open the app and you're greeted by **the most interesting thing there is to know about where you are.** True, surprising, and something you'd be dying to tell someone, because it changes the way you see the place. Then the next most interesting thing, and the next. Choose an era if you want, or let it surprise you.
+**One idea:** you open the app and it tells you **the most incredible thing that happened right where you are**, in this very narrow area, not the town or the region. *"Right here, on this spot…"* True, surprising, and something you'd be dying to tell someone, because it changes the way you see the place. Then the next most incredible thing, and the next. Choose an era if you want, or let it surprise you.
 
 Everything else from earlier designs (the Time Window, walks, the dig column, AR, power sessions, sharing) is an **extra** for later. It's kept in `HISTORY_EXTRAS_SPEC.md` and the other `HISTORY_*` docs.
 
@@ -22,6 +22,9 @@ A story can be any of these, and the best ones combine them:
 
 | Kind | Example of the shape (illustrative) |
 |---|---|
+| **The people who lived here first** | The Native people who lived on this exact ground: their names for it, how they lived here through the seasons, and what happened to them, told from the records and in their own words where they exist |
+| **Someone who grew up here** | A famous (or forgotten) person who lived on this street or went to the school on the corner, and the incredible thing that happened to them *here* |
+| **What ruled this spot** | The animals that lived on this exact patch of ground: the dinosaurs or sea reptiles in the rock under you, the mammoths of the Ice Age, said honestly (*"found 4 km away, in the same rock that's under your feet"*). See `HISTORY_LAYERS.md` for how this stays true to the spot |
 | **A human drama:** people, stakes, a turn | Five young men sit down in a whites-only library and refuse to leave |
 | **A revelation about the land** | The quiet hill in the park is a 19th-century rubbish dump; the creek once ran the other way; you're standing where the coastline was |
 | **A hidden layer** | The street follows the line of a trail older than the town; the car park is a filled-in canal; a river runs in a pipe under the road |
@@ -81,7 +84,7 @@ Three choices:
 
 ### 3.5 Settings
 - Story length (Short / Standard / Long), voice, sound beds on or off.
-- How far to look: **Close** (walking distance, about 2 km), **Around here** (default, the town or area, about 10 km), **The region** (when I want the best story within reach). The distance of every story is always stated.
+- **How narrow:** stories are about **right here** first: within about 100 m. Only if nothing great is that close does Layr look further, step by step (this block, this neighbourhood, this town), and it always says how far (*"This happened 300 m from where you're standing"*). A setting can widen the default if I want the best story in the whole area.
 - Claude API key (kept in the Keychain), the running cost and a monthly cap.
 
 ---
@@ -90,14 +93,16 @@ Three choices:
 
 The research engine (`HISTORY_RESEARCH_ENGINE.md`) still does the gathering, but it hunts for **stories**, not facts.
 
-1. **Gather** (Haiku 5.5 and the phone): nearby sources from the precision rings, widened to the chosen distance: Wikipedia, Wikidata, OpenStreetMap, heritage records, fossil and geology databases, and in deeper digs, newspapers, letters and survey records.
+1. **Gather** (Haiku 5.5 and the phone): sources from the precision rings, starting at about 100 m and widening only until a story passes: Wikipedia, Wikidata, OpenStreetMap, heritage records, fossil and geology databases, and in deeper digs, newspapers, letters and survey records.
 2. **Spot story seeds** (Haiku 5.5): anything that could make someone see the place differently. A human event (*"arrested for sitting in the library"*, *"the ferry sank"*), a hidden layer (*"built on the filled-in canal"*, *"the stream was put in a culvert in 1910"*), a land revelation (*"the hill is a former landfill"*), a scale or deep-time fact, a surprising cause.
 3. **Pick and plan** (Opus 5.5): score the seeds on the two questions and the ranking in section 1, keep a ranked list for the place and the best per era, then chase the leads that make the story complete: who the people were, what happened next, first-hand quotes. It produces a **beat sheet** in the shape that suits the story (section 2), each beat with its sources.
 4. **Write** (Sonnet 5.5): the script from the beat sheet, in the documentary voice, streamed so narration starts within seconds. The style check and fact check from the story engine doc run on every script.
 5. **Keep a shelf ready:** the hardest part of a great story is the research, which can take a minute or two. So Layr keeps **3 to 5 finished stories ready per era** for the current area. It refills in the background after each story, and when I arrive in a new area (iOS significant location change). Opening the app is then instant.
 6. **First ever open, in a new place:** the first story takes up to about a minute. The screen says plainly what it's doing (*"Reading about Queen Street… found a court record from 1939…"*), and the story starts the moment its opening is written.
 
-**If the area is thin:** Layr widens the distance and says so (*"The best story near you happened 14 km away, on the same river"*), or tells a deep-time story from the rock and fossils under you, which exist everywhere.
+**Care with hard histories:** the story of the Native people who lived on a spot is often a story of displacement and loss. It's told plainly and from the evidence: the nation's own name and its own published history where it exists (Native Land Digital, tribal sources), treaties and records, archaeology. It's never told as a curiosity, and never as if they only existed in the past.
+
+**If the spot is thin:** Layr widens step by step and says so (*"The most remarkable story near you happened 1.4 km away, on the same creek"*), or tells the deep-time story of the rock and fossils under your feet, which exists for every spot on Earth.
 
 ---
 
