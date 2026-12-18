@@ -417,7 +417,7 @@ async function writeTale(around) {
   const told = S.tales.filter(t => !t.plain).map(t => `${t.title}${t.date ? ` (${t.date})` : ""}`), token = S.loadToken;
   if (!nar.hasKey()) {
     const t = nar.plainTale(S, { told: S.tales.map(t => t.title), around });
-    if (!t) { toast(S.tales.length ? "That was the last record here with an account of its own." : "No record near here has an account of its own."); return; }
+    if (!t) { toast(S.tales.length ? "That was the last record here with an account of its own." : S.partial ? "Wikipedia did not answer just now, so there is no account to quote. Try again in a minute." : "No record near here has an account of its own.", 4500); return; }
     S.tales.push(t); saveCache(); showTale(S.tales.length - 1); return;
   }
   Object.assign(pendingTale, { steps: [`Reading ${S.counts.records} located records within five miles`], text: "", around, error: "" });
