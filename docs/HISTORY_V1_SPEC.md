@@ -27,6 +27,8 @@ Open it anywhere and drag down through the ground under your feet to see what wa
 
 ### 2. Dig (home screen)
 - **I see:** the map in the top half with my blue dot in the middle. The bottom half is a column of ground layers under the dot, like a cut through the earth. The top layer is labelled **Today**. The column goes all the way down: living memory, the industrial age, settlers, first peoples, the Ice Age, the age of mammals, **the age of dinosaurs**, before the dinosaurs, and the oldest rock on Earth (full list in `HISTORY_LAYERS.md`).
+- **It digs live, in front of me.** Within a second the deep layers fill in at the bottom. Then the human layers fill from the top as each source answers, finds rise into their layers with a soft tap, and spotlight seams turn gold. A one-line **dig log** under the map says what it's checking: *"OpenStreetMap: 14 historic features within 300 m · Following 'Pruett Street', named after Samuel Pruett…"*
+- **It starts telling me straight away.** As soon as there's one strong find, the narrator tells it while the dig carries on. Stronger finds queue up after it.
 - **Spotlight layers:** the 4 to 6 eras with the best stories for this exact spot are thicker and have a gold seam. The dinosaur age is always one of them.
 - **I drag the column down** to go back in time. The phone clicks gently as I cross each era, and harder at the big ones (before written records, the ice age, deep time). Push up to come back.
 - **As I move through eras:**
@@ -42,7 +44,8 @@ Open it anywhere and drag down through the ground under your feet to see what wa
   - **Explore here** → a deep audio exploration of this spot (screen 3b)
   - **Walk** → choose a suggested walk or draw my own (screen 4)
   - **Listen** → reads the current layer's headline story aloud
-- **Hidden history pins:** small gold markers on the map for nearby spots with a surprising story that most people walk past. Tap one to see its teaser and a "Walk there" button.
+- **Hidden history pins:** small gold markers on the map for nearby spots with a surprising story that most people walk past. Tap one to see its teaser and **Show me** (screen 9).
+- **Nearby finds** also sit as small arrows on the edge of the map, pointing the way, with their distance.
 
 ### 3. Find card
 - **I see:** a sheet sliding up with a title, era and year, closeness mark, a picture if there is one, and a short story (about 3 short paragraphs).
@@ -101,9 +104,25 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
 
 ### 8. Power sessions (famous places)
 - **When I'm at or near a famous place** that has one (v1: **Mount Vernon** and **Old Town Alexandria**), a banner appears: *"Power session: Mount Vernon · 60 finds · 3 walks"*.
-- **I tap it:** it downloads the place pack (about 20 to 40 MB) so it works with poor signal, then shows the session: its walks (e.g. 20 / 45 / 90 min), a dense map of finds, and Explore here.
-- **What's different:** many more finds, almost all within a few steps; curated walks around threads; primary sources such as letters, diaries, survey drawings and old newspapers read out word for word; pre-recorded audio checked by ear. Finds carry a small ★ label.
+- **I tap it:** a deep dig starts right there on the phone. The first finds arrive in seconds and more keep coming as I explore, as Claude reads letters, survey records and old newspapers for each lead. It shows the session's walks (e.g. 20 / 45 / 90 min), a filling map of finds, and Explore here.
+- **What's different:** many more finds, almost all within a few steps; curated walks around threads; primary sources such as letters, diaries, survey drawings and old newspapers read out word for word. Finds carry a small ★ label.
 - **What's the same:** the same Dig column, layers, deep time, Find cards, sharing and walking screens.
+
+### 9. Show me: AR pointer to a nearby find
+For a strong find that's nearby but not right here.
+- **I tap Show me** (on a hidden-history pin, a nearby-find arrow, or a Find card). The camera opens with Layr's AR overlay.
+- **I see:** a marker floating in the exact direction of the site, with its name, its era and the distance ("Pruett's mill dam · 1834 · 240 m"). If it's off screen, an arrow at the edge shows which way to turn. As I turn and walk, the marker stays fixed on the site.
+- **I choose how to get there:**
+  - **Walk me there:** a walking route on the map, along streets and paths, with a glowing path on the ground in the camera view.
+  - **Straight there:** just the bearing and distance, so I pick my own way.
+  - **Not now:** back to where I was. It stays as an arrow on the map edge.
+- **As I head there, the story goes deeper** (approach mode). It's told in stages by distance, so each stage fits the walk:
+  - **Setting off:** the line: one sentence on what it is and why it matters.
+  - **On the way:** the evidence and the scene, read as I go: the record, the quote, what stood there and who was there.
+  - **Getting close:** the frame: its significance and how it fits the politics, economy and environment of its time. In a deep dig, Claude keeps reading about it in the background while I walk, so this part can include what it just found.
+  - **Arriving:** the trace: what to look at, exactly where it is ("The east footing of the dam is in the bank below the willow, two metres to your left").
+  - If I turn away, the narration pauses after its current sentence. If I come back to it, it picks up where it stopped.
+- **I can tap:** **Tell me now** (play the whole story at once), **Stop guiding**.
 
 ---
 
@@ -139,8 +158,10 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
 - Stories built from the narrowest local detail out to the bigger picture of the time, with sources for every fact
 - Open-source AI voice (Kokoro) generated on the phone; Apple's built-in voice as a backup
 - Locked-screen playback with Lock Screen controls
+- **Live dig:** filling column, dig log, narration that starts with the first strong find
+- **Show me:** AR pointer to nearby finds with direction and distance, Walk me there or Straight there, and approach mode that goes deeper as I get closer
 - Walk complete summary and a simple history list
-- On-device story writing, with a plain-text fallback
+- Story writing and deep reading by **Claude** (Mike's API key), streamed so narration starts within seconds; plain-text fallback offline
 - Live research engine on the phone: precision rings, lead-following, claim checking, scoring (see `HISTORY_RESEARCH_ENGINE.md`)
 - **Power sessions for Mount Vernon and Old Town Alexandria**, researched and reviewed in advance
 
@@ -158,5 +179,5 @@ The Walk screen opens on **Suggested walks**, with **Draw my own** as a tab besi
 - More expressive voices and multiple narrators (testing them is in the plan's Week 0)
 
 ## Needs checking on your phone
-- **The iPhone must be a 15 Pro Max or later** for the on-device story writer (Apple Intelligence on iOS 26). Older models get the plain-text stories.
-- The Mac needs Xcode 26 (free).
+- **Claude API key:** typed into the app's settings once, kept in the iPhone Keychain. Writing and deep digs use it, and cost a little per use on Mike's API account.
+- The Mac is only for installing the app on the phone, with Xcode 26 (free). Everything else happens on the phone.

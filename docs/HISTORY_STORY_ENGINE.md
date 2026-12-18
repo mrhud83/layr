@@ -89,9 +89,12 @@ A deep exploration of one spot is the same engine with time instead of distance:
 - **Input to the model:** only the selected pin facts, context facts and the thread, each with an ID, plus instructions (four beats, length, second person, point at visible things, tone rules for hard history).
 - **Output:** the script, with each sentence tagged with the fact IDs it uses.
 - **Check:** every name, date and number in the script must appear in its tagged facts. If the check fails, the model gets one retry, then Layr falls back to a template that stitches the source sentences together.
-- **Which model:**
-  - Default: **Apple Foundation Models** (on-device, free).
-  - Week 0 also tests an **open-weights model on device via MLX Swift** (e.g. a 4B model at 4-bit, about 2.5 GB, fine on a Pro Max). The bigger-picture weaving is the hardest writing task, and a small model may be flat at it. Pick whichever writes better within the check.
+- **Which model: Claude through Mike's Claude API key, for the prototype.** It writes the finds, extracts claims from long texts, and runs the deep dig's reading (section 6).
+  - Model: **Claude Opus 5.5** (`claude-opus-5-5`), with adaptive thinking. Requests go out with server-side refusal fallbacks switched on.
+  - **Streaming:** the script streams back sentence by sentence, so Kokoro starts voicing the first sentence while the rest is still being written. That's what makes the narrator start talking within seconds.
+  - **Structured output** (`output_config.format`) returns the script with fact IDs per sentence, so the fact check is mechanical.
+  - **Prompt caching:** the long, unchanging part (the voice rules, the before/after examples, the output schema) sits first in the prompt and is cached, so each find only pays for its own facts.
+  - **Fallback:** with no connection or no key, finds use the plain template (or Apple's on-device model where available).
 - **Ahead-of-time:** stories are written and voiced 2 to 3 stops ahead of the listener, so re-planning never leaves a silence.
 
 ---
@@ -107,7 +110,7 @@ A deep exploration of one spot is the same engine with time instead of distance:
 **Fallback:** Apple's `AVSpeechSynthesizer` with a Premium voice, if Kokoro fails on a device or OS version.
 
 **Tested in Week 0, not committed to:**
-- More expressive open models (e.g. Chatterbox, Orpheus, Higgs Audio V2) for warmth and emotion. They're larger and mostly run on a Mac rather than a phone, so they'd suit pre-made suggested walks, not live ones. Check each model's **weights** licence, not just its code licence.
+- More expressive open models (e.g. Chatterbox, Orpheus, Higgs Audio V2) for warmth and emotion. They're larger and mostly don't run on a phone yet, so they're out for v1 unless one runs fast enough on Mike's phone. Check each model's **weights** licence, not just its code licence.
 - Ports differ in iOS stability (one Kokoro pipeline reportedly crashes on newer iOS versions), so the spike compares at least two packages on Mike's phone.
 
 **Pronunciation:** a small dictionary for local place names, fed from Wikidata's IPA pronunciations where they exist, so "Worcester" and "Schuylkill" come out right.
@@ -116,7 +119,15 @@ A deep exploration of one spot is the same engine with time instead of distance:
 
 ---
 
-## 6. Honesty rules
+## 6. Claude in the deep dig
+
+For power sessions and "Dig deeper", Claude can do the reading the phone can't do quickly. It uses Anthropic's **web search and web fetch tools**, which run on Anthropic's servers, not on the phone:
+- **Leads:** the phone sends a lead (a building, a person, a street name, a heritage ID) plus the list of approved source sites (Library of Congress, National Archives / Founders Online, Chronicling America, NPS, Wikipedia, state historic registers). Claude searches and reads only those sites (`allowed_domains`).
+- **What comes back:** atomic claims as structured output, each with the source URL and the verbatim quote it came from, which become facts like any other.
+- **Why it matters:** long survey records, nomination PDFs and newspaper pages are exactly where hyper-local details live, and this lets the phone use them live without downloading or parsing them.
+- **Budget:** each deep-dig lead has a cap on searches and fetches; the phone runs several leads in parallel and shows them in the dig log.
+
+## 7. Honesty rules
 - Lead with the closest detail and say how close it is ("right here", "on this block").
 - Never upgrade precision: if a fact is about the town, the story says "in this town", not "here".
 - Mark uncertainty from the source ("probably", "local tradition says") rather than smoothing it over.

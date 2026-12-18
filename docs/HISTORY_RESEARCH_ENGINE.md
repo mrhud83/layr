@@ -2,24 +2,26 @@
 
 How Layr researches a spot: finding, following and checking sources until it has finds that pass the tests in `HISTORY_FINDS_AND_VOICE.md`. It has to be **efficient** (fast on a phone, light on free APIs), **relevant** (narrowest and best first), and **deep** (it digs past the first paragraph of Wikipedia to things people genuinely don't know).
 
-It also covers **power sessions**: deeply researched, curated experiences for famous places such as Mount Vernon and Old Town Alexandria.
+It also covers **power sessions**: deep, curated digs at famous places such as Mount Vernon and Old Town Alexandria. Everything runs live on the phone.
 
 ---
 
-## 1. Two tiers, one engine
+## 1. Everything runs on the phone, in real time
 
-| | **Live research** (anywhere) | **Deep research** (power sessions and hot spots) |
+All research happens **live on the iPhone, where you're standing**. Nothing is prepared ahead on a computer. (A Mac is still needed to compile the app and install it on the phone, because that's how Apple's tools work, but it plays no part in the experience.)
+
+There are two depths, both on the phone:
+
+| | **Quick dig** (anywhere, default) | **Deep dig** (power sessions, or "Dig deeper" anywhere) |
 |---|---|---|
-| Where it runs | On the iPhone, when you dig or start a walk | On the Mac (or a free GitHub Actions macOS runner), ahead of time |
-| Time budget | First find in ~3 s, a full spot in ~20 s | Hours per site; no hurry |
-| Sources | Fast structured APIs (section 3, tier 1–2) | Everything, including long documents, newspapers and survey records (tier 3) |
-| Writer and voice | On-device model, Kokoro on the phone | Larger model on the Mac, the best open voice, pre-rendered |
-| Human review | None (automatic checks only) | Mike reviews every find before it ships |
-| Output | Finds cached on the phone | A **place pack** downloaded when you arrive |
+| Time | First find in ~3 s; the spot is well covered in ~20 s | Keeps going for minutes in the background while you explore |
+| Sources | Tier 1 and budgeted tier 2 (section 3) | All tiers, including library, newspaper and survey records |
+| Lead-following | 2 hops | 4 hops |
+| Cache | Per tile on the phone | Same, kept longer; the next visit opens instantly |
 
-**One codebase:** a Swift package, `LayrResearch`, used by both the iPhone app and a macOS command-line tool (`layr-research`). The pipeline, scoring and find format are identical in both tiers, and the deep tier just switches on more sources, more hops and a bigger writer.
+**Research is the show.** Gathering isn't a loading screen. The phone starts telling you about the spot as soon as it has one find worth telling, while it keeps digging (section 7).
 
----
+**Testing:** the gold-set test (section 4) runs as an Xcode test target against saved responses, and as a **Test this spot** developer screen in the app, so the engine is measured on the phone at real places.
 
 ## 2. The pipeline
 
@@ -40,7 +42,7 @@ It also covers **power sessions**: deeply researched, curated experiences for fa
     │
  7. WRITE     line, evidence, scene, frame, trace → style check → fact check
     │
- 8. CACHE     per-tile on the phone; place packs for power sessions
+ 8. CACHE     per tile on the phone
 ```
 
 ### 1. Locate
@@ -78,7 +80,7 @@ Long texts are broken into **atomic claims**. Each claim gets:
 - **the narrowest place it's about.** A claim that says "at the corner of King and Fairfax" is geocoded to that corner (ring 1 or 2), not left at the article's town-level pin. This geo-resolution of mentions is what makes finds hyper-local.
 - the entities in it (people, buildings, organisations)
 
-On the phone this uses Foundation Models' structured output (`@Generable`). On the Mac, a larger model.
+Extraction is done by **Claude** (Mike's API key, Claude Opus 5.5) with structured output. In a deep dig, Claude also follows the heavy leads itself with web search and web fetch, limited to approved source sites (see `HISTORY_STORY_ENGINE.md` section 6).
 
 ### 5. Verify
 - Merge the same claim from different sources. Two independent sources raise confidence.
@@ -112,9 +114,9 @@ As in `HISTORY_FINDS_AND_VOICE.md`: the anatomy, verbatim quotes, style check, t
 
 | Tier | Sources | Used in |
 |---|---|---|
-| **1: fast, structured** | OpenStreetMap, Wikidata, Wikipedia GeoSearch and extracts, Commons, Macrostrat, PBDB, Neotoma, GPlates | Live and deep |
-| **2: lead-following** | Wikipedia full-text search, Historic England listings, Wikimedia page views, Native Land, Open Domesday, Pleiades | Live (budgeted) and deep |
-| **3: deep documents** | US National Register nomination forms; **HABS/HAER/HALS** (Library of Congress surveys of historic buildings: measured drawings, photos and written histories, public domain); **Chronicling America** newspapers; LOC photos and **Sanborn maps**; **Founders Online** (letters and diaries of Washington and the other founders, National Archives); state historic-site records; published archaeology reports | Deep only |
+| **1: fast, structured** | OpenStreetMap, Wikidata, Wikipedia GeoSearch and extracts, Commons, Macrostrat, PBDB, Neotoma, GPlates | Quick and deep |
+| **2: lead-following** | Wikipedia full-text search, Historic England listings, Wikimedia page views, Native Land, Open Domesday, Pleiades | Quick (budgeted) and deep |
+| **3: deep documents** | US National Register nomination forms; **HABS/HAER/HALS** (Library of Congress surveys of historic buildings: measured drawings, photos and written histories, public domain); **Chronicling America** newspapers; LOC photos and **Sanborn maps**; **Founders Online** (letters and diaries of Washington and the other founders, National Archives); state historic-site records; published archaeology reports | Deep dig (on the phone, in the background) |
 
 Every source's licence and terms get checked before use. Copyrighted material, such as a museum's own articles, is linked, not copied.
 
@@ -128,23 +130,22 @@ Every source's licence and terms get checked before use. Copyrighted material, s
 - **Precision:** the share of spotlight finds rated *great* or *fine*, and the share that fail fact-checking (target: zero).
 - **Speed and cost:** seconds to the first find, requests per spot.
 
-These run as an automated test in the `layr-research` CLI against saved fixtures, so changes to scoring can be compared.
+These run as an Xcode test against saved fixtures, so changes to scoring can be compared, and live on the phone from the **Test this spot** screen.
 
 ---
 
 ## 5. Power sessions
 
 ### What they are
-For famous, well-documented places, the live engine would only scratch the surface. A **power session** is a deeply researched, curated experience for a defined area, built ahead of time:
+For famous, well-documented places, the live engine would only scratch the surface. A **power session** is a deep dig with hand-picked seeds and threads for a defined area, run live on the phone:
 - **dozens of finds, most within ring 1 or 2,** so nearly every step has something under it
 - **several curated walks** built around threads, of different lengths
 - **primary sources throughout:** letters, diaries, survey drawings, newspapers, archaeology
-- **pre-rendered audio** with the best open voice, reviewed by ear
 - the same core column, layers and deep time as everywhere else. It's still "under your feet", just much deeper.
 
 ### How you meet one
 - Inside the site's boundary (or on the map nearby), a banner appears: **"Power session: Mount Vernon · 60 finds · 3 walks"**.
-- Tap it and the place pack downloads (about 20 to 40 MB, including audio), so it works with poor reception.
+- Tap it and the deep dig starts (see "How a power session works on the phone" below). Finds arrive within seconds and keep coming.
 - The Dig screen and walks work as usual, but richer. A small **★ Power session** label appears on its finds.
 
 ### Examples to research (to be confirmed by the research, not assumed)
@@ -153,27 +154,30 @@ For famous, well-documented places, the live engine would only scratch the surfa
 
 **Care and respect:** the history of slavery at places like Mount Vernon is central, not a side note. It gets the same plainness and precision as everything else, built from documented names and records, and it's reviewed with particular care. Sites' own published research is cited and linked, never copied. Layr doesn't use any site's branding and doesn't imply it's endorsed.
 
-### How a power session is made
-1. **Define** the area polygon and the session's threads.
-2. **Run deep research:** `layr-research deep --area mount-vernon.geojson` runs all tiers, 4 hops, and the large writer.
-3. **Review:** a simple review page lists every find with its sources, and Mike marks each one *great / fine / cut* and edits lines.
-4. **Curate walks:** pick the threads, order the finds, and set lengths (20 / 45 / 90 min).
-5. **Render** audio with the chosen voice and listen through.
-6. **Publish** the place pack: versioned JSON, images and audio, hosted for free (GitHub Releases or Pages).
+### How a power session works on the phone
+1. **The app ships with a small list of power-session areas:** a boundary, a title, and a few hand-picked seed sources and threads (e.g. for Mount Vernon: Washington's diaries and letters, the site's building surveys, archaeology reports). That's a few KB per site, not a pack.
+2. **When you arrive,** the banner appears and a **deep dig** starts on the phone at once. It works from the seeds and the full source list, and finds keep arriving while you walk. The first finds are ready within seconds.
+3. **Everything is cached,** so the second visit, or a friend's on the same phone, opens instantly.
+4. **Curated walks** are built live from the seeds' threads and the finds as they arrive, and they improve as the dig goes deeper.
+5. **Review on the phone:** every find has a hidden *great / fine / cut* control in the prototype. Mike's marks are saved and tune the scoring.
 
-Target: **2 to 3 days per site** once the tool exists. The review step is the one that can't be skipped.
+Because the threads and seeds are chosen by a person, a power session is curated where it matters while still being researched live.
 
-### Place pack format
-The same find, layer, walk and source structures the live engine produces, plus a boundary polygon, curated walks, editor flags, pre-rendered audio files, and a version. Because the format is shared, a power session is just a very well-researched cache, and the app needs no special code paths beyond download and the banner.
+## 7. Real-time discovery: making the gathering exciting
 
----
+The first minute at any spot is a live excavation.
+
+- **The column fills as you watch.** Deep layers arrive first (they're cached per tile), so the bottom of the column is solid within a second. Human layers then fill from the top as each source answers, and spotlight seams turn gold when a strong find lands.
+- **A dig log** runs in one line under the map. It's factual, like a field notebook: *"OpenStreetMap: 14 historic features within 300 m · Wikidata: 6 dated buildings · Following: 'Pruett Street', named after Samuel Pruett…"*
+- **Finds surface like objects being uncovered:** each one rises into its layer with a soft haptic tap. Ring 1 finds land dead centre.
+- **It starts talking early.** As soon as one find passes the bar, the narrator tells it, while the dig continues underneath. Later, stronger finds queue up next ("There's more under this block").
+- **Nearby finds light up around you:** when a strong find is within walking distance, it appears as a bearing marker at the edge of the map and as an AR pointer (see the spec, screen 9).
 
 ## 6. What this adds to v1
 
-- `LayrResearch` Swift package with the 8-stage pipeline, tier 1 and budgeted tier 2 sources, live on the phone
-- `layr-research` macOS CLI: deep research, the gold-set test, and place-pack publishing
-- A find review page for Mike
-- **Two power sessions: Mount Vernon and Old Town Alexandria**
-- Place-pack download and the power-session banner in the app
+- `LayrResearch` Swift package with the 8-stage pipeline, running live on the phone: quick dig and deep dig
+- Real-time discovery: filling column, dig log, early narration
+- Gold-set test as an Xcode test and a Test this spot screen; great / fine / cut on every find
+- **Two power sessions, Mount Vernon and Old Town Alexandria:** seeds and threads shipped in the app, deep dig on arrival
 
-**Later:** more power sessions, tier 3 sources inside live research, and community or local-expert contributions to packs.
+**Later:** more power sessions, and contributions from local experts.
