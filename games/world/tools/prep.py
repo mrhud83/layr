@@ -1,12 +1,16 @@
 """Turn open map data for one place into the small file the world study draws from.
 
-    python3 tools/prep.py <folder of .geojson> <lng> <lat> <out.json> [half-size in metres]
+    python3 tools/prep.py <folder of .geojson> <lng> <lat> <out.json> [half-size in metres] [aerial picture]
 
 The folder holds what tools/fetch.py wrote: building, segment, water, land, land_use and
 land_cover. Everything is moved into metres around the given point (x east, y north),
 clipped to a square, and tidied: touching houses become rows that share a roof, roads become
 ribbons, and trees are planted wherever the data says there is woodland, plus a scatter in
 the gardens between houses. Nothing here is drawn; that is world.js.
+
+If an aerial picture of exactly the same square is given (north up), trees go where the
+picture is dark green instead: a simple colour rule, no AI, and the trees land where they
+really are. Needs: pip install shapely pillow
 """
 import json, math, random, sys
 from shapely.geometry import shape, box, Point, Polygon, MultiPolygon, LineString
@@ -16,6 +20,7 @@ from shapely import affinity
 
 src, lng0, lat0, out = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), sys.argv[4]
 HALF = float(sys.argv[5]) if len(sys.argv) > 5 else 400.0
+AERIAL = sys.argv[6] if len(sys.argv) > 6 else None
 KX = 111320.0 * math.cos(math.radians(lat0))
 KY = 110540.0
 rnd = random.Random(7)
@@ -188,6 +193,20 @@ pitch = [(g.intersection(frame), k) for g, k in lawns]
 
 # ---- trees -----------------------------------------------------------------------------------
 trees = []
+canopy = None
+if AERIAL:
+    from PIL import Image, ImageFilter
+    pic = Image.open(AERIAL).convert("RGB").filter(ImageFilter.GaussianBlur(2))
+    PW, PH = pic.size
+    px = pic.load()
+
+    def canopy(x, y):
+        """Is the picture tree-coloured here? Dark and clearly greener than it is red or blue."""
+        i, j = int((x + HALF) / (2 * HALF) * PW), int((HALF - y) / (2 * HALF) * PH)
+        if not (0 <= i < PW and 0 <= j < PH):
+            return False
+        r_, g_, b_ = px[i, j]
+        return 2 * g_ - r_ - b_ > 22 and 0.3 * r_ + 0.59 * g_ + 0.11 * b_ < 112
 pw, ph = prep(wood), prep(unary_union([hard, trails.buffer(0.6), *pools]))
 pl = prep(unary_union(leafy).intersection(frame)) if leafy else None
 step = 6.5
@@ -197,7 +216,11 @@ for i in range(n):
         x = -HALF + (i + 0.5 + (rnd.random() - 0.5) * 0.9) * step
         y = -HALF + (j + 0.5 + (rnd.random() - 0.5) * 0.9) * step
         pt = Point(x, y)
-        if pw.contains(pt):
+        if canopy is not None:
+            if canopy(x, y) and rnd.random() < 0.9 and not ph.contains(pt):
+                deep = pw.contains(pt)
+                trees.append([round(x, 1), round(y, 1), round((5.5 if deep else 4.5) + rnd.random() * 4.5, 1), 0 if deep else 1])
+        elif pw.contains(pt):
             if rnd.random() < 0.86 and not ph.contains(pt):
                 trees.append([round(x, 1), round(y, 1), round(5.5 + rnd.random() * 4.5, 1), 0])
         elif rnd.random() < (0.2 if pl is not None and pl.contains(pt) else 0.06) and not ph.contains(pt):

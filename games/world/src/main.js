@@ -21,11 +21,23 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
-const world = buildWorld(scene, theme, { groundSize: +(q.get("ground") || 4096) });
 const three = new THREE.Scene();
-three.add(world.root);
-three.fog = world.fog;
-three.background = new THREE.Color(world.theme.fog);
+let world;
+if (theme === "satellite") {
+  // The place as it really looks from above, from the same camera: the "before" picture.
+  const t = await new THREE.TextureLoader().loadAsync("/data/sat.jpg");
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(2 * scene.half, 2 * scene.half), new THREE.MeshBasicMaterial({ map: t }));
+  plane.rotation.x = -Math.PI / 2;
+  three.add(plane);
+  three.background = new THREE.Color(0x1a1d1a);
+  world = { theme: { exposure: 1, bloom: 0 } };
+} else {
+  world = buildWorld(scene, theme, { groundSize: +(q.get("ground") || 4096) });
+  three.add(world.root);
+  three.fog = world.fog;
+  three.background = new THREE.Color(world.theme.fog);
+}
 
 // The player's own marker, so the scale reads.
 if (view === "play" || view === "near") {
@@ -54,7 +66,7 @@ const cam = new THREE.PerspectiveCamera(view === "top" ? 30 : 38, W / H, 2, 6000
   }
 }
 
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = theme === "satellite" ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = world.theme.exposure;
 const composer = new EffectComposer(renderer);
 composer.setSize(W, H);

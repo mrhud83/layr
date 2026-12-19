@@ -37,6 +37,8 @@ pip install pyarrow shapely
 python3 tools/fetch.py /tmp/place -73.9665 40.7812 && python3 tools/prep.py /tmp/place -73.9665 40.7812 data/place.json
 ```
 
+`prep.py` also takes an aerial picture of the same square as a last argument. With one, trees are planted where the picture is dark green (a plain colour rule), so they stand where they really do. Put the picture beside the scene file as `sat.jpg` and `SHOTS=satellite:play,fantasy:play node tools/shots.mjs ...` draws the real place and the restyled one from the same camera.
+
 Files under `data/` other than the sample are not kept in git, so a study of your own street stays on your machine.
 
 ## What this is not, yet

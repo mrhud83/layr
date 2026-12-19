@@ -10,11 +10,13 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 
 const [data, out = "shots", heading = "20"] = process.argv.slice(2);
 const root = path.resolve(import.meta.dirname, "..");
-const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".jpg": "image/jpeg" };
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
-  const file = url.pathname === "/data/scene.json" ? path.resolve(data) : path.join(root, url.pathname);
-  if (!file.startsWith(root) && file !== path.resolve(data)) { res.writeHead(403); return res.end(); }
+  // The scene, and an aerial picture of the same square if one sits beside it as sat.jpg.
+  const beside = { "/data/scene.json": path.resolve(data), "/data/sat.jpg": path.join(path.dirname(path.resolve(data)), "sat.jpg") };
+  const file = beside[url.pathname] || path.join(root, url.pathname);
+  if (!file.startsWith(root) && !beside[url.pathname]) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream" });
