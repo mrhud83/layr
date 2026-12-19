@@ -23,24 +23,27 @@ struct PlayScreen: View {
                 ScannerView(heading: model.heading, scan: v?.scan ?? [], theme: setup.theme, locked: model.reading.mid?.id).ignoresSafeArea()
             }
             Atmosphere(danger: danger, clock: model.session.clock)
-            VStack(spacing: 0) {
-                top
-                Spacer(minLength: 0)
-                bottom
+            if !showResults {
+                VStack(spacing: 0) {
+                    top
+                    Spacer(minLength: 0)
+                    bottom
+                }
             }
             if let v, v.phase == "countdown" {
                 Burst(title: "Begins in", number: v.cd > 0 ? "\(Int(v.cd.rounded(.up)))" : "GO", size: 220)
             }
-            if model.levelled > 0 { Burst(title: "Level up", number: "\(model.levelled)", size: 230) }
-            if model.finished && !wander { ResultsCard(model: model) }
+            if model.levelled > 0 && !showResults { Burst(title: "Level up", number: "\(model.levelled)", size: 210).offset(y: -30) }
+            if showResults { ResultsCard(model: model) }
             else if model.paused { PauseCard(model: model) }
         }
         .animation(.easeInOut(duration: 0.3), value: model.scanning)
     }
 
+    private var showResults: Bool { model.finished && !wander }
     private var danger: Bool {
-        guard let v, v.phase == "play" else { return false }
-        return v.me.underFire || v.me.oob > 0 || (v.threat == 3 && v.me.st == "active" && !(v.mode == "zombie" && v.me.team == 1))
+        guard let v, v.phase == "play", v.me.st == "active" else { return false }
+        return v.me.underFire || v.me.oob > 0 || (v.threat == 3 && !(v.mode == "zombie" && v.me.team == 1))
     }
 
     // MARK: top of the screen
@@ -59,7 +62,7 @@ struct PlayScreen: View {
                 }
             }
             CompassBar(heading: model.heading, target: v?.phase == "play" ? model.target : nil)
-            if let h = model.hud, v?.phase != "countdown" { objective(h) }
+            if let h = model.hud, v?.phase != "countdown", !(wander && model.scanning) { objective(h) }
             if let v, v.phase == "play", !wander { awareness(v) }
             if let g = model.gps { note(g) }
             if let t = model.trouble { note(t) }
@@ -155,8 +158,9 @@ struct PlayScreen: View {
         .padding(.horizontal, 26).padding(.vertical, 10)
         .frame(maxWidth: .infinity)
         .background(
-            Ellipse().fill(RadialGradient(colors: [Color.black.opacity(0.62), Color.black.opacity(0)], center: .center, startRadius: 10, endRadius: 190))
-                .scaleEffect(x: 1, y: 0.9)
+            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(0.5), location: 0.28), .init(color: .black.opacity(0.5), location: 0.72), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing)
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.3), .init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                .padding(.horizontal, -12)
         )
     }
 
@@ -364,7 +368,7 @@ struct ActionKey: View {
     }
 }
 
-/// Mood over the scene: darkness at the edges, sparks, and a red wash when in danger.
+/// Mood over the scene: darkness at the edges, and a red wash when in danger.
 struct Atmosphere: View {
     let danger: Bool
     let clock: Double
@@ -372,10 +376,9 @@ struct Atmosphere: View {
         ZStack {
             LinearGradient(stops: [.init(color: .black.opacity(0.78), location: 0), .init(color: .clear, location: 0.36), .init(color: .clear, location: 0.6), .init(color: .black.opacity(0.82), location: 1)], startPoint: .top, endPoint: .bottom)
             RadialGradient(colors: [.clear, .black.opacity(0.55)], center: .center, startRadius: 150, endRadius: 520)
-            Embers(count: 16)
             if danger {
-                RadialGradient(colors: [.clear, Pal.red.opacity(0.75)], center: .center, startRadius: 130, endRadius: 440)
-                    .opacity(0.55 + 0.45 * sin(clock * 6))
+                RadialGradient(stops: [.init(color: .clear, location: 0.6), .init(color: Pal.red.opacity(0.7), location: 1)], center: .center, startRadius: 0, endRadius: 540)
+                    .opacity(0.6 + 0.4 * sin(clock * 6))
             }
         }
         .ignoresSafeArea()
@@ -406,7 +409,7 @@ struct WorldMap: View, Equatable {
         .saturation(0.7)
         .contrast(1.08)
         .onAppear { camera = model.cameraPosition }
-        .onChange(of: tick) { _, _ in if !paused { withAnimation(.linear(duration: 0.32)) { camera = model.cameraPosition } } }
+        .onChange(of: tick) { _, _ in if !paused && model.cameraShouldMove() { withAnimation(.linear(duration: 0.32)) { camera = model.cameraPosition } } }
         .onChange(of: zoom) { _, _ in withAnimation(.easeInOut(duration: 0.7)) { camera = model.cameraPosition } }
         .onChange(of: paused) { _, on in if !on { camera = model.cameraPosition } }
     }
@@ -731,7 +734,7 @@ struct ScannerView: View {
             seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17
             return Double(seed % 100_000) / 100_000
         }
-        return (0..<420).map { _ in (next() * 360, next(), 0.6 + next() * next() * 2.2, next() * 6.28) }
+        return (0..<420).map { _ in (next() * 360, next(), 1.1 + next() * next() * 2.6, next() * 6.28) }
     }()
 
     /// Where on the screen something at this compass bearing sits, or nil when it is out of view.
@@ -757,7 +760,7 @@ struct ScannerView: View {
                             guard let sx = x(s.az, w, margin: 2) else { continue }
                             let sy = horizon * CGFloat((1 - s.alt) * 0.98)
                             let glow = 0.45 + 0.55 * sin(now * 1.3 + s.phase)
-                            ctx.fill(Path(ellipseIn: CGRect(x: sx, y: sy, width: CGFloat(s.size), height: CGFloat(s.size))), with: .color(Pal.bone.opacity(0.25 + 0.6 * glow * s.alt)))
+                            ctx.fill(Path(ellipseIn: CGRect(x: sx, y: sy, width: CGFloat(s.size), height: CGFloat(s.size))), with: .color(Pal.bone.opacity(0.35 + 0.6 * glow * (0.3 + 0.7 * s.alt))))
                         }
                         // Columns of light, behind the hills.
                         for it in scan {

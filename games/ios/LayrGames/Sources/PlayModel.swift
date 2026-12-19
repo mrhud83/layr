@@ -247,6 +247,15 @@ final class PlayModel: ObservableObject {
         let look = Geo.move(me, heading, far ? 45 : 22)
         return .camera(MapCamera(centerCoordinate: coord(look), distance: far ? 520 : 250, heading: heading, pitch: far ? 50 : 62))
     }
+    private var camAt: Pt?
+    private var camHeading = 0.0
+    /// True when the player has moved or turned enough for the camera to follow. Standing
+    /// still leaves the map alone, which is most of what keeps the phone cool in a long game.
+    func cameraShouldMove() -> Bool {
+        if let c = camAt, Geo.dist(c, me) < 0.4, abs(Geo.angDiff(camHeading, heading)) < 1.5 { return false }
+        camAt = me; camHeading = heading
+        return true
+    }
     /// How far the player's arrow is turned on screen: straight up unless the map is north-up.
     var arrowTurn: Double { zoom == 2 && session.setup.field != nil ? heading : 0 }
 

@@ -116,7 +116,7 @@ struct ArrowShape: Shape {
 
 // MARK: - Backdrop
 
-/// Sparks drifting upward. Sits behind menus and over the game scene.
+/// Sparks drifting upward, behind the menus.
 struct Embers: View {
     var count = 26
     var color: Color = Pal.ember
