@@ -38,22 +38,17 @@ function boot() {
   $("#settingsBtn").addEventListener("click", openSettings);
   $("#worldBtn").addEventListener("click", openWorld);
   document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => closeSheets()));
-  $("#welcomeForm").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const v = $("#welcomeKey").value.trim();
-    if (!v) return;
-    store.apiKey = v;
+  $("#welcomeBegin").addEventListener("click", () => {
+    store.welcomed = true;
     $("#welcome").hidden = true;
     start();
   });
   $("#welcomeSample").addEventListener("click", () => {
-    const v = $("#welcomeKey").value.trim();
-    if (v) store.apiKey = v;
-    if (!store.apiKey) return $("#welcomeKey").focus();
+    store.welcomed = true;
     $("#welcome").hidden = true;
     start(SAMPLE);
   });
-  if (!store.apiKey) {
+  if (!store.welcomed) {
     $("#welcome").hidden = false;
     return;
   }
@@ -107,7 +102,6 @@ async function dig() {
   try {
     const exclude = (state.cell?.stories || []).map((s) => s.title);
     const found = await hunt({
-      apiKey: store.apiKey,
       point: state.point,
       address: state.address,
       wiki: state.wiki.length ? state.wiki : await nearbyWikipedia(state.point.lat, state.point.lon),
@@ -288,7 +282,6 @@ async function tell(aloud) {
   let spokenUpTo = 0;
   try {
     const text = await write({
-      apiKey: store.apiKey,
       story,
       placeLabel: state.address?.full || state.cell?.place,
       length: store.settings.length,
@@ -499,14 +492,12 @@ function constellation(entries, here) {
 
 function openSettings() {
   const s = store.settings;
-  $("#keyInput").value = store.apiKey;
   $("#voiceToggle").checked = s.voice;
   document.querySelectorAll("[name=length]").forEach((r) => (r.checked = r.value === s.length));
   $("#settings").hidden = false;
 }
 
 function wireSettings() {
-  $("#keyInput").addEventListener("change", (e) => (store.apiKey = e.target.value));
   $("#voiceToggle").addEventListener("change", (e) => store.saveSettings({ voice: e.target.checked }));
   document.querySelectorAll("[name=length]").forEach((r) =>
     r.addEventListener("change", (e) => store.saveSettings({ length: e.target.value })),

@@ -17,10 +17,16 @@ export const ERAS = [
   { id: "deep-time", label: "Deep time", hint: "everything older: the rock, ancient seas, the first life" },
 ];
 
-function client(apiKey) {
-  // The key stays on this phone. Fine for Mike's own prototype; before anyone
-  // else uses the app, these calls need to move behind a small server.
-  return new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2 });
+// The real API key never reaches the phone. Calls go to this site's own /api,
+// where the server checks the sign-in cookie, adds the key and forwards them.
+// "via-server" is a placeholder the server throws away.
+function client() {
+  return new Anthropic({
+    apiKey: "via-server",
+    baseURL: new URL("api", location.href).href.replace(/\/$/, ""),
+    dangerouslyAllowBrowser: true,
+    maxRetries: 2,
+  });
 }
 
 const HUNT_SYSTEM = `You are the researcher for Layr, an app that tells people the most incredible true story about the exact spot where they are standing.
@@ -129,8 +135,8 @@ export function parseHunt(text) {
 
 // Find the most powerful stories for a spot. onProgress gets short, plain
 // status lines ("Searching: …") so the wait is part of the experience.
-export async function hunt({ apiKey, point, address, wiki, era, exclude = [], onProgress }) {
-  const c = client(apiKey);
+export async function hunt({ point, address, wiki, era, exclude = [], onProgress }) {
+  const c = client();
   const eraLine = era
     ? `Only find stories from this era: ${ERAS.find((e) => e.id === era)?.label} (${ERAS.find((e) => e.id === era)?.hint}). Widen the distance further than usual if you must, and say how far.`
     : "Any era, from today back to deep time. The single most powerful story comes first.";
@@ -171,8 +177,8 @@ ${wikiLines}`;
 }
 
 // Write one story as narration, streamed so reading and speaking start early.
-export async function write({ apiKey, story, placeLabel, length = "standard", onText }) {
-  const c = client(apiKey);
+export async function write({ story, placeLabel, length = "standard", onText }) {
+  const c = client();
   const words = LENGTH_WORDS[length] || LENGTH_WORDS.standard;
   const user = `Write this story in about ${words} words.
 
@@ -201,8 +207,8 @@ ${story.notes}`;
 }
 
 export function describeError(err) {
-  if (err instanceof Anthropic.AuthenticationError) return "That API key wasn't accepted. Check it in Settings.";
-  if (err instanceof Anthropic.PermissionDeniedError) return "This API key isn't allowed to use that model or tool.";
+  if (err instanceof Anthropic.AuthenticationError) return "You've been signed out. Reload the page to sign in again.";
+  if (err instanceof Anthropic.PermissionDeniedError) return "The server refused that request.";
   if (err instanceof Anthropic.RateLimitError) return "Too many requests just now. Try again in a minute.";
   if (err instanceof Anthropic.APIConnectionError) return "Couldn't reach Claude. Check your connection.";
   if (err instanceof Anthropic.APIError) return `Claude returned an error (${err.status}).`;

@@ -36,15 +36,10 @@
         <p class="mark">Layr</p>
         <h1>The most remarkable thing that ever happened where you're standing.</h1>
         <p class="sub">Open it anywhere. It finds the story, tells it to you, and keeps it. Over time, the places you know turn out to hold far more than you thought.</p>
-        <form id="welcomeForm">
-          <label for="welcomeKey">Your Claude API key</label>
-          <input id="welcomeKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…" />
-          <p class="fine">Kept only on this phone and sent only to Claude.</p>
-          <div class="actions">
-            <button class="primary" type="submit">Begin here</button>
-            <button id="welcomeSample" type="button">Try Old Town, Alexandria</button>
-          </div>
-        </form>
+        <div class="actions">
+          <button id="welcomeBegin" class="primary" type="button">Begin here</button>
+          <button id="welcomeSample" type="button">Try Old Town, Alexandria</button>
+        </div>
       </div>
     </section>
 
@@ -67,14 +62,12 @@
           <label><input type="radio" name="length" value="standard" />3 min</label>
           <label><input type="radio" name="length" value="long" />8 min</label>
         </fieldset>
-        <label class="stack" for="keyInput"><span>Claude API key</span>
-          <input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" />
-        </label>
         <p class="fine">Each new place costs a few cents of research and writing on your Claude account. Stories you've already found are kept on this phone and cost nothing to revisit.</p>
         <div class="actions">
           <button id="refreshPlace">Look again here</button>
           <button id="samplePlace">Try Old Town, Alexandria</button>
         </div>
+        <form method="post" action="logout" class="actions"><button type="submit" class="link">Sign out</button></form>
       </div>
     </section>
 

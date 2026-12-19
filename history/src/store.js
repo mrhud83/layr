@@ -1,9 +1,9 @@
 // Everything Layr History remembers lives in this phone's localStorage.
-// Nothing is sent anywhere except the Claude API and the public map and
-// Wikipedia lookups in place.js.
+// Nothing is sent anywhere except this site's own /api (which forwards to
+// Claude) and the public map and Wikipedia lookups in place.js.
 
 const K = {
-  key: "layrh.apiKey",
+  welcomed: "layrh.welcomed",
   settings: "layrh.settings",
   cells: "layrh.cells",
   journal: "layrh.journal",
@@ -21,13 +21,15 @@ function write(name, value) {
   localStorage.setItem(name, JSON.stringify(value));
 }
 
+// Earlier builds kept an API key here. Remove it if it's still around.
+try { localStorage.removeItem("layrh.apiKey"); } catch {}
+
 export const store = {
-  get apiKey() {
-    return localStorage.getItem(K.key) || "";
+  get welcomed() {
+    return localStorage.getItem(K.welcomed) === "1";
   },
-  set apiKey(v) {
-    if (v) localStorage.setItem(K.key, v.trim());
-    else localStorage.removeItem(K.key);
+  set welcomed(v) {
+    localStorage.setItem(K.welcomed, v ? "1" : "0");
   },
 
   get settings() {

@@ -1,0 +1,14 @@
+// Cloudflare Worker for Layr History. Deployed by .github/workflows/history-worker.yml.
+// Secrets (set by that workflow from GitHub repository secrets, never committed):
+//   ANTHROPIC_API_KEY, APP_PASSWORD
+{
+  "name": "layr-history",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "workers_dev": true
+}
