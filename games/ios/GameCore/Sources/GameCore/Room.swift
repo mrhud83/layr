@@ -72,6 +72,7 @@ public final class RoomClient: RulesBackend {
     private var me: ProfileView
     private let now: () -> Double
     private var setupJSON: [String: Any]?
+    private var configJSON: [String: Any]?
     private var latest: [String: Any]?
     private var unseen: [Any] = []           // events that arrived since the session last asked
     private var sentAt = -100.0
@@ -102,6 +103,11 @@ public final class RoomClient: RulesBackend {
         return s
     }
     public static func newGameURL(server: String) -> URL? { URL(string: tidy(server: server) + "/new") }
+    /// Asks whether a game with this code is open.
+    public static func checkURL(server: String, code: String) -> URL? {
+        let c = tidy(code: code)
+        return c.count == 5 ? URL(string: tidy(server: server) + "/check/" + c) : nil
+    }
     public static func socketURL(server: String, code: String) -> URL? {
         let s = tidy(server: server)
         guard s.hasPrefix("http") else { return nil }
@@ -132,6 +138,12 @@ public final class RoomClient: RulesBackend {
     // MARK: the lobby
 
     public func set(config: [String: Any]) { say(["t": "config", "config": config]) }
+    /// Captain only: change how many computer players each side has, leaving the rest alone.
+    public func set(bots: [Int]) {
+        guard var c = configJSON else { return }
+        c["bots"] = bots
+        set(config: c)
+    }
     public func choose(team: Int) { say(["t": "team", "team": team]) }
     public func start() { problem = nil; say(["t": "start"]) }
     /// Captain only: stop the game now, as a draw.
@@ -150,13 +162,16 @@ public final class RoomClient: RulesBackend {
         case "lobby":
             guard let l = try? JSONDecoder().decode(Lobby.self, from: data) else { return }
             lobby = l
+            configJSON = m["config"] as? [String: Any]
             // Back in the lobby: whatever game there was is finished with.
             if l.state == "lobby" { setup = nil; setupJSON = nil; latest = nil; unseen = [] }
         case "setup":
             guard let s = m["setup"] as? [String: Any],
                   let d = try? JSONSerialization.data(withJSONObject: s),
                   let decoded = try? JSONDecoder().decode(Setup.self, from: d) else { return }
-            if setup == nil { games += 1; latest = nil; unseen = []; sentPos = nil }
+            // A setup that differs from the one in hand is a new game (one started while this
+            // phone was out of touch).
+            if setup != decoded { games += 1; latest = nil; unseen = []; sentPos = nil }
             setup = decoded; setupJSON = s
         case "view":
             guard setup != nil, let v = m["view"] as? [String: Any] else { return }

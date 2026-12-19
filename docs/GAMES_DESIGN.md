@@ -109,16 +109,29 @@ These games send people running around outdoors looking at a phone as little as 
 - Before the first game the app shows four short safety notes (eyes up, pick safe ground, no game is worth it, an adult sets up games for younger players) and asks the player to agree.
 - Spoken warnings and hand pulses exist so that nobody has to read while moving.
 
+## Playing with friends
+
+Capture the Flag and Zombie Apocalypse can be played by up to 24 phones at once. (Wander is a walk on your own.)
+
+- **The captain opens a lobby.** On the setup screen they choose *With friends*, set the game up exactly as for a solo game, and press *Open a lobby*. The lobby shows a five-letter code.
+- **Everyone else joins with the code.** *Join a game* on the front screen, type the five letters. The lobby shows the game, the field on the map, and who is on which side.
+- **Sides.** New arrivals are dealt to the smallest side and can switch. The captain can give any side computer players, so two friends can still have a full game. In Zombie everyone starts as a survivor; if nobody chooses to hunt, one player is picked at the start.
+- **The captain starts the game**, can end it early for everyone, and calls everyone back to the lobby afterwards for another. If the captain's phone drops out for more than 20 seconds, the next player becomes captain.
+- **A dropped phone is not out.** It reconnects by itself and carries on as the same player: it has four minutes in a running game, two in the lobby. Someone who arrives mid-game waits in the lobby for the next one.
+- **A desk game.** With *A desk game* switched on, everyone walks with the thumb stick, so a group can try a game from their sofas before taking it outside.
+
+**How it works.** A small game server runs the game: the same rules file the phone runs for solo play. Each phone sends only its own position and taps, and is sent only what its own player may know, four times a second. An opponent's position never reaches your phone, so there is nothing to peek at. The server is a Cloudflare Worker (`games/server`), one small always-the-same place per game, which fits Cloudflare's free plan: a 20-minute game for eight people is roughly a thousand of the plan's 100,000 daily requests.
+
+**What it does not have yet.** There are no accounts: anyone who knows the server's address can open a game, and anyone who knows a code can join it. That is fine among friends and not fine for a public release, which will need a limit on how many games one phone can open and a way to remove someone from a lobby.
+
 ## What is built, and what is not
 
-**Built:** all three games against computer opponents, the first-run safety notes, the captain's setup (difficulty, world, rules, field size, shape, position, rotation, moving bases and the jail), the scanner, characters, progress, the journal, sounds, speech and pulses, and a practice mode that walks with an on-screen thumb stick.
+**Built:** all three games against computer opponents; Capture the Flag and Zombie with friends through a lobby; the first-run safety notes; the captain's setup (difficulty, world, rules, field size, shape, position, rotation, moving bases and the jail); a choice of map (satellite, satellite with roads and names, or a street map); the scanner; characters; progress; the journal; sounds, speech and pulses; and a practice mode that walks with an on-screen thumb stick.
 
 **Not built yet:**
 
-1. **Playing with other people.** The rules were written from the start so the same code can run a shared game, with each phone only ever sent what its player is allowed to know. What is missing is the connection between phones. There are two ways to do it, and it is a real choice:
-   - *Apple's Game Center.* No server of ours to run or pay for, invitations and friends come free, iPhone only. One phone (the captain's) runs the game.
-   - *Our own small game server.* Works for Android later, survives the captain's phone dying, costs a little to run and needs an account set up.
-2. **A privacy policy page**, needed for App Store review.
+1. **A privacy policy page**, needed for App Store review. With shared games it must say that a player's position goes to the game server while a game is on, and is not kept afterwards.
+2. **Accounts and limits for shared games**, as above.
 3. **Training missions** that teach one idea at a time, beyond Boot camp.
 4. **Character art.** The reference for the look is a painted or 3D hero on every screen. Nothing in this repo can produce that, so a coat of arms stands in for each player. Real portraits or models (made in Blender or bought as a pack) slot in where the crest is drawn.
 5. **Mixed reality.** Nothing here blocks a later headset version: the rules and art are separate from the screens.
@@ -129,3 +142,4 @@ These games send people running around outdoors looking at a phone as little as 
 - Should teammates in the full game be able to heal or revive each other?
 - Wander has no other people in it yet. Should you see traces of other players (a relic someone left, a spirit they named)?
 - Balance numbers (reach distances, fire damage, how fast the horde grows) are first guesses checked only against computer players. They need a few real games in a real park.
+- Shared games have only been played by pretend phones on a test server. Real phones on a real mobile network, some with poor signal, are the next thing to try.

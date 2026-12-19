@@ -37,6 +37,34 @@ jobs:
           npm run build
           git diff --exit-code -- ../ios/GameCore
 
+  server:
+    name: Game server
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the server's game rooms
+        working-directory: games/server
+        run: |
+          npm ci
+          npm test
+      - name: The recorded session the app is tested against is up to date
+        working-directory: games/server
+        run: |
+          npm run fixtures
+          git diff --exit-code -- ../ios/GameCore/Tests
+      - name: A real server, with two phones playing over WebSockets
+        working-directory: games/server
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          npx wrangler dev --port 8787 > wrangler.log 2>&1 &
+          for i in $(seq 1 40); do curl -sf http://localhost:8787/ >/dev/null && break; sleep 1; done
+          node test/live.mjs http://localhost:8787 || { cat wrangler.log; exit 1; }
+
   core-tests:
     name: Swift core tests (rules running inside the app)
     runs-on: macos-15
@@ -130,6 +158,8 @@ jobs:
           shoot setup-zombie 6 -fresh -demo setup-zombie
           shoot field 12 -fresh -demo field
           shoot journal 6 -fresh -demo journal
+          shoot join 6 -fresh -demo join
+          shoot lobby 12 -fresh -demo lobby
           shoot play-ctf 16 -fresh -demo play-ctf
           shoot scan-ctf 12 -fresh -demo scan-ctf
           shoot item-ctf 12 -fresh -demo item-ctf

@@ -9,10 +9,11 @@ Real-world games for iPhone: **Capture the Flag**, **Zombie Apocalypse** and **W
 | `rules/` | The game rules, in plain JavaScript with no dependencies: fields, tagging, flags, jail, tools, zombies, the Wander world, computer players, experience. Tested with `npm test`. |
 | `rules/tools/` | Scripts that pack the rules into one file for the app, write the sample data the Swift tests read, and generate the sound effects. |
 | `ios/GameCore/` | Swift package, no screens: runs the packed rules inside the app, works out what the screen should say, and runs one game session. Tested with `swift test`. |
-| `ios/LayrGames/` | The SwiftUI app: title, character, setup, field map, play, results, journal. `Style.swift` holds the look (colours, type, frames, buttons, crests); the game scene is Apple's 3D satellite map. |
+| `ios/LayrGames/` | The SwiftUI app: title, character, setup, field map, lobby, play, results, journal. `Style.swift` holds the look (colours, type, frames, buttons, crests); the game scene is Apple's 3D satellite map. |
 | `ios/project.yml` | XcodeGen spec. The `.xcodeproj` is generated, not committed. |
+| `server/` | The game server for playing with friends: a Cloudflare Worker that runs one shared game per five-letter code. Tested with `npm test`. |
 
-The rules live in one place and are used twice: the app runs them on the phone for games against the computer, and a shared game between phones will run the very same file.
+The rules live in one place and are used twice: the app runs them on the phone for games against the computer, and the server runs the very same file for a shared game.
 
 ## Run it on your iPhone
 
@@ -37,6 +38,36 @@ LAYR_DEVELOPMENT_TEAM = ABCDE12345
 ```
 
 **First thing to try:** pick a game, make a character, and switch on *Practice at my desk*. You walk with an on-screen thumb stick, so you can learn every rule before going outside. Then switch it off and play in a park.
+
+## Playing with friends
+
+Shared games need the game server running. It fits Cloudflare's free plan and takes a few minutes to put up, once.
+
+1. On your Mac, with [Node.js](https://nodejs.org) installed:
+   ```bash
+   cd games/server && npm install
+   ```
+2. Sign in to Cloudflare (this opens your browser):
+   ```bash
+   npx wrangler login
+   ```
+3. Put the server up:
+   ```bash
+   npx wrangler deploy
+   ```
+   The last lines it prints include the server's address, like `https://layr-games.yourname.workers.dev`.
+4. Check that it can run a game (two pretend phones play for a few seconds):
+   ```bash
+   node test/live.mjs https://layr-games.yourname.workers.dev
+   ```
+5. Tell the app where the server is. Either type the address into the app (*With friends* on the setup screen, or *Join a game*), or build it in so nobody has to: add this line to `games/ios/Secrets.xcconfig`, the name only, with no `https://`:
+   ```
+   LAYR_GAME_SERVER = layr-games.yourname.workers.dev
+   ```
+
+**To play:** one person picks Capture the Flag or Zombie Apocalypse, chooses *With friends*, sets the game up and presses *Open a lobby*. Everyone else presses *Join a game* on the front screen and types the five-letter code. For a first try, switch on *A desk game* so everyone can play from a chair.
+
+Every phone in a game needs the same build of the app and the same server address. Anyone who has the address can open games on it, so share it only with the people you play with for now.
 
 ## Getting it onto the App Store
 
@@ -67,8 +98,9 @@ This rewrites `ios/GameCore/Sources/GameCore/Resources/rules.js` and the sample 
 `.github/workflows/games-ios.yml` runs on GitHub's machines for every push that touches `games/`:
 
 - the rules tests;
+- the game server's tests, then a real local server with two pretend phones playing a game over WebSockets;
 - the Swift core tests on a Mac, including a whole game played through the rules as the app runs them;
 - an unsigned build of the app for iPhone;
 - a run in the iPhone simulator that photographs every screen (download the *screens* file from the run's page).
 
-What these cannot check: real GPS, the compass, sound, pulses, and how any of it feels in a field. That needs a phone outdoors.
+What these cannot check: real GPS, the compass, sound, pulses, a shared game between real phones on a mobile network, and how any of it feels in a field. That needs phones outdoors.

@@ -3,6 +3,7 @@
 //
 //   POST /new            -> { code }      open a new game and get the code friends type in
 //   GET  /room/CODE      -> WebSocket     join it (see room.js for the messages)
+//   GET  /check/CODE     -> { ok }        is there a game with this code? (404 if not)
 //   GET  /               -> a line of text, to check the server is up
 import { Room, PROTOCOL } from "./room.js";
 
@@ -24,6 +25,11 @@ export default {
         if (r.ok) return json({ code });
       }
       return json({ error: "busy", text: "Could not open a game just now. Try again." }, 503);
+    }
+    const c = /^\/check\/([A-Za-z]{5})$/.exec(url.pathname);
+    if (c) {
+      const code = c[1].toUpperCase();
+      return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch("https://room/exists");
     }
     const m = /^\/room\/([A-Za-z]{5})$/.exec(url.pathname);
     if (m) {
@@ -60,6 +66,7 @@ export class GameRoom {
       return json({ ok: true });
     }
     if (!this.room || this.room.idle(now)) return json({ error: "no_game", text: "There is no game with that code." }, 404);
+    if (url.pathname === "/exists") return json({ ok: true, state: this.room.state });
 
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];

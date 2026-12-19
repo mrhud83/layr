@@ -36,8 +36,13 @@ struct TitleScreen: View {
                             .offset(y: shown ? 0 : 18)
                             .animation(.easeOut(duration: 0.45).delay(0.12 + Double(i) * 0.09), value: shown)
                     }
-                    Text("This build is you against the computer. Playing with friends comes next.")
-                        .font(.text(13)).foregroundStyle(Pal.dim)
+                    Caption("With friends")
+                    Button { app.pick("join") } label: {
+                        GameBanner(card: GameCard(mode: "join", name: "Join a game", line: "A friend has opened a lobby. Type in their code.", symbol: "person.3.fill", tint: Pal.gold))
+                    }
+                    .buttonStyle(PressStyle())
+                    Text("To open a lobby of your own, choose Capture the Flag or Zombie Apocalypse and pick With friends.")
+                        .font(.text(13)).foregroundStyle(Pal.dim).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(18)
             }
@@ -90,16 +95,33 @@ struct TitleScreen: View {
 }
 
 /// The real world from above, tilted and darkened: the ground every game is played on.
+/// Which picture of the real world lies under the game.
+enum MapLook: String, CaseIterable {
+    case satellite, hybrid, street
+    var label: String {
+        switch self {
+        case .satellite: return "SATELLITE"
+        case .hybrid: return "WITH ROADS"
+        case .street: return "STREET MAP"
+        }
+    }
+}
+
 extension MapStyle {
-    /// The ground as the game shows it. On a phone it has height (hills, buildings, trees).
-    /// The simulator on a build machine has no graphics card to draw that with, so it gets
-    /// the flat picture.
-    static var scene: MapStyle {
+    /// The ground as the game shows it. On a phone it has height (hills, buildings, trees)
+    /// unless `flat` is asked for. The simulator on a build machine has no graphics card to
+    /// draw height with, so it always gets the flat picture.
+    static func scene(_ look: MapLook, flat: Bool = false) -> MapStyle {
         #if targetEnvironment(simulator)
-        return .imagery(elevation: .flat)
+        let height = MapStyle.Elevation.flat
         #else
-        return .imagery(elevation: .realistic)
+        let height: MapStyle.Elevation = flat ? .flat : .realistic
         #endif
+        switch look {
+        case .satellite: return .imagery(elevation: height)
+        case .hybrid: return .hybrid(elevation: height, pointsOfInterest: .excludingAll, showsTraffic: false)
+        case .street: return .standard(elevation: height, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false)
+        }
     }
 }
 
@@ -108,7 +130,7 @@ struct WorldBackdrop: View {
     var body: some View {
         ZStack {
             Map(initialPosition: .camera(MapCamera(centerCoordinate: CLLocationCoordinate2D(latitude: centre.lat, longitude: centre.lng), distance: 1100, heading: 24, pitch: 62)), interactionModes: [])
-                .mapStyle(.scene)
+                .mapStyle(.scene(.satellite))
                 .mapControlVisibility(.hidden)
                 .saturation(0.55)
                 .allowsHitTesting(false)

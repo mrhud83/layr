@@ -319,6 +319,8 @@ final class RoomTests: XCTestCase {
         XCTAssertEqual(RoomClient.socketURL(server: "http://localhost:8787/", code: "BCDFG")?.absoluteString, "ws://localhost:8787/room/BCDFG")
         XCTAssertEqual(RoomClient.newGameURL(server: "x.workers.dev")?.absoluteString, "https://x.workers.dev/new")
         XCTAssertEqual(RoomClient.tidy(server: "  "), "")
+        XCTAssertEqual(RoomClient.checkURL(server: "x.workers.dev", code: "bcdfg")?.absoluteString, "https://x.workers.dev/check/BCDFG")
+        XCTAssertNil(RoomClient.checkURL(server: "x.workers.dev", code: "bcd"))
     }
 
     func testASharedGameFromLobbyToResultsAndBack() throws {
@@ -394,6 +396,14 @@ final class RoomTests: XCTestCase {
         XCTAssertNil(room.setup)
         XCTAssertFalse(room.inGame)
         XCTAssertThrowsError(try room.raw("step", ["dt": 0.1]))
+
+        // Changing the computer players sends the whole setup back with only that changed.
+        room.set(bots: [2, 0])
+        let changed = try XCTUnwrap(wire.sent.last?["config"] as? [String: Any])
+        XCTAssertEqual(changed["bots"] as? [Int], [2, 0])
+        XCTAssertEqual(changed["mode"] as? String, lobby.config?.mode)
+        XCTAssertNotNil((changed["rules"] as? [String: Any])?["capsToWin"])
+        XCTAssertNotNil(changed["field"] as? [String: Any])
 
         // What the phone says to the server.
         room.choose(team: 1); room.start(); room.again(); room.endGame(); room.leave()

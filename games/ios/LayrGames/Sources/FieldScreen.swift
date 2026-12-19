@@ -60,7 +60,7 @@ struct FieldScreen: View {
                 }
                 UserAnnotation()
             }
-            .mapStyle(.imagery(elevation: .flat))
+            .mapStyle(.scene(app.mapLook, flat: true))
             .onMapCameraChange(frequency: .onEnd) { ctx in centre = ctx.region.center }
             .onTapGesture { point in
                 guard placing != .none, let c = proxy.convert(point, from: .local) else { return }
@@ -100,6 +100,7 @@ struct FieldScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text(hint).font(.text(15)).foregroundStyle(note.isEmpty ? Pal.bone : Pal.gold).fixedSize(horizontal: false, vertical: true)
+                Choice(options: MapLook.allCases.map { ($0, $0.label) }, pick: $app.mapLook)
                 HStack(spacing: 8) {
                     Button("MOVE FIELD TO THE CROSS") {
                         if let c = centre { app.origin = LatLng(lat: c.latitude, lng: c.longitude); note = "" }

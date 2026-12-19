@@ -40,6 +40,9 @@ final class PlayModel: ObservableObject {
     let session: GameSession
     let practice: Bool
     unowned let app: AppModel
+    /// The shared game this is part of. nil when playing alone against the computer.
+    let room: RoomModel?
+    var shared: Bool { room != nil }
 
     // What the screen shows. Changed together, once a tick.
     private(set) var view: GameView?
@@ -76,11 +79,14 @@ final class PlayModel: ObservableObject {
     private var ticks = 0
     private var blasts: [(boom: Boom, at: Double)] = []      // explosions still spreading
 
-    init(session: GameSession, app: AppModel, practice: Bool) {
+    init(session: GameSession, app: AppModel, practice: Bool, room: RoomModel? = nil) {
         self.session = session
         self.app = app
         self.practice = practice
-        walker = Walker(pos: session.practiceStart, heading: 0)
+        self.room = room
+        let start = session.practiceStart
+        // Begin facing the middle of the field.
+        walker = Walker(pos: start, heading: Geo.dist(start, .zero) > 1 ? Geo.bearing(start, .zero) : 0)
         let origin = session.setup.origin
         func c(_ p: Pt) -> CLLocationCoordinate2D {
             let l = Geo.toLatLng(origin, p)
@@ -89,7 +95,6 @@ final class PlayModel: ObservableObject {
         if let f = session.setup.field {
             boundary = f.boundary.map(c)
             lands = f.teams >= 2 ? (0..<f.teams).map { f.land($0).map(c) } : []
-            if session.setup.mode == "ctf", f.bases.count > 1 { walker.heading = Geo.bearing(f.bases[0], f.bases[1]) }
         } else {
             boundary = []
             lands = []
@@ -132,7 +137,9 @@ final class PlayModel: ObservableObject {
         let now = Date()
         var dt = min(0.3, now.timeIntervalSince(last))
         last = now
-        if paused && practice { dt = 0 }
+        // Alone at a desk, the menu stops the clock. A shared game waits for nobody.
+        if paused && practice && !shared { dt = 0 }
+        if let r = room { trouble = r.client.online ? nil : "Connection lost. Reconnecting." }
         // A demo that plays itself to the end runs many steps a tick.
         let rounds = demo == "over-ctf" ? 40 : 1
         for _ in 0..<rounds {
@@ -151,7 +158,7 @@ final class PlayModel: ObservableObject {
             } else {
                 gps = app.location.refused ? "Location is off" : "Waiting for GPS"
             }
-            do { try session.tick(dt) } catch { trouble = "\(error)" }
+            do { try session.tick(dt) } catch { if !shared { trouble = "\(error)" } }
             if session.over { break }
         }
         view = session.view

@@ -35,6 +35,7 @@ targets:
         UILaunchScreen:
           UIColorName: Ink
         UIAppFonts: [Marcellus-Regular.ttf]
+        LayrGameServer: $(LAYR_GAME_SERVER)
         UIRequiredDeviceCapabilities: [location-services]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [location, audio]

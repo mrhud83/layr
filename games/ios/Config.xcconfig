@@ -3,6 +3,12 @@
 //   LAYR_GAMES_BUNDLE_ID = com.yourname.layrgames
 //   LAYR_DEVELOPMENT_TEAM = ABCDE12345
 //
+// To build your game server's address into the app, so nobody has to type it in, add this to
+// either file. The name only, with no https and no slashes:
+//
+//   LAYR_GAME_SERVER = layr-games.yourname.workers.dev
+//
 LAYR_GAMES_BUNDLE_ID = app.layr.games
 LAYR_DEVELOPMENT_TEAM =
+LAYR_GAME_SERVER =
 #include? "Secrets.xcconfig"

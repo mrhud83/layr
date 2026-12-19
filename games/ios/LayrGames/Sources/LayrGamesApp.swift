@@ -37,6 +37,9 @@ struct RootView: View {
             case .setup: SetupScreen(location: app.location)
             case .field: FieldScreen(location: app.location)
             case .journal: JournalScreen()
+            case .join: JoinScreen()
+            case .lobby:
+                if let r = app.room { LobbyScreen(room: r) }
             case .play:
                 if let p = app.play { PlayScreen(model: p) }
             }

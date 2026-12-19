@@ -14,8 +14,12 @@ struct SetupScreen: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    TopBar(title: GameCard.name(mode)) { app.saveConfig(); app.screen = .title }
+                    TopBar(title: GameCard.name(mode)) {
+                        app.saveConfig()
+                        if app.room != nil && mode != "wander" { app.returnToLobby() } else { app.screen = .title }
+                    }
                     if mode == "wander" { wanderPanel } else {
+                        whoPanel
                         difficultyPanel
                         eraPanel
                         if mode == "ctf" { ctfPanels } else { zombiePanels }
@@ -30,6 +34,28 @@ struct SetupScreen: View {
     }
 
     // MARK: panels
+
+    /// Setting the game up for a lobby rather than for one player against the computer.
+    private var shared: Bool { app.friends || app.room != nil }
+
+    private var whoPanel: some View {
+        Panel {
+            VStack(alignment: .leading, spacing: 8) {
+                Caption("WHO PLAYS")
+                if let r = app.room {
+                    Text("You are changing the game for lobby \(r.code). Everyone in it sees what you choose when you go back.")
+                        .font(.text(15)).foregroundStyle(Pal.gold).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Choice(options: [(false, "JUST ME"), (true, "WITH FRIENDS")], pick: $app.friends)
+                    Text(app.friends
+                         ? "You are the captain. Set the game up here, then open a lobby: it gives you a code for friends to type in. Sides and computer players are chosen in the lobby."
+                         : "You against the computer.")
+                        .font(.text(15)).foregroundStyle(Pal.dim).fixedSize(horizontal: false, vertical: true)
+                    if app.friends { ServerField().padding(.top, 4) }
+                }
+            }
+        }
+    }
 
     private var difficultyPanel: some View {
         Panel {
@@ -86,8 +112,10 @@ struct SetupScreen: View {
             VStack(alignment: .leading, spacing: 8) {
                 Caption("SIDES")
                 Dial(label: "Territories", value: cfg.teams, range: 2...4)
-                Dial(label: "Computer allies", value: cfg.allies, range: 0...5)
-                Dial(label: "Rivals per side", value: rivals, range: 1...8)
+                if !shared {
+                    Dial(label: "Computer allies", value: cfg.allies, range: 0...5)
+                    Dial(label: "Rivals per side", value: rivals, range: 1...8)
+                }
             }
         }
         Panel {
@@ -111,7 +139,7 @@ struct SetupScreen: View {
     }
 
     @ViewBuilder private var zombiePanels: some View {
-        Panel {
+        if !shared { Panel {
             VStack(alignment: .leading, spacing: 8) {
                 Caption("YOUR SIDE")
                 Choice(options: [("survivor", "SURVIVOR"), ("hunter", "HUNTER")], pick: cfg.role)
@@ -122,14 +150,14 @@ struct SetupScreen: View {
                 Dial(label: app.config.role == "survivor" ? "Hunters at the start" : "Survivors to catch", value: rivals, range: 1...12)
                 Dial(label: app.config.role == "survivor" ? "Survivors with you" : "Hunters with you", value: cfg.allies, range: 0...8)
             }
-        }
+        } }
         Panel {
             VStack(alignment: .leading, spacing: 8) {
                 Caption("CAPTAIN'S RULES")
                 Dial(label: "Rescue arrives in", value: cfg.surviveMinutes, range: 2...30, unit: "m")
                 Text("A bite").font(.text(16)).foregroundStyle(Pal.bone)
                 Choice(options: [("timer", "TURNS YOU SLOWLY"), ("instant", "TURNS YOU AT ONCE")], pick: cfg.infect)
-                Text(app.config.infect == "timer" ? "You have under a minute to find an antidote." : "No second chances.")
+                Text(app.config.infect == "timer" ? "The bitten have under a minute to find an antidote." : "No second chances.")
                     .font(.text(15)).foregroundStyle(Pal.dim)
             }
         }
@@ -193,8 +221,10 @@ struct SetupScreen: View {
         Panel(fill: Pal.ink, edge: Pal.steel) {
             Toggle(isOn: cfg.practice) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("PRACTICE AT MY DESK").font(.display(15)).tracking(1.5).foregroundStyle(Pal.bone)
-                    Text("Walk with on-screen arrows instead of your legs. For learning the game, not for playing it.")
+                    Text(shared && mode != "wander" ? "A DESK GAME" : "PRACTICE AT MY DESK").font(.display(15)).tracking(1.5).foregroundStyle(Pal.bone)
+                    Text(shared && mode != "wander"
+                         ? "Everyone walks with an on-screen thumb stick instead of their legs, wherever they are. For trying the game out together."
+                         : "Walk with on-screen arrows instead of your legs. For learning the game, not for playing it.")
                         .font(.text(14)).foregroundStyle(Pal.dim).fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -204,7 +234,18 @@ struct SetupScreen: View {
 
     // MARK: start
 
-    private var ready: Bool { app.config.practice || location.fix != nil }
+    private var ready: Bool { app.config.practice || location.fix != nil || (shared && app.origin != nil && mode != "wander") }
+    private var startWords: String {
+        if mode == "wander" { return "START WALKING" }
+        if app.room != nil { return "BACK TO THE LOBBY" }
+        return app.friends ? "OPEN A LOBBY" : "START"
+    }
+    private func go() {
+        if mode == "wander" { app.start() }
+        else if app.room != nil { app.returnToLobby() }
+        else if app.friends { app.host() }
+        else { app.start() }
+    }
     private var gpsLine: String? {
         if app.config.practice { return nil }
         if location.refused { return "Location is switched off for Layr Games. Turn it on in Settings, or practise at your desk." }
@@ -216,7 +257,7 @@ struct SetupScreen: View {
         VStack(spacing: 8) {
             if let g = gpsLine { Text(g).font(.text(14)).foregroundStyle(Pal.gold).frame(maxWidth: .infinity, alignment: .leading) }
             if let t = app.trouble { Text(t).font(.text(14)).foregroundStyle(Pal.red).frame(maxWidth: .infinity, alignment: .leading) }
-            Button(mode == "wander" ? "START WALKING" : "START") { app.start() }
+            Button(startWords) { go() }
                 .buttonStyle(KeyStyle.gold.asWide().sized(14))
                 .disabled(!ready)
                 .opacity(ready ? 1 : 0.4)

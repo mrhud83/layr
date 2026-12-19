@@ -25,9 +25,11 @@ const refused = await new Promise((done) => {
   ws.onerror = () => done(true);
 });
 if (!refused) fail("a code nobody opened should be refused");
+if ((await fetch(base + "/check/ZZZZZ")).status !== 404) fail("checking a code nobody opened should say there is no such game");
 const { code } = await fetch(base + "/new", { method: "POST" }).then((r) => r.json());
 if (!/^[A-Z]{5}$/.test(code)) fail("no game code");
 console.log("game code", code);
+if (!(await fetch(base + "/check/" + code.toLowerCase()).then((r) => r.json())).ok) fail("checking a code that was just opened should find it");
 
 const a = phone(code, "live-key-aaaaaaaa", "Ada"), b = phone(code.toLowerCase(), "live-key-bbbbbbbb", "Bo");
 await Promise.all([a.ready, b.ready]);

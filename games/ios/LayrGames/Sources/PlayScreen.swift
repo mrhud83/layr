@@ -15,7 +15,7 @@ struct PlayScreen: View {
 
     var body: some View {
         ZStack {
-            WorldMap(model: model, tick: model.camTick, zoom: model.zoom, paused: model.scanning)
+            WorldMap(model: model, tick: model.camTick, zoom: model.zoom, paused: model.scanning, look: app.mapLook)
                 .equatable()
                 .ignoresSafeArea()
                 .opacity(model.scanning ? 0 : 1)
@@ -394,9 +394,10 @@ struct WorldMap: View, Equatable {
     let tick: Int
     let zoom: Int
     let paused: Bool                         // hidden behind the scanner: leave the camera alone
+    let look: MapLook
     @State private var camera: MapCameraPosition = .automatic
 
-    static func == (a: WorldMap, b: WorldMap) -> Bool { a.tick == b.tick && a.zoom == b.zoom && a.paused == b.paused }
+    static func == (a: WorldMap, b: WorldMap) -> Bool { a.tick == b.tick && a.zoom == b.zoom && a.paused == b.paused && a.look == b.look }
 
 
     var body: some View {
@@ -404,7 +405,7 @@ struct WorldMap: View, Equatable {
             ground
             marks
         }
-        .mapStyle(.scene)
+        .mapStyle(.scene(look))
         .mapControlVisibility(.hidden)
         .saturation(0.7)
         .contrast(1.08)
@@ -620,11 +621,13 @@ struct PauseCard: View {
             Color.black.opacity(0.78).ignoresSafeArea()
             Panel {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(model.practice ? "PAUSED" : "MENU").font(.display(26)).tracking(4).foregroundStyle(Pal.bone).frame(maxWidth: .infinity)
+                    Text(model.practice && !model.shared ? "PAUSED" : "MENU").font(.display(26)).tracking(4).foregroundStyle(Pal.bone).frame(maxWidth: .infinity)
                     Rule()
-                    if !model.practice && !model.session.isWander {
+                    if (!model.practice || model.shared) && !model.session.isWander {
                         Text("The game carries on while this is open.").font(.text(14)).foregroundStyle(Pal.gold)
                     }
+                    Caption("MAP")
+                    Choice(options: MapLook.allCases.map { ($0, $0.label) }, pick: $app.mapLook)
                     Toggle(isOn: Binding(get: { app.sound.effects }, set: { app.setSound(effects: $0, voice: app.sound.voice) })) {
                         Text("Sound effects").font(.text(16)).foregroundStyle(Pal.bone)
                     }.tint(Pal.gold)
@@ -632,7 +635,10 @@ struct PauseCard: View {
                         Text("Spoken warnings").font(.text(16)).foregroundStyle(Pal.bone)
                     }.tint(Pal.gold)
                     Button("Return to the game") { model.pause(false) }.buttonStyle(KeyStyle.gold.asWide())
-                    Button(model.session.isWander ? "End the walk" : "Abandon the game") { app.leaveGame() }.buttonStyle(KeyStyle.danger.asWide())
+                    if let r = model.room, r.lobby?.iAmCaptain == true, !model.finished {
+                        Button("End the game for everyone") { r.client.endGame(); model.pause(false) }.buttonStyle(KeyStyle.quiet.asWide())
+                    }
+                    Button(model.session.isWander ? "End the walk" : model.shared ? "Leave the game" : "Abandon the game") { app.leaveGame() }.buttonStyle(KeyStyle.danger.asWide())
                 }
             }
             .padding(26)
@@ -672,9 +678,20 @@ struct ResultsCard: View {
                         if r.levelUp > 0 { Burst(title: "Level up", number: "\(r.levelUp)", size: 170) }
                         Panel { rewardLines(r) }
                     }
-                    HStack(spacing: 10) {
-                        Button("Play again") { app.again() }.buttonStyle(KeyStyle.gold.asWide())
-                        Button("Home") { app.leaveGame() }.buttonStyle(KeyStyle.quiet)
+                    if let r = model.room {
+                        // A shared game: only the captain can call everyone back for another.
+                        if r.lobby?.iAmCaptain == true {
+                            Button("Back to the lobby") { r.client.again() }.buttonStyle(KeyStyle.gold.asWide())
+                        } else {
+                            Text("Waiting for the captain to call everyone back to the lobby.")
+                                .font(.text(15)).foregroundStyle(Pal.bone).fixedSize(horizontal: false, vertical: true)
+                        }
+                        Button("Leave") { app.leaveGame() }.buttonStyle(KeyStyle.quiet.asWide())
+                    } else {
+                        HStack(spacing: 10) {
+                            Button("Play again") { app.again() }.buttonStyle(KeyStyle.gold.asWide())
+                            Button("Home") { app.leaveGame() }.buttonStyle(KeyStyle.quiet)
+                        }
                     }
                 }
                 .padding(24)
