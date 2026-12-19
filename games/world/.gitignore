@@ -1,0 +1,4 @@
+node_modules/
+shots/
+data/*
+!data/central-park.json

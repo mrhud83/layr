@@ -1,0 +1,12 @@
+{
+  "name": "layr-world-look",
+  "private": true,
+  "type": "module",
+  "description": "A study for the game map: the real ground redrawn from open map data in each game's style.",
+  "scripts": {
+    "shots": "node tools/shots.mjs"
+  },
+  "dependencies": {
+    "three": "0.170.0"
+  }
+}

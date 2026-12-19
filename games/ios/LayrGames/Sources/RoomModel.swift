@@ -180,6 +180,7 @@ final class RoomModel: ObservableObject {
     /// A lobby with nothing behind it, for photographing the screen.
     static func canned(app: AppModel, lobby: String) -> RoomModel {
         let m = RoomModel(app: app, server: "", code: "", hosting: true, stage: .open)
+        m.client.connected()
         m.client.receive(lobby)
         return m
     }
