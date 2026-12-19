@@ -1,6 +1,6 @@
-# Layr History — storyteller prototype
+# Deep Time — the history under your feet
 
-Open it anywhere: it finds the most powerful true story about the exact spot you're standing on, tells it (read or listen), and keeps it. Over time "Your world" fills with the stories hidden around the places you know.
+Stories of the exact ground you stand on, from today back to the dinosaurs, laid out like a news app: featured stories with thumbnails, an era map, a narrated reader and a chat for each story.
 
 ## Two ways to run it
 

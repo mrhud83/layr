@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/main.js --bundle --format=esm --minify --target=safari16 --outfile=public/app.js",
+    "build": "esbuild src/app.js --bundle --format=esm --minify --target=safari16 --outfile=public/app.js",
     "dev": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
     "build:artifact": "node build-artifact.mjs"

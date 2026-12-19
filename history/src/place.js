@@ -1,78 +1,45 @@
-// Where am I, and what do the free public sources already know about it?
-// These are starting points for Claude's research, not the stories themselves.
+// Where is the reader? GPS first; a typed address otherwise. Both builds use
+// this. (Inside a Claude artifact the frame blocks GPS, so it falls through
+// to the address field.)
+import * as llm from "./llm.js";
+import { placePrompt, labelPrompt } from "./prompts.js";
 
-// The web build reads real GPS, so there is no typed place to forget.
-export const forgetPlace = null;
-
-export function getPosition() {
+export function getGPS(timeout = 8000) {
   return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject(new Error("Location isn't available on this device."));
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy }),
-      (e) => reject(new Error(e.code === 1 ? "Location permission was declined." : "Couldn't get your location.")),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
-    );
+    if (!navigator.geolocation) return reject(new Error("no-gps"));
+    const t = setTimeout(() => reject(new Error("timeout")), timeout + 500);
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (p) => {
+          clearTimeout(t);
+          resolve({ lat: p.coords.latitude, lon: p.coords.longitude });
+        },
+        (e) => {
+          clearTimeout(t);
+          reject(new Error(e.code === 1 ? "denied" : "unavailable"));
+        },
+        { enableHighAccuracy: true, timeout, maximumAge: 60000 },
+      );
+    } catch {
+      clearTimeout(t);
+      reject(new Error("blocked"));
+    }
   });
 }
 
-async function getJSON(url, timeoutMs = 8000) {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+export async function labelFor(point) {
   try {
-    const r = await fetch(url, { signal: ctrl.signal, headers: { Accept: "application/json" } });
-    if (!r.ok) throw new Error(String(r.status));
-    return await r.json();
-  } finally {
-    clearTimeout(t);
+    const r = await llm.json(labelPrompt(point), { tier: "quick", cacheHours: 24 });
+    return String(r?.label || "").slice(0, 80);
+  } catch {
+    return "";
   }
 }
 
-// Street-level address for the point (OpenStreetMap Nominatim).
-export async function reverseGeocode(lat, lon) {
-  try {
-    const j = await getJSON(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${lat}&lon=${lon}`,
-    );
-    const a = j.address || {};
-    const street = [a.house_number, a.road].filter(Boolean).join(" ");
-    const area = a.neighbourhood || a.suburb || a.quarter || a.hamlet || a.village || "";
-    const town = a.city || a.town || a.village || a.county || "";
-    return {
-      label: [street || area, town].filter(Boolean).join(", ") || j.display_name || "",
-      full: j.display_name || "",
-      street,
-      area,
-      town,
-      state: a.state || "",
-      country: a.country || "",
-    };
-  } catch {
-    return { label: "", full: "" };
-  }
-}
-
-// Wikipedia articles tagged with coordinates near the point, with short extracts.
-export async function nearbyWikipedia(lat, lon, radius = 1500) {
-  try {
-    const geo = await getJSON(
-      `https://en.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat}%7C${lon}&gsradius=${radius}&gslimit=25&format=json&origin=*`,
-    );
-    const hits = geo?.query?.geosearch || [];
-    if (!hits.length) return [];
-    const ids = hits.slice(0, 15).map((h) => h.pageid).join("|");
-    const ex = await getJSON(
-      `https://en.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&exsentences=4&pageids=${ids}&format=json&origin=*`,
-    );
-    const pages = ex?.query?.pages || {};
-    return hits.slice(0, 15).map((h) => ({
-      title: h.title,
-      distance_m: Math.round(h.dist),
-      url: `https://en.wikipedia.org/?curid=${h.pageid}`,
-      extract: (pages[h.pageid]?.extract || "").slice(0, 700),
-    }));
-  } catch {
-    return [];
-  }
+export async function geocode(text) {
+  const r = await llm.json(placePrompt(text), { tier: "quick", cacheHours: 24 });
+  if (!r?.found || !Number.isFinite(r.lat) || !Number.isFinite(r.lon)) return null;
+  return { lat: r.lat, lon: r.lon, label: String(r.label || text).slice(0, 80) };
 }
 
 export function distanceM(a, b) {
@@ -80,13 +47,19 @@ export function distanceM(a, b) {
   const toR = (d) => (d * Math.PI) / 180;
   const dLat = toR(b.lat - a.lat);
   const dLon = toR(b.lon - a.lon);
-  const s = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(s));
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
 }
 
 export function formatDistance(m) {
-  if (m == null || Number.isNaN(m)) return "";
+  if (m == null || !Number.isFinite(m)) return "";
   if (m < 60) return "Right here";
   if (m < 1000) return `${Math.round(m / 10) * 10} m`;
-  return `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`;
+  if (m < 10000) return `${(m / 1000).toFixed(1)} km`;
+  return `${Math.round(m / 1000)} km`;
+}
+
+// Walking directions in Apple Maps (opens outside the app).
+export function directionsUrl(s) {
+  return `https://maps.apple.com/?daddr=${s.lat},${s.lon}&dirflg=w`;
 }

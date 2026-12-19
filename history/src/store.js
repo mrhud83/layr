@@ -1,12 +1,10 @@
-// Everything Layr History remembers lives in this phone's localStorage.
-// Nothing is sent anywhere except this site's own /api (which forwards to
-// Claude) and the public map and Wikipedia lookups in place.js.
+// Everything Deep Time remembers lives in this browser's localStorage.
 
 const K = {
-  welcomed: "layrh.welcomed",
-  settings: "layrh.settings",
-  cells: "layrh.cells",
-  journal: "layrh.journal",
+  place: "deeptime.place",
+  settings: "deeptime.settings",
+  cells: "deeptime.cells",
+  journal: "deeptime.journal",
 };
 
 function read(name, fallback) {
@@ -18,18 +16,23 @@ function read(name, fallback) {
   }
 }
 function write(name, value) {
-  localStorage.setItem(name, JSON.stringify(value));
+  try {
+    localStorage.setItem(name, JSON.stringify(value));
+  } catch {
+    /* storage full or unavailable: carry on without saving */
+  }
 }
 
-// Earlier builds kept an API key here. Remove it if it's still around.
-try { localStorage.removeItem("layrh.apiKey"); } catch {}
+try {
+  localStorage.removeItem("layrh.apiKey");
+} catch {}
 
 export const store = {
-  get welcomed() {
-    return localStorage.getItem(K.welcomed) === "1";
+  get place() {
+    return read(K.place, null);
   },
-  set welcomed(v) {
-    localStorage.setItem(K.welcomed, v ? "1" : "0");
+  set place(p) {
+    write(K.place, p);
   },
 
   get settings() {
@@ -39,7 +42,7 @@ export const store = {
     write(K.settings, { ...this.settings, ...patch });
   },
 
-  // A "cell" is a ~200 m square around a point. Stories found for it are kept
+  // A cell is a ~200 m square. Its stories, thumbnails and map sketch are kept
   // so the next open is instant.
   cellId(lat, lon) {
     const q = 0.002;
@@ -54,36 +57,38 @@ export const store = {
     write(K.cells, all);
   },
 
-  // The journal: every story heard or read, in the order they were found.
+  // Stories opened, written, saved.
   get journal() {
     return read(K.journal, []);
   },
-  journalEntry(key) {
+  entry(key) {
     return this.journal.find((e) => e.key === key) || null;
   },
   record(entry) {
-    const all = this.journal.filter((e) => e.key !== entry.key);
-    const prev = this.journal.find((e) => e.key === entry.key);
-    all.unshift({ ...prev, ...entry, saved: entry.saved ?? prev?.saved ?? false });
-    write(K.journal, all);
-  },
-  toggleSaved(key) {
     const all = this.journal;
-    const e = all.find((x) => x.key === key);
-    if (!e) return false;
-    e.saved = !e.saved;
-    write(K.journal, all);
-    return e.saved;
+    const prev = all.find((e) => e.key === entry.key);
+    const rest = all.filter((e) => e.key !== entry.key);
+    rest.unshift({ ...prev, ...entry, saved: entry.saved ?? prev?.saved ?? false });
+    write(K.journal, rest.slice(0, 300));
   },
-  isHeard(key) {
-    return this.journal.some((e) => e.key === key && e.text);
+  toggleSaved(story) {
+    const prev = this.entry(story.key);
+    const saved = !prev?.saved;
+    this.record({ ...story, saved, savedAt: saved ? Date.now() : null });
+    return saved;
+  },
+  isSaved(key) {
+    return !!this.entry(key)?.saved;
+  },
+  isRead(key) {
+    return !!this.entry(key)?.text;
   },
 };
 
 export function storyKey(story) {
-  const slug = (story.title || story.id || "")
+  return (story.title || "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-  return slug.slice(0, 80);
+    .replace(/^-|-$/g, "")
+    .slice(0, 80);
 }

@@ -1,15 +1,15 @@
-// Builds the Claude artifact version into artifact-dist/: same app, but Claude
-// via the artifact's sample capability, a typed place instead of GPS, and the
-// Claude voice. Publish that folder as an artifact.
+// Builds the Claude artifact version of Deep Time into artifact-dist/: the same
+// app, with Claude reached through the artifact's sample capability (the
+// viewer's own Claude sign-in, no API key) and the Claude voice.
 import { build } from "esbuild";
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from "node:fs";
 
-const swap = { "./claude.js": "./claude-artifact.js", "./place.js": "./place-artifact.js", "./speech.js": "./speech-artifact.js" };
+const swap = { "./llm.js": "./llm-artifact.js", "./speech.js": "./speech-artifact.js" };
 const artifactPlugin = {
   name: "artifact-swap",
   setup(b) {
-    b.onResolve({ filter: /^\.\/(claude|place|speech)\.js$/ }, (args) => {
-      // The artifact modules import the web ones for shared helpers; let those through.
+    b.onResolve({ filter: /^\.\/(llm|speech)\.js$/ }, (args) => {
+      // The artifact modules may import the web ones for shared helpers.
       if (args.importer.endsWith("-artifact.js")) return undefined;
       return { path: new URL(swap[args.path], "file://" + args.importer).pathname };
     });
@@ -18,7 +18,7 @@ const artifactPlugin = {
 
 mkdirSync("artifact-dist", { recursive: true });
 await build({
-  entryPoints: ["src/main.js"],
+  entryPoints: ["src/app.js"],
   bundle: true,
   format: "esm",
   target: "safari16",
@@ -27,13 +27,13 @@ await build({
   legalComments: "none",
 });
 copyFileSync("public/style.css", "artifact-dist/style.css");
-let html = readFileSync("public/index.html", "utf8")
+const html = readFileSync("public/index.html", "utf8")
   .replace(/\s*<link rel="manifest"[^>]*>/, "")
   .replace(/\s*<link rel="apple-touch-icon"[^>]*>/, "")
   .replace(/\s*<link rel="icon"[^>]*>/, "")
-  .replace(/<title>Layr<\/title>/, `<title>Layr</title>\n    <meta name="claude:search" content="A storytelling app for the place you are: type an address and it finds the most powerful true story that happened right there, then reads or tells it aloud. Pick an era or be surprised; stories you find are kept in a personal map. Minimal paper-and-ink design, like a pocket documentary." />`)
-  .replace(/\s*<form method="post" action="logout"[\s\S]*?<\/form>/, "")
-  .replace(/<p class="sub">Open it anywhere\.[^<]*<\/p>/, '<p class="sub">Tell it where you are. It finds the story, tells it to you, and keeps it. Over time, the places you know turn out to hold far more than you thought.</p>')
-  .replace(/Each new place costs a few cents of research and writing on your Claude account\./, "Each new place uses some of your Claude plan's usage for research and writing.");
+  .replace(
+    "<title>Deep Time</title>",
+    `<title>Deep Time</title>\n    <meta name="claude:search" content="Deep Time is a history storytelling app for the ground under your feet: enter a place and it finds the most powerful true stories that happened there, from today back to the dinosaurs. Laid out like a news app with featured stories, thumbnails, an era map that restyles itself for each period, a reader with narration, and a chat to ask about each story." />`,
+  );
 writeFileSync("artifact-dist/index.html", html);
 console.log("built artifact-dist/");
