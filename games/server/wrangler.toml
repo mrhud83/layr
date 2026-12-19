@@ -1,0 +1,13 @@
+# The Layr game server. Deploy with: npm run deploy
+name = "layr-games"
+main = "src/worker.js"
+compatibility_date = "2025-09-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "GameRoom"
+
+# SQLite-backed objects are the kind Cloudflare's free plan allows.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameRoom"]

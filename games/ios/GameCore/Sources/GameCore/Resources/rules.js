@@ -1791,12 +1791,7 @@ var LayrRules = (() => {
     cache: () => "Open a cache"
   };
 
-  // src/api.js
-  var g = null;
-  var w = null;
-  var ctx = null;
-  var setup = null;
-  var banked = 0;
+  // src/shape.js
   var ME = {
     id: "me",
     name: "",
@@ -1826,17 +1821,17 @@ var LayrRules = (() => {
     underFire: false,
     turned: false
   };
-  function shape(v) {
+  function shapeView(v, ctx2) {
     var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s;
-    const theme = ctx.theme;
-    ctx.team = v.me.team;
+    const theme = ctx2.theme;
+    ctx2.team = v.me.team;
     const pack = Object.entries(v.me.inv || {}).map(([kind, n]) => {
       var _a2;
       return { kind, n, name: itemName(theme, kind), hint: ((_a2 = THEMES[theme].items[kind]) == null ? void 0 : _a2[1]) || "" };
     });
     const ev = [];
     for (const e of v.ev || []) {
-      const l = line(e, ctx);
+      const l = line(e, ctx2);
       if (l) ev.push({ k: e.k, text: l.text || "", sfx: l.sfx || "", tone: l.tone || "", say: l.say || "", boom: l.boom ? { x: l.boom.x, y: l.boom.y, r: l.boom.r } : null });
     }
     const me = { ...ME, ...v.me };
@@ -1887,6 +1882,14 @@ var LayrRules = (() => {
       ev
     };
   }
+
+  // src/api.js
+  var g = null;
+  var w = null;
+  var ctx = null;
+  var setup = null;
+  var banked = 0;
+  var shape = (v) => shapeView(v, ctx);
   var API = {
     // Everything the menus need to draw themselves.
     catalog() {
@@ -1969,9 +1972,11 @@ var LayrRules = (() => {
       profile.wander = wanderSave(w);
       return { profile, out };
     },
-    // A finished game: fold the result into the profile.
-    finish({ profile, result }) {
-      const out = applyGame(profile, setup.mode, result, setup);
+    // A finished game: fold the result into the profile. A shared game passes its own setup,
+    // since the rules on this phone did not run it.
+    finish({ profile, result, setup: played }) {
+      const s = played || setup;
+      const out = applyGame(profile, s.mode, result, s);
       return { profile, out };
     },
     stop() {

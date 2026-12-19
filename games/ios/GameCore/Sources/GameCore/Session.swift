@@ -183,15 +183,28 @@ public final class GameSession {
         return GameSession(rules: rules, catalog: catalog, setup: setup, player: profile.view)
     }
 
+    /// Join a game the server is running. `room` answers for the rules.
+    public static func shared(room: RoomClient, catalog: Catalog, player: ProfileView) -> GameSession? {
+        guard let setup = room.setup else { return nil }
+        let s = GameSession(rules: room, catalog: catalog, setup: setup, player: player)
+        s.team = room.lobby?.me?.team ?? 0
+        return s
+    }
+
     init(rules: RulesBackend, catalog: Catalog, setup: Setup, player: ProfileView) {
         self.rules = rules; self.catalog = catalog; self.setup = setup; self.player = player
         theme = catalog.theme(setup.theme)
     }
 
-    /// Where the player should stand when practising: their own base, or a spot on the field.
+    /// The side the player starts on.
+    public var team = 0
+
+    /// Where the player should stand when practising: their own base in Capture the Flag;
+    /// in Zombie, the middle for survivors and the edge for hunters.
     public var practiceStart: Pt {
         guard let f = setup.field else { return .zero }
-        if setup.mode == "ctf", let b = f.bases.first { return b }
+        if setup.mode == "ctf", !f.bases.isEmpty { return f.bases[min(max(0, team), f.bases.count - 1)] }
+        if setup.mode == "zombie", team == 1 { return Geo.move(.zero, f.rot, f.reach(bearing: f.rot) * 0.85) }
         return .zero
     }
 

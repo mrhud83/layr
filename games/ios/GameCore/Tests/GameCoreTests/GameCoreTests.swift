@@ -291,3 +291,155 @@ final class RulesEngineTests: XCTestCase {
     }
 }
 #endif
+
+/// Playing with friends: the phone's side, fed exactly what the server sent in a short game.
+final class RoomTests: XCTestCase {
+    final class Wire: RoomWire {
+        var sent: [[String: Any]] = []
+        func send(_ text: String) {
+            if let o = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] { sent.append(o) }
+        }
+        func count(_ t: String) -> Int { sent.filter { $0["t"] as? String == t }.count }
+    }
+    /// Stands in for the rules on the phone where they are not needed.
+    final class NoRules: RulesBackend {
+        func raw(_ name: String, _ args: [String: Any]) throws -> Data { throw RulesError.badReply(name) }
+    }
+    func messages() throws -> [String] {
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "room_session", withExtension: "json", subdirectory: "Fixtures"))
+        let all = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
+        return try all.map { String(decoding: try JSONSerialization.data(withJSONObject: $0), as: UTF8.self) }
+    }
+    func type(_ m: String) -> String { ((try? JSONSerialization.jsonObject(with: Data(m.utf8)) as? [String: Any])?["t"] as? String) ?? "" }
+
+    func testAddressesAreTidied() {
+        XCTAssertEqual(RoomClient.tidy(code: " bc-df g7x "), "BCDFG")
+        XCTAssertEqual(RoomClient.tidy(server: " layr-games.example.workers.dev/ "), "https://layr-games.example.workers.dev")
+        XCTAssertEqual(RoomClient.socketURL(server: "https://x.workers.dev", code: "bcdfg")?.absoluteString, "wss://x.workers.dev/room/BCDFG")
+        XCTAssertEqual(RoomClient.socketURL(server: "http://localhost:8787/", code: "BCDFG")?.absoluteString, "ws://localhost:8787/room/BCDFG")
+        XCTAssertEqual(RoomClient.newGameURL(server: "x.workers.dev")?.absoluteString, "https://x.workers.dev/new")
+        XCTAssertEqual(RoomClient.tidy(server: "  "), "")
+    }
+
+    func testASharedGameFromLobbyToResultsAndBack() throws {
+        let cat: Catalog = try fixture("catalog")
+        var profile: ProfileView = try fixture("profile")
+        profile.name = "Mike"; profile.cls = "tinker"
+        var clock = 100.0
+        let wire = Wire()
+        let room = RoomClient(local: NoRules(), key: "test-key-123456", me: profile, now: { clock })
+        room.wire = wire
+        var changes = 0
+        room.onChange = { changes += 1 }
+        room.connected()
+        XCTAssertEqual(wire.sent.first?["t"] as? String, "hello")
+        XCTAssertEqual(wire.sent.first?["key"] as? String, "test-key-123456")
+        XCTAssertEqual(wire.sent.first?["cls"] as? String, "tinker")
+
+        var session: GameSession?
+        var events: [String] = []
+        var sawPlay = false
+        for m in try messages() {
+            room.receive(m)
+            if type(m) == "setup" {
+                XCTAssertFalse(room.inGame, "a game is not ready until its first view arrives")
+                XCTAssertEqual(room.games, 1)
+            }
+            if session == nil, room.inGame {
+                session = try XCTUnwrap(GameSession.shared(room: room, catalog: cat, player: profile))
+                XCTAssertEqual(session?.setup.practice, true)
+                XCTAssertEqual(session?.team, 0)
+                // Desk play starts each player on their own base.
+                XCTAssertEqual(session?.practiceStart, session?.setup.field?.bases[0])
+            }
+            guard let s = session, room.inGame else { continue }
+            // The screen ticks faster than views arrive: three ticks to a view.
+            for _ in 0..<3 {
+                clock += 0.1
+                s.place(Pt(x: 20 + clock, y: 5), heading: 250)
+                try s.tick(0.1)
+                events += (s.view?.ev ?? []).map(\.k)
+            }
+            if s.view?.phase == "play" { sawPlay = true; XCTAssertFalse(s.hud?.headline.isEmpty ?? true) }
+        }
+        XCTAssertGreaterThan(changes, 30)
+        XCTAssertTrue(sawPlay)
+        // Each event reached the session exactly once, however many times it asked.
+        XCTAssertEqual(events.filter { $0 == "go" }.count, 1)
+        let sentEvents = try messages().reduce(0) { n, m in
+            let o = try JSONSerialization.jsonObject(with: Data(m.utf8)) as? [String: Any]
+            return n + (((o?["view"] as? [String: Any])?["ev"] as? [Any])?.count ?? 0)
+        }
+        XCTAssertEqual(events.count, sentEvents)
+        // Positions were sent, but far fewer than the ticks that offered them.
+        XCTAssertGreaterThan(wire.count("pos"), 5)
+        XCTAssertLessThan(wire.count("pos"), 40)
+        let s = try XCTUnwrap(session)
+        XCTAssertEqual(s.view?.phase, "over")
+        XCTAssertNotNil(s.resultJSON)
+
+        // The lobby as the server described it.
+        let lobby = try XCTUnwrap(room.lobby)
+        XCTAssertEqual(lobby.code, "BCDFG")
+        XCTAssertTrue(lobby.iAmCaptain)
+        XCTAssertEqual(lobby.players.map(\.name), ["Mike", "Bo"])
+        XCTAssertEqual(lobby.players.map(\.team), [0, 1])
+        XCTAssertEqual(lobby.config?.bots, [1, 1])
+        XCTAssertEqual(lobby.config?.rules.capsToWin, 3)
+        XCTAssertEqual(lobby.config?.rules.timeLimit, 1200)
+        XCTAssertEqual(lobby.field?.bases.count, 2)
+        XCTAssertEqual(lobby.sides, 2)
+        // The captain took everyone back to the lobby: the game is put away.
+        XCTAssertEqual(lobby.state, "lobby")
+        XCTAssertNil(room.setup)
+        XCTAssertFalse(room.inGame)
+        XCTAssertThrowsError(try room.raw("step", ["dt": 0.1]))
+
+        // What the phone says to the server.
+        room.choose(team: 1); room.start(); room.again(); room.endGame(); room.leave()
+        s.take("12"); s.use("wire")
+        XCTAssertEqual(wire.sent.suffix(7).map { $0["t"] as? String }, ["team", "start", "again", "end", "leave", "act", "act"])
+        XCTAssertEqual((wire.sent.last?["a"] as? [String: Any])?["kind"] as? String, "wire")
+        var cfg = GameConfig()
+        cfg.mode = "ctf"; cfg.practice = true
+        room.set(config: cfg.roomConfig(origin: LatLng(lat: 40.7812, lng: -73.9665), catalog: cat, bots: [1, 2]))
+        let sentConfig = try XCTUnwrap(wire.sent.last?["config"] as? [String: Any])
+        XCTAssertEqual(sentConfig["bots"] as? [Int], [1, 2])
+        XCTAssertEqual((sentConfig["field"] as? [String: Any])?["teams"] as? Int, 2)
+
+        // Refusals and a dropped line are reported.
+        room.receive(#"{"t":"error","code":"full","text":"That game is full."}"#)
+        XCTAssertEqual(room.problem, "That game is full.")
+        room.disconnected()
+        XCTAssertFalse(room.online)
+        room.receive("not json")
+        room.receive(#"{"t":"closed","why":"left"}"#)
+        XCTAssertTrue(room.closed)
+    }
+}
+
+extension SessionTests {
+    /// A shared game's reward is worked out by the rules on the phone, from the server's result.
+    func testASharedGameIsRewardedOnThePhone() throws {
+        let rules = try backend()
+        let cat: Catalog = try rules.call("catalog")
+        let profile = try Profile.load(from: nil, rules: rules)
+        profile.set(name: "Mike", cls: "tinker", look: Look())
+        let room = RoomClient(local: rules, key: "test-key-123456", me: profile.view)
+        let url = try XCTUnwrap(Bundle.module.url(forResource: "room_session", withExtension: "json", subdirectory: "Fixtures"))
+        let all = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
+        var session: GameSession?
+        var reward: Reward?
+        for m in all {
+            room.receive(String(decoding: try JSONSerialization.data(withJSONObject: m), as: UTF8.self))
+            if session == nil, room.inGame { session = GameSession.shared(room: room, catalog: cat, player: profile.view) }
+            guard let s = session, room.inGame else { continue }
+            try s.tick(0.1)
+            if s.over, reward == nil { reward = try s.finish(into: profile) }
+        }
+        let r = try XCTUnwrap(reward)
+        XCTAssertGreaterThanOrEqual(r.total, 20)          // "Played" at the least
+        XCTAssertEqual(profile.view.totals["games"], 1)
+        XCTAssertGreaterThan(profile.view.xp, 0)
+    }
+}

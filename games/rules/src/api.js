@@ -3,10 +3,10 @@
 // never has to know how the rules work inside. The game server uses the same rules directly.
 import { createGame, addPlayer, addBot, startGame, step, setPos, act, viewFor, publicSetup } from "./game.js";
 import { makeField, SIZES } from "./field.js";
-import { CLASSES, THEMES, DIFFICULTY, RULES, TEAM_COLORS, itemName } from "./catalog.js";
+import { CLASSES, THEMES, DIFFICULTY, RULES, TEAM_COLORS } from "./catalog.js";
 import { createWander, setWanderPos, stepWander, wanderAct, wanderView, wanderSave, anchorFor, dayNumber, RARITY, RARITY_WORD, RELICS, RELIC_NAME } from "./wander.js";
 import { levelFor, applyGame, applyWander, newProfile, CHALLENGES } from "./progress.js";
-import { line, QUEST_TEXT } from "./text.js";
+import { shapeView } from "./shape.js";
 
 let g = null;       // the running solo game, if any
 let w = null;       // the running Wander walk, if any
@@ -14,39 +14,7 @@ let ctx = null;     // who is looking: era, team, name (for wording)
 let setup = null;
 let banked = 0;
 
-const ME = {
-  id: "me", name: "", team: 0, cls: "scout", st: "active", x: 0, y: 0, zone: -1, hp: 0, maxHp: 0,
-  jailT: 0, respT: 0, stunT: 0, stunAt: null, safeT: 0, oob: 0, cool: 0, cloakT: 0, shieldT: 0, radarT: 0, bittenT: 0,
-  carrying: -1, fenceA: null, inJail: false, inBase: false, underFire: false, turned: false,
-};
-
-// Every view the app receives has exactly this shape, whichever game is running.
-function shape(v) {
-  const theme = ctx.theme;
-  ctx.team = v.me.team;
-  const pack = Object.entries(v.me.inv || {}).map(([kind, n]) => ({ kind, n, name: itemName(theme, kind), hint: THEMES[theme].items[kind]?.[1] || "" }));
-  const ev = [];
-  for (const e of v.ev || []) {
-    const l = line(e, ctx);
-    if (l) ev.push({ k: e.k, text: l.text || "", sfx: l.sfx || "", tone: l.tone || "", say: l.say || "", boom: l.boom ? { x: l.boom.x, y: l.boom.y, r: l.boom.r } : null });
-  }
-  const me = { ...ME, ...v.me };
-  delete me.inv;
-  return {
-    t: v.t, phase: v.phase, mode: v.mode, cd: v.cd ?? 0, timeLeft: v.timeLeft ?? 0, hold: v.hold ?? 0,
-    score: v.score ?? [], winner: v.winner ?? null, me, pack,
-    threat: v.threat ?? 0, mates: v.mates ?? [], flags: v.flags ?? [],
-    scan: (v.scan || []).map((s) => ({
-      id: String(s.id), brg: s.brg, sig: s.sig, near: !!s.near, kind: s.kind ?? null, shape: s.shape ?? null, rar: s.rar ?? null, seed: s.seed ?? null,
-      m: s.m ?? null, x: s.x ?? null, y: s.y ?? null,
-      name: s.kind == null ? null : s.kind === "relic" ? `${RARITY_WORD[s.rar]} ${RELIC_NAME[s.shape]}` : s.kind === "spirit" ? `${RARITY[s.rar]} spirit` : s.kind === "cache" ? "Cache" : itemName(theme, s.kind),
-    })),
-    fences: v.fences ?? [], pings: v.pings ?? [], bombs: v.bombs ?? [], decoys: v.decoys ?? [],
-    foe: v.foe ?? null, count: v.count ?? null, inReach: v.inReach ?? 0, result: v.result ?? null,
-    marks: v.marks ?? [], quests: (v.quests || []).map((q) => ({ ...q, text: QUEST_TEXT[q.k](q) })), walked: v.walked ?? 0, gain: v.gain ?? null,
-    ev,
-  };
-}
+const shape = (v) => shapeView(v, ctx);
 
 const API = {
   // Everything the menus need to draw themselves.
@@ -118,9 +86,11 @@ const API = {
     profile.wander = wanderSave(w);
     return { profile, out };
   },
-  // A finished game: fold the result into the profile.
-  finish({ profile, result }) {
-    const out = applyGame(profile, setup.mode, result, setup);
+  // A finished game: fold the result into the profile. A shared game passes its own setup,
+  // since the rules on this phone did not run it.
+  finish({ profile, result, setup: played }) {
+    const s = played || setup;
+    const out = applyGame(profile, s.mode, result, s);
     return { profile, out };
   },
   stop() { g = null; w = null; },

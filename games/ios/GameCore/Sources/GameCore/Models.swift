@@ -112,6 +112,11 @@ public struct RuleBook: Codable, Equatable {
     public var bombR: Double?
     public var capsToWin: Double?
     public var capture: String?
+    public var timeLimit: Double?
+    public var surviveTime: Double?
+    public var jailTime: Double?
+    public var infect: String?
+    public var jailbreak: Bool?
 }
 
 public struct Setup: Codable, Equatable {
@@ -121,6 +126,8 @@ public struct Setup: Codable, Equatable {
     public var diff: String
     public var origin: LatLng
     public var rules: RuleBook
+    /// A shared game played at desks: everyone walks with the thumb stick.
+    public var practice: Bool?
 }
 
 public struct Me: Codable, Equatable {
