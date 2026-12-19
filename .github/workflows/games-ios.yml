@@ -134,7 +134,7 @@ jobs:
           shoot scan-ctf 12 -fresh -demo scan-ctf
           shoot item-ctf 12 -fresh -demo item-ctf
           shoot over-ctf 25 -fresh -demo over-ctf
-          shoot play-zombie 45 -fresh -demo play-zombie
+          shoot play-zombie 22 -fresh -demo play-zombie
           shoot play-wander 14 -fresh -demo play-wander
           shoot scan-wander 12 -fresh -demo scan-wander
           ls -la screens

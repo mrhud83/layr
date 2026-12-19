@@ -565,10 +565,11 @@ struct CompassBar: View {
                 HStack(spacing: 8) {
                     if abs(t.turn) > 75 { Image(systemName: t.turn < 0 ? "arrow.turn.up.left" : "arrow.turn.up.right").font(.system(size: 11, weight: .bold)) }
                     Text(t.label.uppercased()).font(.label(11)).tracking(1.8)
-                    Text("\(Int(t.metres)) m").font(.label(12)).monospacedDigit().foregroundStyle(Pal.bone)
+                    Text("\(Int(t.metres)) m").font(.label(12)).monospacedDigit().foregroundStyle(Pal.goldBright)
                 }
-                .foregroundStyle(t.team.map { Pal.team($0) } ?? Pal.goldBright)
-                .shadow(color: .black, radius: 3)
+                .foregroundStyle(Pal.bone)
+                .padding(.horizontal, 10).padding(.vertical, 3)
+                .background(Capsule().fill(Color.black.opacity(0.55)))
             }
         }
     }
