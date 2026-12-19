@@ -155,6 +155,9 @@ struct SetupScreen: View {
                     app.screen = .field
                 }
                 .buttonStyle(KeyStyle.quiet.asWide())
+                if app.origin != nil {
+                    Button("FORGET THAT, USE WHERE I STAND") { app.origin = nil; clearSpots() }.buttonStyle(KeyStyle.quiet.asWide())
+                }
             }
         }
         .onChange(of: app.config.size) { _, _ in clearSpots() }
@@ -164,7 +167,7 @@ struct SetupScreen: View {
     private func clearSpots() { app.config.bases = nil; app.config.jail = nil }
     private var fieldLine: String {
         if app.origin != nil { return "The field is where you put it on the map. Leave the field and you are sent to jail." }
-        if mode == "ctf" { return "Unless you place it, the field is laid out from where you stand: your base under your feet, theirs straight ahead to the north." }
+        if mode == "ctf" { return "Unless you place it, the field is laid out when you press start: your base under your feet, the field stretching away in the direction you are facing." }
         return "Unless you place it, the field is centred on where you stand."
     }
 

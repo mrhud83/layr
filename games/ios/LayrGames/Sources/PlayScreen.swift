@@ -16,6 +16,8 @@ struct PlayScreen: View {
         ZStack {
             GeometryReader { geo in
                 picture(geo.size)
+                    // The scanner's compass strip runs along its top edge: keep it clear of the notch.
+                    .offset(y: model.scanning ? geo.safeAreaInsets.top : 0)
                     .onAppear { model.resize(geo.size) }
                     .onChange(of: geo.size) { _, s in model.resize(s) }
             }
@@ -134,7 +136,7 @@ struct PlayScreen: View {
                     if let c = h.countdown { Text(HUD.time(c)).font(.arcade(20)).foregroundStyle(Pal.bone) }
                 }
                 if let v { vitals(v) }
-                if wander, let v { quests(v) }
+                if wander, !model.scanning, let v { quests(v) }
             }
         }
     }

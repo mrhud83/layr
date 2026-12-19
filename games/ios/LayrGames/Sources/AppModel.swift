@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The whole app's state: who the player is, what they last set up, and which screen is showing.
 final class AppModel: ObservableObject {
-    enum Screen: Equatable { case title, creator, setup, field, play, journal }
+    enum Screen: Equatable { case title, creator, safety, setup, field, play, journal }
 
     @Published var screen: Screen = .title
     @Published var profile: ProfileView
@@ -68,10 +68,18 @@ final class AppModel: ObservableObject {
 
     func pick(_ mode: String) {
         if !store.hasCharacter { pending = mode; screen = .creator; return }
+        // The safety notes are shown once, before the first game.
+        if !UserDefaults.standard.bool(forKey: "safetySeen") { pending = mode; screen = .safety; return }
         config.mode = mode
         if mode == "zombie" && config.theme == "realm" { config.theme = "waste" }
         location.ask()
         screen = .setup
+    }
+    func agreeToSafety() {
+        UserDefaults.standard.set(true, forKey: "safetySeen")
+        let m = pending ?? "ctf"
+        pending = nil
+        pick(m)
     }
     /// The game the player was heading for when they were sent to make a character first.
     var pending: String?
@@ -113,6 +121,8 @@ final class AppModel: ObservableObject {
                 guard let at = config.practice ? (me ?? AppModel.practiceGround) : me else { trouble = "Waiting for GPS"; return }
                 s = try GameSession.wander(rules: rules, catalog: catalog, at: at, profile: store)
             } else {
+                // No field placed by hand: it stretches away from the player in the direction they face.
+                if origin == nil && !config.practice && config.mode == "ctf" { config.rot = Geo.norm360(location.heading + 180) }
                 guard let o = resolvedOrigin() else { trouble = "Waiting for GPS"; return }
                 s = try GameSession.start(rules: rules, catalog: catalog, config: config, origin: o, player: profile, countdown: config.practice ? 3 : 10)
             }
@@ -150,6 +160,7 @@ enum Demo {
         app.config.practice = true
         switch what {
         case "creator": app.screen = .creator
+        case "safety": app.screen = .safety
         case "setup-ctf": app.config.mode = "ctf"; app.screen = .setup
         case "setup-zombie": app.config.mode = "zombie"; app.config.theme = "waste"; app.screen = .setup
         case "field": app.config.mode = "ctf"; app.origin = AppModel.practiceGround; app.screen = .field

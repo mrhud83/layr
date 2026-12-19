@@ -123,6 +123,7 @@ jobs:
           shoot new-player 8 -fresh
           shoot title 6 -fresh -demo title
           shoot creator 6 -fresh -demo creator
+          shoot safety 6 -fresh -demo safety
           shoot setup-ctf 6 -fresh -demo setup-ctf
           shoot setup-zombie 6 -fresh -demo setup-zombie
           shoot field 12 -fresh -demo field

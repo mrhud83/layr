@@ -54,7 +54,7 @@ struct FieldScreen: View {
                             }
                         }
                     }
-                    Annotation(theme.words["jail"] ?? "jail", coordinate: coord(f.jail.pt)) {
+                    Annotation((theme.words["jail"] ?? "jail").capitalized, coordinate: coord(f.jail.pt)) {
                         PixelImage(bitmap: Art.shared.sprite("jail"), scale: 2)
                     }
                 }
