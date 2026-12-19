@@ -3,18 +3,10 @@
 // styles. Nothing here knows which place it is drawing: any scene file works.
 import * as THREE from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { rng } from "./world-tools.js";
 
 // ---- small tools -------------------------------------------------------------------------------
-export function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export { rng };
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const lerp = (a, b, t) => a + (b - a) * t;
 const hex = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
@@ -125,15 +117,6 @@ function paintGround(scene, T, name, size) {
       tc.closePath();
     }
   };
-  const speckle = (polys, count, colours, rmin, rmax, alpha) => {
-    c.save(); trace(polys); c.clip("evenodd");
-    for (let i = 0; i < count; i++) {
-      c.fillStyle = css(colours[Math.floor(r() * colours.length)], alpha * (0.4 + r() * 0.6));
-      c.beginPath(); c.ellipse(r() * S, r() * S, rmin + r() * (rmax - rmin), rmin + r() * (rmax - rmin), r() * 3, 0, 7); c.fill();
-    }
-    c.restore();
-  };
-
   // Small things in the grass: tufts and flowers in the realm, litter and dead stalks after the end.
   {
     const cols = apoc ? [0x1c1a16, 0x7a7150, 0x2a2620, 0x8a8468] : [0x86a84a, 0x2f5a2a, 0xa9bd5c, 0x3e6e30];
@@ -172,60 +155,107 @@ function paintGround(scene, T, name, size) {
     traceOn(tc, scene.walls.map((w) => [w.p])); tc.fill(); tc.stroke();
   });
 
+  // ---- roads and water, drawn from their centre lines ----
+  // One spare canvas: a shape is drawn on it, then painted only where the shape is.
+  const spare = document.createElement("canvas");
+  spare.width = spare.height = S;
+  const s = spare.getContext("2d");
+  s.lineCap = s.lineJoin = c.lineCap = c.lineJoin = "round";
+  const run = (tc, l) => { tc.beginPath(); l.p.forEach(([x, y], i) => (i ? tc.lineTo(X(x), Y(y)) : tc.moveTo(X(x), Y(y)))); };
+  const strokes = (tc, list, grow = 0) => { for (const l of list) { tc.lineWidth = Math.max(0.2, l.w + grow) * k; run(tc, l); tc.stroke(); } };
+  const layer = (shape, paint) => {
+    s.globalCompositeOperation = "source-over"; s.clearRect(0, 0, S, S); s.fillStyle = s.strokeStyle = "#fff";
+    shape(s);
+    s.globalCompositeOperation = "source-atop";
+    paint(s);
+    s.globalCompositeOperation = "source-over";
+    c.drawImage(spare, 0, 0);
+  };
+  const dots = (tc, count, colours, rmin, rmax, alpha) => {
+    for (let i = 0; i < count; i++) {
+      tc.fillStyle = css(colours[Math.floor(r() * colours.length)], alpha * (0.4 + r() * 0.6));
+      tc.beginPath(); tc.ellipse(r() * S, r() * S, rmin + r() * (rmax - rmin), rmin + r() * (rmax - rmin), r() * 3, 0, 7); tc.fill();
+    }
+  };
+  const kind = (name) => scene.lines.filter((l) => l.k === name);
+
   // Trails.
-  soft(3, (tc) => { traceOn(tc, scene.roads.trail); tc.strokeStyle = css(T.trailEdge, 0.6); tc.lineWidth = 1.6 * k; tc.stroke(); tc.fillStyle = css(T.trail, 0.95); tc.fill("evenodd"); });
-  speckle(scene.roads.trail, 9000, [T.trailEdge, T.ground[2]], 0.15 * k, 0.5 * k, 0.5);
+  const trails = kind("trail");
+  soft(3, (tc) => { tc.lineCap = tc.lineJoin = "round"; tc.strokeStyle = css(T.trailEdge, 0.6); strokes(tc, trails, 1.6); });
+  layer((tc) => strokes(tc, trails), (tc) => { tc.fillStyle = css(T.trail, 0.95); tc.fillRect(0, 0, S, S); dots(tc, 9000, [T.trailEdge, T.ground[2]], 0.15 * k, 0.5 * k, 0.5); });
+
+  // Cobbles, made once as a small square that repeats: rows of stones, each a little different.
+  const cobbles = () => {
+    const step = 0.85 * k, n = Math.max(8, Math.round(60 / 0.85)), w = Math.round(n * step);
+    const t = document.createElement("canvas"); t.width = t.height = w;
+    const tc = t.getContext("2d"), q = rng(17);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const v = q(), x = (i + (j % 2) * 0.5) * (w / n), y = (j + 0.5) * (w / n);
+      tc.fillStyle = v < 0.5 ? `rgba(255,244,220,${0.05 + v * 0.16})` : `rgba(30,22,12,${(v - 0.5) * 0.3})`;
+      for (const dx of [0, -w]) { tc.beginPath(); tc.ellipse(x + dx + (q() - 0.5) * 2, y + (q() - 0.5) * 2, step * 0.36, step * 0.3, 0, 0, 7); tc.fill(); }
+    }
+    return c.createPattern(t, "repeat");
+  };
 
   // Roads: a dark verge, the surface, then what the surface is made of.
-  const wetRoads = T.rivers ? scene.roads.main : [];
-  for (const [polys, face, edge] of [[scene.roads.road, T.road, T.roadEdge], [T.rivers ? [] : scene.roads.main, T.main, T.mainEdge]]) {
-    soft(6, (tc) => { traceOn(tc, polys); tc.strokeStyle = css(edge, 0.75); tc.lineWidth = 4.5 * k; tc.stroke(); });
-    trace(polys); c.fillStyle = css(face); c.fill("evenodd");
-    c.strokeStyle = css(edge, 0.9); c.lineWidth = 0.45 * k; c.stroke();
-    if (apoc) {
-      speckle(polys, 26000, [0x1a1a19, 0x444340, 0x3a352b], 0.2 * k, 1.6 * k, 0.55);          // patches and potholes
-      c.save(); trace(polys); c.clip("evenodd");
-      c.strokeStyle = "rgba(8,8,8,0.75)"; c.lineWidth = 0.16 * k;
-      for (let i = 0; i < 5200; i++) {                                                          // cracks
-        let x = r() * S, y = r() * S, a = r() * 7;
-        c.beginPath(); c.moveTo(x, y);
-        for (let s = 0; s < 6; s++) { a += (r() - 0.5) * 1.6; x += Math.cos(a) * k * 1.6; y += Math.sin(a) * k * 1.6; c.lineTo(x, y); }
-        c.stroke();
+  const mains = kind("main"), wetRoads = T.rivers ? mains : [];
+  for (const [list, face, edge] of [[kind("road"), T.road, T.roadEdge], [T.rivers ? [] : mains, T.main, T.mainEdge]]) {
+    if (!list.length) continue;
+    soft(6, (tc) => { tc.lineCap = tc.lineJoin = "round"; tc.strokeStyle = css(edge, 0.75); strokes(tc, list, 4.5); });
+    c.strokeStyle = css(edge, 0.9); strokes(c, list, 0.45);
+    layer((tc) => strokes(tc, list), (tc) => {
+      tc.fillStyle = css(face); tc.fillRect(0, 0, S, S);
+      if (apoc) {
+        dots(tc, 26000, [0x1a1a19, 0x444340, 0x3a352b], 0.2 * k, 1.6 * k, 0.55);          // patches and potholes
+        tc.strokeStyle = "rgba(8,8,8,0.75)"; tc.lineWidth = 0.16 * k;
+        for (let i = 0; i < 5200; i++) {                                                   // cracks
+          let x = r() * S, y = r() * S, a = r() * 7;
+          tc.beginPath(); tc.moveTo(x, y);
+          for (let n = 0; n < 6; n++) { a += (r() - 0.5) * 1.6; x += Math.cos(a) * k * 1.6; y += Math.sin(a) * k * 1.6; tc.lineTo(x, y); }
+          tc.stroke();
+        }
+        dots(tc, 5000, [0x4a4a2a, 0x5a5632], 0.3 * k, 1.1 * k, 0.5);                       // weeds coming through
+      } else {
+        tc.fillStyle = cobbles(); tc.fillRect(0, 0, S, S);
       }
-      c.restore();
-      speckle(polys, 5000, [0x4a4a2a, 0x5a5632], 0.3 * k, 1.1 * k, 0.5);                       // weeds coming through
-    } else {
-      // Cobbles: rows of small stones, each a little different.
-      c.save(); trace(polys); c.clip("evenodd");
-      const step = 0.85 * k;
-      for (let y = 0; y < S; y += step) for (let x = (Math.round(y / step) % 2) * step * 0.5; x < S; x += step) {
-        if (!c.isPointInPath(x, y, "evenodd")) continue;
-        const v = r();
-        c.fillStyle = v < 0.5 ? `rgba(255,244,220,${0.05 + v * 0.16})` : `rgba(30,22,12,${(v - 0.5) * 0.3})`;
-        c.beginPath(); c.ellipse(x + (r() - 0.5) * 2, y + (r() - 0.5) * 2, step * 0.36, step * 0.3, 0, 0, 7); c.fill();
-      }
-      c.restore();
-    }
+    });
   }
   // What is left of the road markings.
   if (apoc) {
-    c.strokeStyle = css(0x9a9272, 0.42); c.lineWidth = 0.18 * k;
+    c.strokeStyle = css(0x9a9272, 0.42); c.lineWidth = 0.18 * k; c.lineCap = "butt";
     for (const l of scene.lines) {
       if (l.k === "trail" || l.w < 6) continue;
       c.setLineDash([3 * k, 4.5 * k + r() * 8 * k]); c.lineDashOffset = r() * 40;
-      c.beginPath(); l.p.forEach(([x, y], i) => (i ? c.lineTo(X(x), Y(y)) : c.moveTo(X(x), Y(y)))); c.stroke();
+      run(c, l); c.stroke();
     }
-    c.setLineDash([]);
+    c.setLineDash([]); c.lineCap = "round";
   }
 
-  // Water, with a bank.
-  const wet = [...scene.water, ...wetRoads];
-  soft(5, (tc) => { traceOn(tc, wet); tc.strokeStyle = css(apoc ? 0x1c1f12 : 0x23301c, 0.8); tc.lineWidth = 4 * k; tc.stroke(); });
-  trace(wet); c.fillStyle = css(T.water); c.fill("evenodd");
-  c.save(); trace(wet); c.clip("evenodd");
-  c.strokeStyle = css(T.waterRim, apoc ? 0.75 : 0.5); c.lineWidth = 1.1 * k; trace(wet); c.stroke();
-  c.restore();
+  // Water, with a bank: lakes and ponds as the map draws them, streams and (in the realm)
+  // the big roads as ribbons along their centre lines.
+  const streams = [...(scene.waterLines || []), ...wetRoads];
+  const wet = (tc, shrink = 0) => {
+    if (scene.water.length) {
+      traceOn(tc, scene.water); tc.fill("evenodd");
+      if (shrink) { tc.globalCompositeOperation = "destination-out"; tc.lineWidth = 2 * shrink * k; tc.stroke(); tc.globalCompositeOperation = "source-over"; }
+    }
+    strokes(tc, streams, -2 * shrink);
+  };
+  soft(5, (tc) => { tc.lineCap = tc.lineJoin = "round"; tc.fillStyle = tc.strokeStyle = css(apoc ? 0x1c1f12 : 0x23301c, 0.8); traceOn(tc, scene.water); tc.lineWidth = 4 * k; tc.stroke(); strokes(tc, streams, 4); });
+  layer((tc) => wet(tc), (tc) => { tc.fillStyle = css(T.waterRim); tc.fillRect(0, 0, S, S); });
+  layer((tc) => wet(tc, 0.55), (tc) => { tc.fillStyle = css(T.water); tc.fillRect(0, 0, S, S); });
   trace(scene.pools); c.fillStyle = css(apoc ? 0x2b3a1c : 0x3f8f9a); c.fill("evenodd");
+  // Where the water is, for the glossy skin that lies over it.
+  const wetMask = document.createElement("canvas");
+  wetMask.width = wetMask.height = Math.min(S, 2048);
+  {
+    const m = wetMask.getContext("2d");
+    m.fillStyle = "#000"; m.fillRect(0, 0, wetMask.width, wetMask.height);
+    m.scale(wetMask.width / S, wetMask.width / S);
+    m.lineCap = m.lineJoin = "round"; m.fillStyle = m.strokeStyle = "#fff";
+    wet(m, 0.2);
+  }
+  spare.width = spare.height = 1;          // hand the memory back
 
   // A dark pool under every tree.
   for (const [x, y, s, kind] of scene.trees) {
@@ -234,7 +264,7 @@ function paintGround(scene, T, name, size) {
     g.addColorStop(0, `rgba(0,0,0,${kind ? 0.42 : 0.3})`); g.addColorStop(1, "rgba(0,0,0,0)");
     c.fillStyle = g; c.fillRect(X(x) - R, Y(y) - R, R * 2, R * 2);
   }
-  return { canvas: cv, X, Y, k, ctx: c };
+  return { canvas: cv, X, Y, k, ctx: c, wetMask, wet: scene.water.length + streams.length > 0 };
 }
 
 // ---- textures for walls and roofs --------------------------------------------------------------
@@ -461,10 +491,10 @@ export function buildWorld(scene, name, opts = {}) {
   root.add(caps.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide })));
 
   // ---- trees ----
-  const blob = (seed, lumps) => {
+  const blob = (seed, lumps, detail = opts.treeDetail === 1 ? 1 : 2) => {
     const q = rng(seed), parts = [];
     for (let i = 0; i < lumps; i++) {
-      const g = new THREE.IcosahedronGeometry(1, 2);
+      const g = new THREE.IcosahedronGeometry(1, detail);
       const p = g.getAttribute("position");
       for (let j = 0; j < p.count; j++) {
         const x = p.getX(j), y = p.getY(j), z = p.getZ(j);
@@ -495,25 +525,28 @@ export function buildWorld(scene, name, opts = {}) {
   };
   const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: false });
   const trunkMat = new THREE.MeshStandardMaterial({ color: T.trunk, roughness: 1 });
+  // With opts.treeDetail "near", each leafy tree has a rounder shape for close by and a plainer one for far off.
+  const leafy = (seed, lumps, share, more = {}) => ({ geo: blob(seed, lumps), far: opts.treeDetail === "near" ? blob(seed, lumps, 1) : null, mat: leafMat, share, leafy: true, ...more });
   const kinds = apoc
-    ? [{ geo: deadGeo(1), mat: trunkMat, share: 0.4 }, { geo: deadGeo(2), mat: trunkMat, share: 0.35 }, { geo: blob(4, 2), mat: leafMat, share: 0.25, leafy: true, thin: true }]
-    : [{ geo: blob(1, 4), mat: leafMat, share: 0.4, leafy: true }, { geo: blob(2, 5), mat: leafMat, share: 0.35, leafy: true }, { geo: blob(3, 3), mat: leafMat, share: 0.25, leafy: true }];
-  const lots = kinds.map(() => []);
+    ? [{ geo: deadGeo(1), mat: trunkMat, share: 0.4 }, { geo: deadGeo(2), mat: trunkMat, share: 0.35 }, leafy(4, 2, 0.25, { thin: true })]
+    : [leafy(1, 4, 0.4), leafy(2, 5, 0.35), leafy(3, 3, 0.25)];
+  // Trees are kept in squares of ground, so the ones behind the camera cost nothing.
+  const cell = opts.chunk || 1e6, lots = new Map();
   for (const t of scene.trees) {
     if (apoc && r() < 0.42) continue;                    // many have fallen
     let pick = r(), k = 0;
     while (k < kinds.length - 1 && pick > kinds[k].share) { pick -= kinds[k].share; k++; }
-    lots[k].push(t);
+    const key = `${k}:${Math.floor(t[0] / cell)}:${Math.floor(t[1] / cell)}`;
+    if (!lots.has(key)) lots.set(key, { kind: kinds[k], list: [], mid: opts.chunk ? [(Math.floor(t[0] / cell) + 0.5) * cell, (Math.floor(t[1] / cell) + 0.5) * cell] : [0, 0] });
+    lots.get(key).list.push(t);
   }
   const dummy = new THREE.Object3D(), tint = new THREE.Color();
-  kinds.forEach((kind, k) => {
-    const list = lots[k];
-    if (!list.length) return;
+  for (const { kind, list, mid } of lots.values()) {
     const im = new THREE.InstancedMesh(kind.geo, kind.mat, list.length);
     const stems = kind.leafy ? new THREE.InstancedMesh(trunkGeo, trunkMat, list.length) : null;
     list.forEach(([x, y, s], i) => {
       const lean = apoc && !kind.leafy ? (r() - 0.5) * 0.5 : (r() - 0.5) * 0.08;
-      dummy.position.set(x, 0, -y); dummy.rotation.set(lean, r() * 6.3, lean * 0.6);
+      dummy.position.set(x - mid[0], 0, -(y - mid[1])); dummy.rotation.set(lean, r() * 6.3, lean * 0.6);
       const sc = s * (kind.thin ? 0.6 : 1); dummy.scale.set(sc * (0.85 + r() * 0.3), sc, sc * (0.85 + r() * 0.3)); dummy.updateMatrix();
       im.setMatrixAt(i, dummy.matrix);
       if (kind.leafy) {
@@ -524,9 +557,19 @@ export function buildWorld(scene, name, opts = {}) {
       }
     });
     im.castShadow = im.receiveShadow = true;
-    root.add(im);
-    if (stems) { stems.castShadow = true; root.add(stems); }
-  });
+    const here = new THREE.Group();
+    here.position.set(mid[0], 0, -mid[1]);
+    if (kind.far) {
+      const plain = new THREE.InstancedMesh(kind.far, kind.mat, list.length);
+      plain.instanceMatrix = im.instanceMatrix; plain.instanceColor = im.instanceColor;
+      plain.castShadow = plain.receiveShadow = true;
+      const lod = new THREE.LOD();
+      lod.addLevel(im, 0); lod.addLevel(plain, opts.nearTrees || 300);
+      here.add(lod);
+    } else here.add(im);
+    if (stems) { stems.castShadow = true; here.add(stems); }
+    root.add(here);
+  }
 
   // Bushes against the houses in the realm; rubble where walls have come down after the end.
   {
@@ -612,12 +655,10 @@ export function buildWorld(scene, name, opts = {}) {
   root.add(far);
 
   // Water: a glossy skin over the painted bed, so the sun finds it.
-  const wetAll = [...scene.water, ...(T.rivers ? scene.roads.main : [])];
-  if (wetAll.length) {
-    const shapes = wetAll.map((p) => { const s = new THREE.Shape(p[0].map(([x, y]) => new THREE.Vector2(x, y))); p.slice(1).forEach((h) => s.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y))))); return s; });
-    const g = new THREE.ShapeGeometry(shapes); g.rotateX(-Math.PI / 2); g.translate(0, 0.06, 0);
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: T.water, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.7, emissive: T.waterGlow, emissiveIntensity: apoc ? 1.6 : 0 }));
-    m.receiveShadow = true;
+  if (ground.wet) {
+    const mask = new THREE.CanvasTexture(ground.wetMask);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2 * half, 2 * half), new THREE.MeshStandardMaterial({ color: T.water, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.7, alphaMap: mask, depthWrite: false, emissive: T.waterGlow, emissiveIntensity: apoc ? 1.6 : 0 }));
+    m.rotation.x = -Math.PI / 2; m.position.y = 0.06; m.receiveShadow = true;
     root.add(m);
   }
 
@@ -633,6 +674,18 @@ export function buildWorld(scene, name, opts = {}) {
   root.add(sun, sun.target, new THREE.HemisphereLight(T.skyLight, T.groundLight, T.ambient));
 
   return { root, theme: T, fog: new THREE.FogExp2(T.fog, T.fogDensity) };
+}
+
+/// Give back everything a world (or any group) holds on the graphics card.
+export function disposeWorld(root) {
+  root.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    for (const m of [].concat(o.material || [])) {
+      for (const v of Object.values(m)) if (v && v.isTexture) v.dispose();
+      m.dispose();
+    }
+    if (o.shadow && o.shadow.map) o.shadow.map.dispose();
+  });
 }
 
 /// Join simple geometries into one.

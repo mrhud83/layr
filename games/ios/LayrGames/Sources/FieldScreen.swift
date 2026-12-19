@@ -14,6 +14,8 @@ struct FieldScreen: View {
     @State private var centre: CLLocationCoordinate2D?
     @State private var placing: Placing = .none
     @State private var note = ""
+    /// A field is laid out on a picture of the real ground, whatever the game itself will show.
+    @State private var planLook = MapLook.satellite
 
     private var origin: LatLng { app.origin ?? AppModel.practiceGround }
     private var field: Field? { app.field(at: origin) }
@@ -60,7 +62,7 @@ struct FieldScreen: View {
                 }
                 UserAnnotation()
             }
-            .mapStyle(.scene(app.mapLook, flat: true))
+            .mapStyle(.scene(planLook, flat: true))
             .onMapCameraChange(frequency: .onEnd) { ctx in centre = ctx.region.center }
             .onTapGesture { point in
                 guard placing != .none, let c = proxy.convert(point, from: .local) else { return }
@@ -100,7 +102,7 @@ struct FieldScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text(hint).font(.text(15)).foregroundStyle(note.isEmpty ? Pal.bone : Pal.gold).fixedSize(horizontal: false, vertical: true)
-                Choice(options: MapLook.allCases.map { ($0, $0.label) }, pick: $app.mapLook)
+                Choice(options: MapLook.real.map { ($0, $0.label) }, pick: $planLook)
                 HStack(spacing: 8) {
                     Button("MOVE FIELD TO THE CROSS") {
                         if let c = centre { app.origin = LatLng(lat: c.latitude, lng: c.longitude); note = "" }

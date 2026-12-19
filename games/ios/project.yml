@@ -22,6 +22,10 @@ targets:
     sources:
       - path: LayrGames/Sources
       - path: LayrGames/Resources
+      # The 3D world's page and script, made by games/world (npm run build). Copied in as a folder.
+      - path: LayrGames/World
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: GameCore
     info:

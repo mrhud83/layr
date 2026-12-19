@@ -59,6 +59,10 @@ final class PlayModel: ObservableObject {
     private(set) var rings: [GroundRing] = []
     private(set) var lines: [GroundLine] = []
     private(set) var camTick = 0
+    /// The game's own 3D world, when that is the map look chosen and the theme has one.
+    private(set) var world: WorldScene?
+    /// True once the 3D world is standing and is what the player sees.
+    var worldUp: Bool { world?.stage == .ready }
     var scanning = false
     var paused = false
     var chosen: String?                      // the pack item whose card is open
@@ -128,6 +132,7 @@ final class PlayModel: ObservableObject {
         timer = nil
         if session.isWander { bank() }
         session.stop()
+        world = nil
         app.location.inGame(false)
         app.sound.sleep()
         UIApplication.shared.isIdleTimerDisabled = false
@@ -166,6 +171,7 @@ final class PlayModel: ObservableObject {
         target = session.targetReading
         if scanning { reading = Scanner.read(heading: heading, scan: view?.scan ?? []) }
         layout()
+        syncWorld()
         pulse(dt)
         if session.over && !finished {
             finished = true
@@ -242,6 +248,39 @@ final class PlayModel: ObservableObject {
             }
         }
         pins = p; rings = r; lines = l
+    }
+
+    /// Start the 3D world when it is wanted, drop it when it is not, and show it the game.
+    private func syncWorld() {
+        let want = app.mapLook == .world && WorldScene.has(theme: session.setup.theme)
+        if want, world == nil {
+            let w = WorldScene(setup: session.setup, teamColors: (0..<max(2, session.setup.field?.teams ?? 2)).map { Pal.team($0) })
+            w.onChange = { [weak self] in self?.objectWillChange.send() }
+            world = w
+        }
+        if !want, world != nil { world = nil }
+        guard let world, let v = view else { return }
+        let o = session.setup.origin
+        func n(_ d: Double) -> Double { (d * 100).rounded() / 100 }
+        func xy(_ c: CLLocationCoordinate2D) -> Pt { Geo.toLocal(o, LatLng(lat: c.latitude, lng: c.longitude)) }
+        var state: [String: Any] = ["zoom": zoom, "hidden": scanning]
+        state["me"] = [
+            "x": n(me.x), "y": n(me.y), "h": n(heading), "show": session.pos != nil,
+            "tint": (v.mode == "ctf" ? Pal.team(v.me.team) : Pal.goldBright).hex,
+            "faded": v.me.cloakT > 0 || v.me.st != "active",
+        ] as [String: Any]
+        state["pins"] = pins.filter { $0.kind != .me }.map { p -> [String: Any] in
+            let q = xy(p.at)
+            return ["id": p.id, "x": n(q.x), "y": n(q.y), "kind": "\(p.kind)", "art": p.artKey, "tint": p.tint.hex, "size": Double(p.size), "faded": p.faded]
+        }
+        state["rings"] = rings.map { r -> [String: Any] in
+            let q = xy(r.at)
+            return ["id": r.id, "x": n(q.x), "y": n(q.y), "r": n(r.radius), "tint": r.tint.hex, "fill": n(r.fill)]
+        }
+        state["lines"] = lines.map { l -> [String: Any] in
+            ["id": l.id, "pts": l.pts.map { c -> [Double] in let q = xy(c); return [n(q.x), n(q.y)] }, "tint": l.tint.hex, "w": Double(l.width), "tall": l.id.hasPrefix("fence")]
+        }
+        world.update(state, pins: pins)
     }
 
     /// Where the camera should be: behind and above the player, looking the way they face.

@@ -15,10 +15,19 @@ struct PlayScreen: View {
 
     var body: some View {
         ZStack {
-            WorldMap(model: model, tick: model.camTick, zoom: model.zoom, paused: model.scanning, look: app.mapLook)
-                .equatable()
-                .ignoresSafeArea()
-                .opacity(model.scanning ? 0 : 1)
+            // The ordinary map stands in until the game's own world is built, and stays if it cannot be.
+            if !model.worldUp {
+                WorldMap(model: model, tick: model.camTick, zoom: model.zoom, paused: model.scanning, look: app.mapLook)
+                    .equatable()
+                    .ignoresSafeArea()
+                    .opacity(model.scanning ? 0 : 1)
+            }
+            if let w = model.world, w.stage != .failed {
+                WorldWeb(scene: w)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .opacity(w.stage == .ready && !model.scanning ? 1 : 0)
+            }
             if model.scanning {
                 ScannerView(heading: model.heading, scan: v?.scan ?? [], theme: setup.theme, locked: model.reading.mid?.id).ignoresSafeArea()
             }
@@ -34,10 +43,18 @@ struct PlayScreen: View {
                 Burst(title: "Begins in", number: v.cd > 0 ? "\(Int(v.cd.rounded(.up)))" : "GO", size: 220)
             }
             if model.levelled > 0 && !showResults { Burst(title: "Level up", number: "\(model.levelled)", size: 210).offset(y: -30) }
+            if model.worldUp, !model.scanning, !showResults, !model.paused, let c = model.world?.credit {
+                // Whose map data the world is built from, where the ordinary map shows its own credit.
+                Text(c).font(.system(size: 8.5)).foregroundStyle(Pal.bone.opacity(0.6)).shadow(color: .black, radius: 2)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 4)
+                    .allowsHitTesting(false)
+            }
             if showResults { ResultsCard(model: model) }
             else if model.paused { PauseCard(model: model) }
         }
         .animation(.easeInOut(duration: 0.3), value: model.scanning)
+        .animation(.easeInOut(duration: 0.6), value: model.worldUp)
     }
 
     private var showResults: Bool { model.finished && !wander }
@@ -627,7 +644,7 @@ struct PauseCard: View {
                         Text("The game carries on while this is open.").font(.text(14)).foregroundStyle(Pal.gold)
                     }
                     Caption("MAP")
-                    Choice(options: MapLook.allCases.map { ($0, $0.label) }, pick: $app.mapLook)
+                    Choice(options: MapLook.allCases.filter { $0 != .world || WorldScene.has(theme: model.session.setup.theme) }.map { ($0, $0.label) }, pick: $app.mapLook)
                     Toggle(isOn: Binding(get: { app.sound.effects }, set: { app.setSound(effects: $0, voice: app.sound.voice) })) {
                         Text("Sound effects").font(.text(16)).foregroundStyle(Pal.bone)
                     }.tint(Pal.gold)

@@ -47,7 +47,7 @@ final class AppModel: ObservableObject {
         store = try Profile.load(from: args.contains("-fresh") ? nil : AppModel.profileFile, rules: rules)
         profile = store.view
         if let d = UserDefaults.standard.data(forKey: "config"), let c = try? JSONDecoder().decode(GameConfig.self, from: d) { config = c } else { config = GameConfig() }
-        mapLook = MapLook(rawValue: UserDefaults.standard.string(forKey: "mapLook") ?? "") ?? .satellite
+        mapLook = MapLook(rawValue: UserDefaults.standard.string(forKey: "mapLook") ?? "") ?? .world
         let built = (Bundle.main.object(forInfoDictionaryKey: "LayrGameServer") as? String) ?? ""
         server = args.contains("-fresh") ? built : UserDefaults.standard.string(forKey: "server") ?? built
         sound.effects = !UserDefaults.standard.bool(forKey: "muteEffects")

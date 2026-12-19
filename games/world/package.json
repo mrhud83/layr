@@ -4,9 +4,16 @@
   "type": "module",
   "description": "A study for the game map: the real ground redrawn from open map data in each game's style.",
   "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --test test/*.test.js",
     "shots": "node tools/shots.mjs"
   },
   "dependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
+    "pbf": "^5.2.1",
     "three": "0.170.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

@@ -126,7 +126,7 @@ Capture the Flag and Zombie Apocalypse can be played by up to 24 phones at once.
 
 ## What is built, and what is not
 
-**Built:** all three games against computer opponents; Capture the Flag and Zombie with friends through a lobby; the first-run safety notes; the captain's setup (difficulty, world, rules, field size, shape, position, rotation, moving bases and the jail); a choice of map (satellite, satellite with roads and names, or a street map); the scanner; characters; progress; the journal; sounds, speech and pulses; and a practice mode that walks with an on-screen thumb stick.
+**Built:** all three games against computer opponents; Capture the Flag and Zombie with friends through a lobby; the first-run safety notes; the captain's setup (difficulty, world, rules, field size, shape, position, rotation, moving bases and the jail); the game's own 3D world, built on the phone from open map data for wherever the game is (the Realm as a lamplit village with rivers for main roads, the Wasteland as ruins and wrecks), with satellite, satellite with roads, or a street map as the other choices; the scanner; characters; progress; the journal; sounds, speech and pulses; and a practice mode that walks with an on-screen thumb stick.
 
 **Not built yet:**
 
@@ -134,7 +134,8 @@ Capture the Flag and Zombie Apocalypse can be played by up to 24 phones at once.
 2. **Accounts and limits for shared games**, as above.
 3. **Training missions** that teach one idea at a time, beyond Boot camp.
 4. **Character art.** The reference for the look is a painted or 3D hero on every screen. Nothing in this repo can produce that, so a coat of arms stands in for each player. Real portraits or models (made in Blender or bought as a pack) slot in where the crest is drawn.
-5. **Mixed reality.** Nothing here blocks a later headset version: the rules and art are separate from the screens.
+5. **Finished art for the world.** Houses, trees and props are simple shapes built by code. Modelled pieces and photographed surfaces are the next step, then a world for Neon, and players placing their own pieces inside the boundary.
+6. **Mixed reality.** Nothing here blocks a later headset version: the rules and art are separate from the screens.
 
 ## Open questions
 

@@ -9,8 +9,9 @@ Real-world games for iPhone: **Capture the Flag**, **Zombie Apocalypse** and **W
 | `rules/` | The game rules, in plain JavaScript with no dependencies: fields, tagging, flags, jail, tools, zombies, the Wander world, computer players, experience. Tested with `npm test`. |
 | `rules/tools/` | Scripts that pack the rules into one file for the app, write the sample data the Swift tests read, and generate the sound effects. |
 | `ios/GameCore/` | Swift package, no screens: runs the packed rules inside the app, works out what the screen should say, and runs one game session. Tested with `swift test`. |
-| `ios/LayrGames/` | The SwiftUI app: title, character, setup, field map, lobby, play, results, journal. `Style.swift` holds the look (colours, type, frames, buttons, crests); the game scene is Apple's 3D satellite map. |
+| `ios/LayrGames/` | The SwiftUI app: title, character, setup, field map, lobby, play, results, journal. `Style.swift` holds the look (colours, type, frames, buttons, crests); the game scene is the game's own 3D world (`WorldScene.swift`, drawn by the files in `World/`), with Apple's map as the other choice and the fallback. |
 | `ios/project.yml` | XcodeGen spec. The `.xcodeproj` is generated, not committed. |
+| `world/` | The game world: turns open map data for any place into a 3D scene in the game's style. `npm run build` packs it into `ios/LayrGames/World/`. Tested with `npm test`. |
 | `server/` | The game server for playing with friends: a Cloudflare Worker that runs one shared game per five-letter code. Tested with `npm test`. |
 
 The rules live in one place and are used twice: the app runs them on the phone for games against the computer, and the server runs the very same file for a shared game.
@@ -98,6 +99,7 @@ This rewrites `ios/GameCore/Sources/GameCore/Resources/rules.js` and the sample 
 `.github/workflows/games-ios.yml` runs on GitHub's machines for every push that touches `games/`:
 
 - the rules tests;
+- the game world's tests, and that the copy inside the app is up to date;
 - the game server's tests, then a real local server with two pretend phones playing a game over WebSockets;
 - the Swift core tests on a Mac, including a whole game played through the rules as the app runs them;
 - an unsigned build of the app for iPhone;

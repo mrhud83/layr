@@ -95,11 +95,15 @@ struct TitleScreen: View {
 }
 
 /// The real world from above, tilted and darkened: the ground every game is played on.
-/// Which picture of the real world lies under the game.
+/// What lies under the game: the game's own world built from the real ground, or a picture
+/// of the real world itself.
 enum MapLook: String, CaseIterable {
-    case satellite, hybrid, street
+    case world, satellite, hybrid, street
+    /// The looks that are pictures of the real world, for laying a field out on.
+    static let real: [MapLook] = [.satellite, .hybrid, .street]
     var label: String {
         switch self {
+        case .world: return "GAME WORLD"
         case .satellite: return "SATELLITE"
         case .hybrid: return "WITH ROADS"
         case .street: return "STREET MAP"
@@ -118,7 +122,7 @@ extension MapStyle {
         let height: MapStyle.Elevation = flat ? .flat : .realistic
         #endif
         switch look {
-        case .satellite: return .imagery(elevation: height)
+        case .world, .satellite: return .imagery(elevation: height)
         case .hybrid: return .hybrid(elevation: height, pointsOfInterest: .excludingAll, showsTraffic: false)
         case .street: return .standard(elevation: height, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false)
         }

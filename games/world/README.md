@@ -1,6 +1,11 @@
-# World study
+# The game world
 
-A study for how the game map should look: the real ground, redrawn from open map data in each game's style. It is not in the app yet. It exists so the look can be judged, and changed, before it is built in.
+The real ground around a game, redrawn from open map data in the game's style and drawn in 3D. It began as a study of the look and is now what the iPhone app shows while a game is played (map look "Game world").
+
+There are two ways in:
+
+- **In the app.** `src/app.js` runs inside the app's play screen. It fetches the map data for the place straight from the phone (`src/tiles.js`, one to four small squares from OpenFreeMap), turns it into a scene (`src/prep.js`), builds the world (`src/world.js`), and then draws the game the app describes to it: the player, the camera, the field's edge, bases, flags and everything else on the ground. `npm run build` packs it into `../ios/LayrGames/World/`, which the app carries. That folder is committed, and the build checks fail if it is out of date.
+- **The study tools.** `tools/fetch.py` and `tools/prep.py` do the same job from a different open source (Overture Maps) and can place trees from an aerial picture. They are how the look was first judged.
 
 What it does, with no hand work per place and no AI:
 
@@ -41,11 +46,21 @@ python3 tools/fetch.py /tmp/place -73.9665 40.7812 && python3 tools/prep.py /tmp
 
 Files under `data/` other than the sample are not kept in git, so a study of your own street stays on your machine.
 
+To see the world exactly as the app carries it, driven by a made-up game, at the size of a phone:
+
+```bash
+npm run build && NODE_USE_ENV_PROXY=1 node tools/app-shots.mjs -73.9665 40.7812 shots
+```
+
+`npm test` checks the step from map data to scene against one real square of Manhattan.
+
 ## What this is not, yet
 
-- **Not in the app.** The app still draws Apple's map. Putting this in means either showing this same 3D code inside the app, or rebuilding it natively. That choice is open.
 - **Not final art.** Every house, tree and car here is built from simple shapes by code. Modelled pieces (a few house types, trees, props per world) would slot into the same places and lift the look a long way.
-- **Not measured on a phone.** The pictures were drawn on a server with no graphics card. Frame rate and battery on an iPhone are unknown.
-- **Only as good as the map data.** Houses and roads are well covered in towns. Single trees mostly are not recorded, so garden trees are plausible, not true.
+- **Not measured on a phone.** It has been drawn on a server with no graphics card and in the iPhone simulator. Frame rate, heat and battery on a real iPhone are unknown. The app picks a level of detail from the phone's memory and steps down by itself if it cannot keep up.
+- **Needs a signal when the game starts.** The map data is fetched then. With no signal, or on a phone that cannot draw it, the app stays on Apple's map.
+- **Only as good as the map data.** Houses and roads are well covered in towns. Single trees mostly are not recorded, so garden trees are plausible, not true. The app does not use the aerial-picture trick: that needs a picture source whose terms allow it everywhere.
+- **No world for Neon yet.** The Realm and the Wasteland have one; Neon games show Apple's map.
+- **The place a game is played is told to the map server.** Fetching the squares tells OpenFreeMap roughly where (to within a couple of kilometres), as fetching Apple's map tells Apple. The privacy policy must say so.
 
-Map data: © OpenStreetMap contributors and Overture Maps Foundation, under the Open Database Licence. The sample file is derived from it.
+Map data: © OpenStreetMap contributors, under the Open Database Licence, served as OpenMapTiles squares by OpenFreeMap (the app), and Overture Maps Foundation (the study tools). The sample file and the test square are derived from it. The app shows the credit on the play screen whenever the world is up.

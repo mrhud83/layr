@@ -37,6 +37,26 @@ jobs:
           npm run build
           git diff --exit-code -- ../ios/GameCore
 
+  world:
+    name: Game world (map data into a 3D scene)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test turning map data into a scene
+        working-directory: games/world
+        run: |
+          npm ci
+          npm test
+      - name: The copy of the world inside the app is up to date
+        working-directory: games/world
+        run: |
+          npm run build
+          git diff --exit-code -- ../ios/LayrGames/World
+
   server:
     name: Game server
     runs-on: ubuntu-latest
@@ -160,12 +180,12 @@ jobs:
           shoot journal 6 -fresh -demo journal
           shoot join 6 -fresh -demo join
           shoot lobby 12 -fresh -demo lobby
-          shoot play-ctf 16 -fresh -demo play-ctf
+          shoot play-ctf 40 -fresh -demo play-ctf
           shoot scan-ctf 12 -fresh -demo scan-ctf
           shoot item-ctf 12 -fresh -demo item-ctf
           shoot over-ctf 25 -fresh -demo over-ctf
-          shoot play-zombie 22 -fresh -demo play-zombie
-          shoot play-wander 14 -fresh -demo play-wander
+          shoot play-zombie 40 -fresh -demo play-zombie
+          shoot play-wander 40 -fresh -demo play-wander
           shoot scan-wander 12 -fresh -demo scan-wander
           ls -la screens
       - name: Crash reports, if any
