@@ -45,7 +45,7 @@ final class PlayModel: ObservableObject {
     private(set) var view: GameView?
     private(set) var hud: HUD?
     private(set) var target: TargetReading?
-    private(set) var reading = ScannerRenderer.Reading()
+    private(set) var reading = Scanner.Reading()
     private(set) var reward: Reward?
     private(set) var finished = false
     private(set) var earned = 0.0            // Wander: experience banked on this walk
@@ -74,6 +74,7 @@ final class PlayModel: ObservableObject {
     private var bankIn = 20.0
     private var levelledUntil = 0.0
     private var ticks = 0
+    private var blasts: [(boom: Boom, at: Double)] = []      // explosions still spreading
 
     init(session: GameSession, app: AppModel, practice: Bool) {
         self.session = session
@@ -93,7 +94,11 @@ final class PlayModel: ObservableObject {
             boundary = []
             lands = []
         }
-        session.onEvents = { [weak self] e in self?.app.sound.handle(e) }
+        session.onEvents = { [weak self] events in
+            guard let self else { return }
+            self.app.sound.handle(events)
+            for e in events { if let b = e.boom { self.blasts.append((b, self.session.clock)) } }
+        }
     }
 
     func coord(_ p: Pt) -> CLLocationCoordinate2D {
@@ -152,7 +157,7 @@ final class PlayModel: ObservableObject {
         view = session.view
         hud = session.hud
         target = session.targetReading
-        if scanning { reading = ScannerRenderer.read(heading: heading, scan: view?.scan ?? []) }
+        if scanning { reading = Scanner.read(heading: heading, scan: view?.scan ?? []) }
         layout()
         pulse(dt)
         if session.over && !finished {
@@ -210,6 +215,11 @@ final class PlayModel: ObservableObject {
                 let at = coord(Pt(x: b.x, y: b.y))
                 r.append(GroundRing(id: "bomb\(i)", at: at, radius: b.r, tint: b.mine ? Pal.ember : Pal.red, fill: 0.25))
                 p.append(Pin(id: "bomb\(i)", at: at, symbol: "flame.fill", tint: Pal.ember, size: 30))
+            }
+            blasts.removeAll { session.clock - $0.at > 0.9 }
+            for (i, bl) in blasts.enumerated() {
+                let age = (session.clock - bl.at) / 0.9
+                r.append(GroundRing(id: "blast\(i)", at: coord(Pt(x: bl.boom.x, y: bl.boom.y)), radius: bl.boom.r * (0.3 + 0.7 * min(1, age * 2)), tint: Pal.ember, fill: 0.7 * (1 - age)))
             }
             for (i, q) in v.pings.enumerated() { p.append(Pin(id: "ping\(i)", at: coord(q), kind: .ping, tint: Pal.red)) }
             if session.pos != nil {

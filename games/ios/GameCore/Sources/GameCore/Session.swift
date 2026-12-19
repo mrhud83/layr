@@ -143,7 +143,7 @@ public struct TargetReading: Equatable {
 }
 
 /// Runs one game: passes the player's position and taps to the rules, keeps the latest view,
-/// and draws the map and scanner. The screen only shows what this hands it.
+/// and works out the words for the screen. The screen only shows what this hands it.
 public final class GameSession {
     public let rules: RulesBackend
     public let catalog: Catalog
@@ -161,15 +161,10 @@ public final class GameSession {
     public private(set) var resultJSON: [String: Any]?
     /// Bomb aiming: how far the throw goes. nil when not aiming.
     public var aimRange: Double?
-    /// Show the whole field north-up instead of following the player.
-    public var wide = false
     public var onEvents: (([GameEvent]) -> Void)?
 
-    private let map: MapRenderer
-    private let scanner: ScannerRenderer
     private var lineId = 0
     private var lastMove = -10.0
-    private var sprites: [String: Bitmap] = [:]
 
     public var isWander: Bool { setup.mode == "wander" }
     public var over: Bool { view?.phase == "over" }
@@ -191,8 +186,6 @@ public final class GameSession {
     init(rules: RulesBackend, catalog: Catalog, setup: Setup, player: ProfileView) {
         self.rules = rules; self.catalog = catalog; self.setup = setup; self.player = player
         theme = catalog.theme(setup.theme)
-        map = MapRenderer(theme: setup.theme)
-        scanner = ScannerRenderer(theme: setup.theme)
     }
 
     /// Where the player should stand when practising: their own base, or a spot on the field.
@@ -223,7 +216,6 @@ public final class GameSession {
         hud = HUD(view: v, setup: setup, theme: theme)
         moving = clock - lastMove < 0.5
         for e in v.ev {
-            if let b = e.boom { map.boom(b, now: clock) }
             if !e.text.isEmpty { lineId += 1; lines.append(MessageLine(id: lineId, text: e.text, tone: e.tone, at: clock)) }
         }
         lines.removeAll { clock - $0.at > 7 }
@@ -251,16 +243,7 @@ public final class GameSession {
         aimRange = nil
     }
 
-    // MARK: what to draw
-
-    private func mySprite(_ v: GameView) -> Bitmap {
-        let undead = v.me.turned || (v.mode == "zombie" && v.me.team == 1)
-        let key = "\(v.me.team)\(undead)"
-        if let s = sprites[key] { return s }
-        let s = Art.shared.character(look: player.look, cls: player.cls, team: v.mode == "ctf" ? v.me.team : nil, undead: undead)
-        sprites[key] = s
-        return s
-    }
+    // MARK: what to show
 
     /// The ring drawn round the player: how close "close enough" is right now.
     public var reach: Double? {
@@ -268,35 +251,6 @@ public final class GameSession {
         if v.mode == "ctf" { return setup.rules.tagR }
         if v.mode == "zombie" { return v.me.team == 1 ? setup.rules.biteR : setup.rules.shoveR }
         return nil
-    }
-
-    public func mapFrame(w: Int, h: Int) -> Bitmap {
-        if map.w != w || map.h != h { map.resize(w: w, h: h) }
-        let p = pos ?? .zero
-        if let f = setup.field {
-            if map.terrain == nil { map.terrain = Terrain(centre: .zero, size: f.radius * 2 + 120, field: f) }
-        } else if map.terrain == nil || !(map.terrain?.covers(p, margin: 90) ?? false) {
-            map.terrain = Terrain(centre: p, size: 420, field: nil)
-        }
-        var s = MapScene()
-        s.field = setup.field
-        s.view = view
-        if let v = view, pos != nil {
-            s.me = MapScene.Player(pos: p, heading: heading, sprite: mySprite(v), ghost: v.me.cloakT > 0 || v.me.st != "active", carrying: v.me.carrying)
-        }
-        s.reach = reach
-        s.baseR = setup.rules.baseR ?? 10
-        if let r = aimRange { s.aim = MapScene.Aim(brg: heading, range: r, r: (setup.rules.bombR ?? 9) * catalog.cls(player.cls).craft) }
-        s.now = clock
-        s.moving = moving
-        if wide, let f = setup.field { map.fit(f) }
-        else { map.cam.x = p.x; map.cam.y = p.y; map.cam.rot = heading; map.cam.mpp = isWander ? 0.7 : 0.5; map.cam.anchorY = 0.6 }
-        return map.draw(s)
-    }
-
-    public func scanFrame(w: Int, h: Int) -> (Bitmap, ScannerRenderer.Reading) {
-        if scanner.w != w || scanner.h != h { scanner.resize(w: w, h: h) }
-        return scanner.draw(heading: heading, scan: view?.scan ?? [], now: clock)
     }
 
     /// Which way, and how far, to the thing the player should be walking towards.

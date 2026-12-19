@@ -8,8 +8,8 @@ Real-world games for iPhone: **Capture the Flag**, **Zombie Apocalypse** and **W
 | --- | --- |
 | `rules/` | The game rules, in plain JavaScript with no dependencies: fields, tagging, flags, jail, tools, zombies, the Wander world, computer players, experience. Tested with `npm test`. |
 | `rules/tools/` | Scripts that pack the rules into one file for the app, write the sample data the Swift tests read, and generate the sound effects. |
-| `ios/GameCore/` | Swift package, no screens: runs the packed rules inside the app, draws the pixel map, scanner, characters and menu art, and runs one game session. Tested with `swift test`. |
-| `ios/LayrGames/` | The SwiftUI app: title, character, setup, field map, play, results, journal. |
+| `ios/GameCore/` | Swift package, no screens: runs the packed rules inside the app, works out what the screen should say, and runs one game session. Tested with `swift test`. |
+| `ios/LayrGames/` | The SwiftUI app: title, character, setup, field map, play, results, journal. `Style.swift` holds the look (colours, type, frames, buttons, crests); the game scene is Apple's 3D satellite map. |
 | `ios/project.yml` | XcodeGen spec. The `.xcodeproj` is generated, not committed. |
 
 The rules live in one place and are used twice: the app runs them on the phone for games against the computer, and a shared game between phones will run the very same file.
@@ -36,7 +36,7 @@ LAYR_GAMES_BUNDLE_ID = com.yourname.layrgames
 LAYR_DEVELOPMENT_TEAM = ABCDE12345
 ```
 
-**First thing to try:** pick a game, make a character, and switch on *Practice at my desk*. You walk with on-screen arrows, so you can learn every rule before going outside. Then switch it off and play in a park.
+**First thing to try:** pick a game, make a character, and switch on *Practice at my desk*. You walk with an on-screen thumb stick, so you can learn every rule before going outside. Then switch it off and play in a park.
 
 ## Getting it onto the App Store
 

@@ -723,8 +723,8 @@ struct ScannerView: View {
     /// Where on the screen something at this compass bearing sits, or nil when it is out of view.
     private func x(_ brg: Double, _ w: CGFloat, margin: Double = 0) -> CGFloat? {
         let d = Geo.angDiff(heading, brg)
-        guard abs(d) <= ScannerRenderer.fov / 2 + margin else { return nil }
-        return w / 2 + CGFloat(d / ScannerRenderer.fov) * w
+        guard abs(d) <= Scanner.fov / 2 + margin else { return nil }
+        return w / 2 + CGFloat(d / Scanner.fov) * w
     }
     private func ridge(_ az: Double, _ k: Double) -> Double {
         let a = az * .pi / 180
@@ -760,7 +760,7 @@ struct ScannerView: View {
                             hills.move(to: CGPoint(x: 0, y: size.height))
                             var px: CGFloat = 0
                             while px <= w + 4 {
-                                let az = heading + Double(px / w - 0.5) * ScannerRenderer.fov
+                                let az = heading + Double(px / w - 0.5) * Scanner.fov
                                 let lift = ridge(az, layer * 1.7 + 0.4) * (layer == 0 ? 70 : 38)
                                 hills.addLine(to: CGPoint(x: px, y: horizon - CGFloat(lift) + CGFloat(layer) * 40))
                                 px += 4

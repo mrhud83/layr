@@ -10,7 +10,7 @@ let package = Package(
     targets: [
         .target(
             name: "GameCore",
-            resources: [.copy("Resources/rules.js"), .copy("Resources/art.json")]
+            resources: [.copy("Resources/rules.js")]
         ),
         .testTarget(
             name: "GameCoreTests",

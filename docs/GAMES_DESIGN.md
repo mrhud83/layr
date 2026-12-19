@@ -10,7 +10,7 @@ The app is `games/` in this repo. It is separate from the history app.
 2. **You cannot see other players.** Enemies are never drawn on the map and their positions never reach your phone at all. You get a four-step warning instead: nobody near, someone near (60 m), close (30 m), right on you (15 m). Teammates are shown, unless the captain turns that off.
 3. **Quick or deep.** Every game works as plain tag with no reading required. The full game adds health, tools, battles and classes on top of the same rules.
 4. **It grows with you.** Experience, levels, ranks, challenges and a collection carry across all three games.
-5. **90s console look.** Low-resolution pixel art drawn with hard pixels, two pixel typefaces, flat colour. No blur, no rounded cards, no gradients.
+5. **A modern role-playing game, laid over the real world.** The scene is the ground you are standing on: a tilted 3D satellite view, darkened, with territories, fences and finds drawn onto it. Around it sits the kit of a current action RPG: your crest and health top left, a small map top right, a compass strip, diamond item slots and a ring of actions under the right thumb. Dark, forged-metal frames, gold hairlines, one serif display face (Marcellus). The first build used 90s pixel art; that was dropped as feeling too old.
 
 ## The three games
 
@@ -89,7 +89,7 @@ Five classes, each with a clear strength and a clear weakness, renamed in each w
 | Tinker | Bigger blasts, cheaper fences, carries more | Weak strikes |
 | Striker | Hits hard and often | Carries little |
 
-You also choose a look (skin, hair, hair colour, outfit). Three worlds re-skin every name and every tile: **Realm** (fantasy), **Neon** (future) and **Waste** (after the fall).
+You also design a coat of arms (shape, metal, colour, marking), which stands in for your portrait until the game has real character art. Three worlds re-skin every name and every tile: **Realm** (fantasy), **Neon** (future) and **Waste** (after the fall).
 
 ## Difficulty and group size
 
@@ -111,7 +111,7 @@ These games send people running around outdoors looking at a phone as little as 
 
 ## What is built, and what is not
 
-**Built:** all three games against computer opponents, the first-run safety notes, the captain's setup (difficulty, world, rules, field size, shape, position, rotation, moving bases and the jail), the scanner, characters, progress, the journal, sounds, speech and pulses, and a practice mode that walks with on-screen arrows.
+**Built:** all three games against computer opponents, the first-run safety notes, the captain's setup (difficulty, world, rules, field size, shape, position, rotation, moving bases and the jail), the scanner, characters, progress, the journal, sounds, speech and pulses, and a practice mode that walks with an on-screen thumb stick.
 
 **Not built yet:**
 
@@ -120,7 +120,8 @@ These games send people running around outdoors looking at a phone as little as 
    - *Our own small game server.* Works for Android later, survives the captain's phone dying, costs a little to run and needs an account set up.
 2. **A privacy policy page**, needed for App Store review.
 3. **Training missions** that teach one idea at a time, beyond Boot camp.
-4. **Mixed reality.** Nothing here blocks a later headset version: the rules and art are separate from the screens.
+4. **Character art.** The reference for the look is a painted or 3D hero on every screen. Nothing in this repo can produce that, so a coat of arms stands in for each player. Real portraits or models (made in Blender or bought as a pack) slot in where the crest is drawn.
+5. **Mixed reality.** Nothing here blocks a later headset version: the rules and art are separate from the screens.
 
 ## Open questions
 

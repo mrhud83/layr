@@ -66,7 +66,6 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(back.lng, -73.959, accuracy: 1e-9)
         XCTAssertEqual(Geo.angDiff(350, 10), 20, accuracy: 1e-9)
         XCTAssertEqual(Geo.bearing(.zero, Pt(x: 1, y: 0)), 90, accuracy: 1e-9)
-        XCTAssertEqual(Ink.hex("#ff8040"), Ink.rgb(255, 128, 64))
     }
 
     func testHeadsUpLines() throws {
@@ -90,106 +89,18 @@ final class ModelTests: XCTestCase {
     }
 }
 
-final class RenderTests: XCTestCase {
-    func testSpritesAreBuiltFromTheArtFile() {
-        let art = Art.shared
-        let flag = art.sprite("flag", team: 1)
-        XCTAssertEqual(flag.w, 16)
-        XCTAssertTrue(flag.px.contains(art.team(1)))
-        let a = art.character(look: Look(skin: 0, hair: 2, hairC: 3, fit: 1), cls: "guard", team: 0)
-        let b = art.character(look: Look(skin: 3, hair: 4, hairC: 1, fit: 5), cls: "striker", team: 1)
-        XCTAssertEqual(a.h, 16)
-        XCTAssertNotEqual(a, b)
-        XCTAssertEqual(art.spirit(seed: 42, rar: 2), art.spirit(seed: 42, rar: 2))
-        XCTAssertNotEqual(art.spirit(seed: 42, rar: 2), art.spirit(seed: 43, rar: 2))
-
-        // A sheet of everything, for a person to look at.
-        var sheet = Bitmap(w: 16 * 12 + 4, h: 18 * 9, fill: Ink.hex("#1f1a33"))
-        let classes = ["guard", "scout", "shadow", "tinker", "striker"]
-        for (i, c) in classes.enumerated() {
-            for j in 0..<2 { sheet.blit(art.character(look: Look(skin: (i + j * 2) % 5, hair: (i + j) % 5, hairC: (i * 2 + j) % 6, fit: (i + j * 3) % 6), cls: c, team: (i + j) % 4), 2 + i * 18, 2 + j * 18) }
-            sheet.blit(art.character(look: Look(skin: i, hair: i, hairC: i, fit: i), cls: c, team: nil, undead: true), 2 + i * 18, 2 + 36)
-        }
-        for (i, n) in ["flag", "flag2", "base", "jail", "shrine", "shrine_done"].enumerated() { sheet.blit(art.sprite(n, team: i % 4), 96 + (i % 6) * 17, 2 + (i / 6) * 18) }
-        for (i, n) in ["bomb", "wire", "cutters", "medkit", "shield", "cloak", "radar", "decoy", "antidote", "crate", "cache", "heart"].enumerated() { sheet.blit(art.sprite(n), 2 + i * 14, 58) }
-        for (i, n) in ["coin", "key", "ring", "gem", "scroll", "skull", "idol", "feather", "shell", "mask", "orb", "rune"].enumerated() {
-            for r in 0..<3 { sheet.blit(art.sprite(n, rar: [0, 2, 4][r]), 2 + i * 14, 74 + r * 14) }
-        }
-        for i in 0..<13 { for r in 0..<2 { sheet.blit(art.spirit(seed: 1000 + i * 7 + r * 131, rar: (i + r) % 5), 2 + i * 15, 118 + r * 16) } }
-        PNG.save(sheet, "sprites", scale: 4)
-    }
-
-    func renderMap(_ name: String, setupName: String, viewName: String, theme: String, headingUp: Bool) throws -> Bitmap {
-        let setup: Setup = try fixture(setupName)
-        let v: GameView = try fixture(viewName)
-        let r = MapRenderer(theme: theme)
-        r.resize(w: 131, h: 190)
-        let centre = setup.field == nil ? v.me.pt : Pt.zero
-        r.terrain = Terrain(centre: centre, size: setup.field.map { $0.radius * 2 + 120 } ?? 400, field: setup.field)
-        var s = MapScene()
-        s.field = setup.field
-        s.view = v
-        s.me = MapScene.Player(pos: v.me.pt, heading: 250, sprite: Art.shared.character(look: Look(skin: 1, hair: 2, hairC: 3, fit: 4), cls: v.me.cls, team: v.mode == "ctf" ? v.me.team : nil), ghost: false, carrying: v.me.carrying)
-        s.reach = setup.rules.tagR ?? setup.rules.biteR
-        s.now = 12.3
-        if let f = setup.field, !headingUp { r.fit(f) } else {
-            r.cam.x = v.me.x; r.cam.y = v.me.y; r.cam.rot = headingUp ? 250 : 0; r.cam.mpp = 0.55; r.cam.anchorY = 0.6
-        }
-        if viewName == "ctf_view" { s.aim = MapScene.Aim(brg: 250, range: 20, r: 9); r.boom(Boom(x: 0, y: 20, r: 9), now: 12.0) }
-        let b = r.draw(s)
-        PNG.save(b, name)
-        return b
-    }
-
-    func testMapDrawsFieldPlayersAndThings() throws {
-        let over = try renderMap("map_ctf_field", setupName: "ctf_setup", viewName: "ctf_view", theme: "realm", headingUp: false)
-        let near = try renderMap("map_ctf_play", setupName: "ctf_setup", viewName: "ctf_view", theme: "realm", headingUp: true)
-        _ = try renderMap("map_ctf_neon", setupName: "ctf_setup", viewName: "ctf_view", theme: "neon", headingUp: true)
-        _ = try renderMap("map_zombie", setupName: "zombie_setup", viewName: "zombie_view", theme: "waste", headingUp: false)
-        _ = try renderMap("map_wander", setupName: "wander_setup", viewName: "wander_view", theme: "realm", headingUp: false)
-        // The whole-field view shows both teams' tints; the close view is centred on the player.
-        let art = Art.shared
-        XCTAssertGreaterThan(Set(over.px).count, 20)
-        XCTAssertTrue(over.px.contains(art.color("W")), "the boundary wall should be visible")
-        XCTAssertTrue(near.px.contains(art.color("K")), "sprites have outlines")
-        XCTAssertEqual(over.w, 131)
-    }
-
-    func testMapScreenAndFieldCoordinatesRoundTrip() throws {
-        let r = MapRenderer()
-        r.resize(w: 120, h: 200)
-        r.cam.x = 10; r.cam.y = -5; r.cam.rot = 35; r.cam.mpp = 0.7; r.cam.anchorY = 0.6
-        let p = Pt(x: 22, y: 14)
-        let s = r.toScreen(p)
-        let back = r.toWorld(u: Double(s.x) / 120, v: Double(s.y) / 200)
-        XCTAssertEqual(back.x, p.x, accuracy: 0.8)
-        XCTAssertEqual(back.y, p.y, accuracy: 0.8)
-        // Heading-up: something straight ahead is drawn straight above the player.
-        let ahead = r.toScreen(Geo.move(Pt(x: 10, y: -5), 35, 30))
-        XCTAssertEqual(ahead.x, 60)
-        XCTAssertLessThan(ahead.y, 120)
-    }
-
-    func testScannerShowsBeamsInTheirDirection() throws {
+final class ScannerTests: XCTestCase {
+    func testScannerReadsWhatItIsPointedAt() throws {
         let v: GameView = try fixture("wander_view")
-        let sc = ScannerRenderer(theme: "realm")
-        sc.resize(w: 131, h: 190)
         let strongest = try XCTUnwrap(v.scan.max { $0.sig < $1.sig })
-        let (img, reading) = sc.draw(heading: strongest.brg, scan: v.scan, now: 3.2)
-        PNG.save(img, "scanner_wander")
-        XCTAssertEqual(reading.mid?.id, strongest.id)
-        let plain = ScannerRenderer.read(heading: strongest.brg, scan: v.scan)
-        XCTAssertEqual(plain.mid?.id, reading.mid?.id)
-        XCTAssertEqual(plain.left, reading.left)
-        XCTAssertEqual(plain.right, reading.right)
-        let (_, away) = sc.draw(heading: strongest.brg + 180, scan: v.scan, now: 3.2)
+        let on = Scanner.read(heading: strongest.brg, scan: v.scan)
+        XCTAssertEqual(on.mid?.id, strongest.id)
+        let away = Scanner.read(heading: strongest.brg + 180, scan: v.scan)
         XCTAssertNotEqual(away.mid?.id, strongest.id)
-        XCTAssertEqual(away.left + away.right + v.scan.filter { abs(Geo.angDiff(strongest.brg + 180, $0.brg)) <= ScannerRenderer.fov / 2 }.count, v.scan.count)
-        let c: GameView = try fixture("ctf_view")
-        let ctf = ScannerRenderer(theme: "neon")
-        ctf.resize(w: 131, h: 190)
-        let known = try XCTUnwrap(c.scan.first { $0.kind != nil } ?? c.scan.first)
-        PNG.save(ctf.draw(heading: known.brg + 8, scan: c.scan, now: 1).0, "scanner_ctf_neon")
+        // Everything is either in view or counted on one side.
+        let inView = v.scan.filter { abs(Geo.angDiff(strongest.brg + 180, $0.brg)) <= Scanner.fov / 2 }.count
+        XCTAssertEqual(away.left + away.right + inView, v.scan.count)
+        XCTAssertEqual(Scanner.read(heading: 0, scan: []), Scanner.Reading())
     }
 }
 
@@ -268,7 +179,7 @@ final class SessionTests: XCTestCase {
         s.onEvents = { said += $0.map(\.k) }
         var w = Walker(pos: s.practiceStart, heading: 90)
         s.place(w.pos, heading: w.heading)
-        var shots = 0, sawEnemyLand = false, threw = false
+        var sawEnemyLand = false, threw = false
         for step in 0..<(8 * 60 * 5) {
             try s.tick(0.2)
             guard let v = s.view else { continue }
@@ -276,9 +187,8 @@ final class SessionTests: XCTestCase {
             if v.phase == "play" {
                 autopilot(s, &w, dt: 0.2)
                 if step == 40 { XCTAssertFalse(v.pack.isEmpty, "boot camp should hand out a kit"); s.use("bomb"); XCTAssertNotNil(s.aimRange) }
-                if step == 45 { PNG.save(s.mapFrame(w: 131, h: 230), "session_aim"); s.throwBomb(); threw = true }
-                if v.me.zone == 1 && !sawEnemyLand { sawEnemyLand = true; PNG.save(s.mapFrame(w: 131, h: 230), "session_enemy_land") }
-                if v.me.carrying >= 0 && shots == 0 { shots = 1; PNG.save(s.mapFrame(w: 131, h: 230), "session_carrying") }
+                if step == 45 { s.throwBomb(); threw = true }
+                if v.me.zone == 1 { sawEnemyLand = true }
             }
         }
         let v = try XCTUnwrap(s.view)
@@ -286,8 +196,6 @@ final class SessionTests: XCTestCase {
         XCTAssertTrue(threw && said.contains("thrown"), "the bomb should have been thrown")
         XCTAssertTrue(sawEnemyLand, "following the arrow should lead onto enemy land")
         XCTAssertEqual(v.phase, "over")
-        s.wide = true
-        PNG.save(s.mapFrame(w: 131, h: 230), "session_over_wide")
         let reward = try XCTUnwrap(try s.finish(into: profile))
         XCTAssertGreaterThan(reward.total, 0)
         XCTAssertEqual(profile.view.xp, reward.total + 75 * Double(reward.done.count), "each finished challenge adds 75")
@@ -314,7 +222,7 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(z.setup.mode, "zombie")
         var w = Walker(pos: z.practiceStart, heading: 0)
         z.place(w.pos, heading: 0)
-        for i in 0..<(4 * 60 * 5) {
+        for _ in 0..<(4 * 60 * 5) {
             try z.tick(0.2)
             if z.over { break }
             // Run in a wide circle and shove whenever something is on top of us.
@@ -322,7 +230,6 @@ final class SessionTests: XCTestCase {
             if let f = z.setup.field, !f.contains(w.pos) { w.pos = .zero }
             z.place(w.pos, heading: w.heading)
             if z.view?.threat == 3 { z.strike() }
-            if i == 300 { PNG.save(z.mapFrame(w: 131, h: 230), "session_zombie") }
         }
         XCTAssertTrue(z.over, "a two-minute game should have ended")
         XCTAssertNotNil(try z.finish(into: profile))
@@ -333,7 +240,7 @@ final class SessionTests: XCTestCase {
         var ww = Walker(pos: .zero, heading: 30)
         ww.speed = 3
         var took = 0
-        for i in 0..<1500 {
+        for _ in 0..<1500 {
             try ws.tick(0.2)
             guard let v = ws.view else { continue }
             // Head for the strongest signal, and take whatever comes within reach.
@@ -341,7 +248,6 @@ final class SessionTests: XCTestCase {
             if let best = v.scan.max(by: { $0.sig < $1.sig }) { ww.heading = best.brg }
             ww.forward = 1; ww.step(0.2)
             ws.place(ww.pos, heading: ww.heading)
-            if i == 200 { PNG.save(ws.mapFrame(w: 131, h: 230), "session_wander"); PNG.save(ws.scanFrame(w: 131, h: 230).0, "session_wander_scan") }
         }
         XCTAssertGreaterThan(took, 0, "five minutes of wandering should find something")
         let got = try XCTUnwrap(try ws.bankWander(into: profile))
@@ -350,15 +256,6 @@ final class SessionTests: XCTestCase {
         XCTAssertGreaterThan(profile.view.codex.count + profile.view.spirits.count, 0)
     }
 
-    func testMenuArt() {
-        for m in ["ctf", "zombie", "wander"] {
-            let b = Poster.label(m)
-            XCTAssertEqual(b.w, Poster.labelW)
-            XCTAssertGreaterThan(Set(b.px).count, 8)
-            PNG.save(b, "label_\(m)", scale: 6)
-        }
-        PNG.save(Poster.icon(), "icon", scale: 32)
-    }
 }
 
 #if canImport(JavaScriptCore)
