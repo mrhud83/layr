@@ -1,0 +1,8 @@
+// Settings shared by every build. Your own values go in Secrets.xcconfig, which is not kept in git:
+//
+//   LAYR_GAMES_BUNDLE_ID = com.yourname.layrgames
+//   LAYR_DEVELOPMENT_TEAM = ABCDE12345
+//
+LAYR_GAMES_BUNDLE_ID = app.layr.games
+LAYR_DEVELOPMENT_TEAM =
+#include? "Secrets.xcconfig"

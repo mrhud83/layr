@@ -13,13 +13,26 @@ public enum RulesError: Error, CustomStringConvertible {
     }
 }
 
+/// Anything that can answer the rules' calls. The app uses RulesEngine; tests can use another.
+public protocol RulesBackend: AnyObject {
+    func raw(_ name: String, _ args: [String: Any]) throws -> Data
+}
+public extension RulesBackend {
+    func call<T: Decodable>(_ name: String, _ args: [String: Any] = [:], as type: T.Type = T.self) throws -> T {
+        let data = try raw(name, args)
+        do { return try JSONDecoder().decode(T.self, from: data) }
+        catch { throw RulesError.badReply("\(name): \(error)") }
+    }
+    func send(_ name: String, _ args: [String: Any] = [:]) { _ = try? raw(name, args) }
+}
+
 #if canImport(JavaScriptCore)
 import JavaScriptCore
 
 /// Runs the shared game rules (games/rules, packed into rules.js) inside the app.
 /// The app sends positions and taps in, and gets back what the player may see.
 /// Everything crossing the boundary is JSON, so nothing here depends on how the rules work inside.
-public final class RulesEngine {
+public final class RulesEngine: RulesBackend {
     private let ctx: JSContext
     private let fn: JSValue
     private var lastError: String?
@@ -49,11 +62,5 @@ public final class RulesEngine {
         guard let s = out?.toString() else { throw RulesError.badReply(name) }
         return Data(s.utf8)
     }
-    public func call<T: Decodable>(_ name: String, _ args: [String: Any] = [:], as type: T.Type = T.self) throws -> T {
-        let data = try raw(name, args)
-        do { return try JSONDecoder().decode(T.self, from: data) }
-        catch { throw RulesError.badReply("\(name): \(error)") }
-    }
-    public func send(_ name: String, _ args: [String: Any] = [:]) { _ = try? raw(name, args) }
 }
 #endif

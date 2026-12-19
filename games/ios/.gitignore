@@ -1,0 +1,6 @@
+*.xcodeproj
+LayrGames/Info.plist
+Secrets.xcconfig
+build/
+DerivedData/
+.DS_Store

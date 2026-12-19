@@ -358,6 +358,7 @@ public struct Level: Codable, Equatable {
     public var into: Double
     public var need: Double
     public var rank: String
+    public init(lv: Int, into: Double, need: Double, rank: String) { self.lv = lv; self.into = into; self.need = need; self.rank = rank }
 }
 public struct XPLine: Codable, Equatable {
     public var label: String

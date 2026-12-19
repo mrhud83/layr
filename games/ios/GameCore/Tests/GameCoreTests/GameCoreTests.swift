@@ -180,6 +180,174 @@ final class RenderTests: XCTestCase {
     }
 }
 
+/// Runs the packed rules in Node, so the session layer can be tested where JavaScriptCore is missing.
+final class NodeRules: RulesBackend {
+    private let proc = Process()
+    private let toNode = Pipe()
+    private let fromNode = Pipe()
+    private var buffer = Data()
+    static let script = """
+    const fs=require('fs'),vm=require('vm');const c={};vm.createContext(c);vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),c);
+    require('readline').createInterface({input:process.stdin}).on('line',l=>{const m=JSON.parse(l);let o;
+    try{o=c.LayrRules.call(m.n,JSON.stringify(m.a))}catch(e){o=JSON.stringify({__err:String(e)})}process.stdout.write(o+'\\n')});
+    """
+    init?() {
+        guard let rules = GameCoreFiles.rulesURL else { return nil }
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        proc.arguments = ["node", "-e", NodeRules.script, rules.path]
+        proc.standardInput = toNode
+        proc.standardOutput = fromNode
+        do { try proc.run() } catch { return nil }
+    }
+    deinit { proc.terminate() }
+    func raw(_ name: String, _ args: [String: Any]) throws -> Data {
+        var line = try JSONSerialization.data(withJSONObject: ["n": name, "a": args])
+        line.append(0x0a)
+        toNode.fileHandleForWriting.write(line)
+        while true {
+            if let nl = buffer.firstIndex(of: 0x0a) {
+                let out = buffer.subdata(in: buffer.startIndex..<nl)
+                buffer = buffer.subdata(in: buffer.index(after: nl)..<buffer.endIndex)
+                if out.starts(with: Data("{\"__err\"".utf8)) { throw RulesError.script(String(decoding: out, as: UTF8.self)) }
+                return out
+            }
+            let more = fromNode.fileHandleForReading.availableData
+            if more.isEmpty { throw RulesError.badReply("node stopped") }
+            buffer.append(more)
+        }
+    }
+}
+
+final class SessionTests: XCTestCase {
+    func backend() throws -> RulesBackend {
+        #if canImport(JavaScriptCore)
+        return try RulesEngine()
+        #else
+        guard let n = NodeRules(), (try? n.raw("catalog", [:])) != nil else { throw XCTSkip("node is not installed") }
+        return n
+        #endif
+    }
+    let park = LatLng(lat: 40.7812, lng: -73.9665)
+
+    /// Walk the session's own player by following the arrow the screen would show, the way a person would.
+    func autopilot(_ s: GameSession, _ w: inout Walker, dt: Double) {
+        if let t = s.targetReading, s.hud?.canAct ?? true || s.hud?.target != nil {
+            w.heading = Geo.norm360(w.heading + max(-140 * dt, min(140 * dt, t.turn)))
+            w.forward = abs(t.turn) < 60 && t.metres > 1 ? 1 : 0
+        } else { w.forward = 0 }
+        w.step(dt)
+        s.place(w.pos, heading: w.heading)
+    }
+
+    func testAWholeCaptureTheFlagGameThroughTheSession() throws {
+        let rules = try backend()
+        let cat: Catalog = try rules.call("catalog")
+        let profile = try Profile.load(from: nil, rules: rules)
+        XCTAssertFalse(profile.hasCharacter)
+        profile.set(name: "Mike", cls: "tinker", look: Look(skin: 2, hair: 3, hairC: 1, fit: 4))
+        XCTAssertTrue(profile.hasCharacter)
+
+        var cfg = GameConfig()
+        cfg.depth = "deep"; cfg.diff = "training"; cfg.allies = 1; cfg.capsToWin = 1; cfg.minutes = 6; cfg.practice = true
+        let s = try GameSession.start(rules: rules, catalog: cat, config: cfg, origin: park, player: profile.view, seed: 9, countdown: 2)
+        XCTAssertEqual(s.setup.rules.capsToWin, 1)
+        var said: [String] = []
+        s.onEvents = { said += $0.map(\.k) }
+        var w = Walker(pos: s.practiceStart, heading: 90)
+        s.place(w.pos, heading: w.heading)
+        var shots = 0, sawEnemyLand = false, threw = false
+        for step in 0..<(8 * 60 * 5) {
+            try s.tick(0.2)
+            guard let v = s.view else { continue }
+            if v.phase == "over" { break }
+            if v.phase == "play" {
+                autopilot(s, &w, dt: 0.2)
+                if step == 40 { XCTAssertFalse(v.pack.isEmpty, "boot camp should hand out a kit"); s.use("bomb"); XCTAssertNotNil(s.aimRange) }
+                if step == 45 { PNG.save(s.mapFrame(w: 131, h: 230), "session_aim"); s.throwBomb(); threw = true }
+                if v.me.zone == 1 && !sawEnemyLand { sawEnemyLand = true; PNG.save(s.mapFrame(w: 131, h: 230), "session_enemy_land") }
+                if v.me.carrying >= 0 && shots == 0 { shots = 1; PNG.save(s.mapFrame(w: 131, h: 230), "session_carrying") }
+            }
+        }
+        let v = try XCTUnwrap(s.view)
+        print("session game: phase \(v.phase) t \(Int(v.t)) score \(v.score) events \(Set(said).sorted())")
+        XCTAssertTrue(threw && said.contains("thrown"), "the bomb should have been thrown")
+        XCTAssertTrue(sawEnemyLand, "following the arrow should lead onto enemy land")
+        XCTAssertEqual(v.phase, "over")
+        s.wide = true
+        PNG.save(s.mapFrame(w: 131, h: 230), "session_over_wide")
+        let reward = try XCTUnwrap(try s.finish(into: profile))
+        XCTAssertGreaterThan(reward.total, 0)
+        XCTAssertEqual(profile.view.xp, reward.total + 75 * Double(reward.done.count), "each finished challenge adds 75")
+        XCTAssertEqual(profile.view.name, "Mike")
+        XCTAssertEqual(profile.view.totals["games"], 1)
+
+        // The profile survives being written to disk and read back.
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("layr-profile-\(UInt32.random(in: 0...UInt32.max)).json")
+        profile.save(to: file)
+        let again = try Profile.load(from: file, rules: rules)
+        XCTAssertEqual(again.view, profile.view)
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    func testZombieAndWanderThroughTheSession() throws {
+        let rules = try backend()
+        let cat: Catalog = try rules.call("catalog")
+        let profile = try Profile.load(from: nil, rules: rules)
+        profile.set(name: "Mike", cls: "scout", look: Look())
+
+        var cfg = GameConfig()
+        cfg.mode = "zombie"; cfg.theme = "waste"; cfg.diff = "easy"; cfg.surviveMinutes = 2; cfg.practice = true
+        let z = try GameSession.start(rules: rules, catalog: cat, config: cfg, origin: park, player: profile.view, seed: 4, countdown: 1)
+        XCTAssertEqual(z.setup.mode, "zombie")
+        var w = Walker(pos: z.practiceStart, heading: 0)
+        z.place(w.pos, heading: 0)
+        for i in 0..<(4 * 60 * 5) {
+            try z.tick(0.2)
+            if z.over { break }
+            // Run in a wide circle and shove whenever something is on top of us.
+            w.forward = 1; w.turn = 0.12; w.step(0.2)
+            if let f = z.setup.field, !f.contains(w.pos) { w.pos = .zero }
+            z.place(w.pos, heading: w.heading)
+            if z.view?.threat == 3 { z.strike() }
+            if i == 300 { PNG.save(z.mapFrame(w: 131, h: 230), "session_zombie") }
+        }
+        XCTAssertTrue(z.over, "a two-minute game should have ended")
+        XCTAssertNotNil(try z.finish(into: profile))
+        XCTAssertEqual(profile.view.totals["games"], 1)
+
+        let ws = try GameSession.wander(rules: rules, catalog: cat, at: park, profile: profile, day: 20000)
+        XCTAssertTrue(ws.isWander)
+        var ww = Walker(pos: .zero, heading: 30)
+        ww.speed = 3
+        var took = 0
+        for i in 0..<1500 {
+            try ws.tick(0.2)
+            guard let v = ws.view else { continue }
+            // Head for the strongest signal, and take whatever comes within reach.
+            if let near = v.scan.first(where: { $0.near }) { ws.take(near.id); took += 1 }
+            if let best = v.scan.max(by: { $0.sig < $1.sig }) { ww.heading = best.brg }
+            ww.forward = 1; ww.step(0.2)
+            ws.place(ww.pos, heading: ww.heading)
+            if i == 200 { PNG.save(ws.mapFrame(w: 131, h: 230), "session_wander"); PNG.save(ws.scanFrame(w: 131, h: 230).0, "session_wander_scan") }
+        }
+        XCTAssertGreaterThan(took, 0, "five minutes of wandering should find something")
+        let got = try XCTUnwrap(try ws.bankWander(into: profile))
+        XCTAssertGreaterThan(got.total, 0)
+        XCTAssertNotNil(profile.json["wander"] as? [String: Any], "what was found should be saved")
+        XCTAssertGreaterThan(profile.view.codex.count + profile.view.spirits.count, 0)
+    }
+
+    func testMenuArt() {
+        for m in ["ctf", "zombie", "wander"] {
+            let b = Poster.label(m)
+            XCTAssertEqual(b.w, Poster.labelW)
+            XCTAssertGreaterThan(Set(b.px).count, 8)
+            PNG.save(b, "label_\(m)", scale: 6)
+        }
+        PNG.save(Poster.icon(), "icon", scale: 32)
+    }
+}
+
 #if canImport(JavaScriptCore)
 final class RulesEngineTests: XCTestCase {
     func testASoloGameRunsInsideTheApp() throws {

@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "build": "node tools/build.mjs && node tools/fixtures.mjs"
+    "build": "node tools/build.mjs && node tools/fixtures.mjs",
+    "sounds": "node tools/sounds.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

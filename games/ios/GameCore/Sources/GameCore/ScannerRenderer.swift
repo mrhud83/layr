@@ -5,6 +5,7 @@ import Foundation
 /// It is a light overlay driven by the compass, not camera AR.
 public final class ScannerRenderer {
     public struct Reading {
+        public init() {}
         public var mid: ScanItem?      // what the sights are on
         public var left = 0            // beams out of view to the left
         public var right = 0
