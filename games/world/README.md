@@ -64,3 +64,11 @@ npm run build && NODE_USE_ENV_PROXY=1 node tools/app-shots.mjs -73.9665 40.7812 
 - **The place a game is played is told to the map server.** Fetching the squares tells OpenFreeMap roughly where (to within a couple of kilometres), as fetching Apple's map tells Apple. The privacy policy must say so.
 
 Map data: © OpenStreetMap contributors, under the Open Database Licence, served as OpenMapTiles squares by OpenFreeMap (the app), and Overture Maps Foundation (the study tools). The sample file and the test square are derived from it. The app shows the credit on the play screen whenever the world is up.
+
+## Hand-drawn study
+
+`src/sketch.js` paints the same scene from straight above in ink and watercolour on a 2D canvas, all in code. Nothing in the app uses it yet; it exists to judge the look.
+
+```bash
+node tools/sketch-shots.mjs <scene.json> <out.jpg> [realm|waste] [width] [height] [pixels per metre] [centre x] [centre y]
+```
