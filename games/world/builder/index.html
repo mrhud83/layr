@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Layr map builder</title>
+<meta name="claude:search" content="A hand-illustrated top-down map of a real town that you can rebuild. Drag to move, pinch to zoom, tap a house, tree or prop to move, resize, turn or remove it, drop new objects from a tray, and widen streets or turn them into rivers. Pen and watercolour look on parchment, like a fantasy map maker.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&display=swap">
+<style>
+/* One paper world: the map fills the page; tools are slips of parchment ruled in ink. */
+:root { --paper: #efe6cf; --paper-deep: #e2d6b8; --ink: #35291f; --ink-soft: #7a6a56; --teal: #1d7c84; --rust: #a4502f; --display: "IM Fell English SC", "Hoefler Text", Georgia, serif; --body: "IM Fell English", "Hoefler Text", Georgia, serif; color-scheme: light; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--paper-deep); color: var(--ink); font-family: var(--body); font-size: 16px; -webkit-user-select: none; user-select: none; }
+#map { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.slip { background: var(--paper); border: 1px solid var(--ink); box-shadow: 0 0 0 3px var(--paper), 0 0 0 4px var(--ink), 2px 5px 10px rgba(53, 41, 31, .28); }
+header { position: absolute; left: 12px; right: 12px; top: 12px; display: flex; align-items: center; gap: 10px; padding: 7px 10px; }
+h1 { margin: 0; font: 400 19px/1 var(--display); letter-spacing: .06em; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+h1 small { font: italic 14px var(--body); color: var(--ink-soft); letter-spacing: 0; }
+button { font: 400 15px/1 var(--display); letter-spacing: .05em; color: var(--ink); background: transparent; border: 1px solid var(--ink); padding: 9px 11px; min-height: 38px; cursor: pointer; border-radius: 0; }
+button:active, button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+button.warn { border-color: var(--rust); color: var(--rust); }
+button.warn:active { background: var(--rust); color: var(--paper); }
+#dock { position: absolute; left: 12px; right: 12px; bottom: 16px; padding: 9px 10px; display: flex; flex-direction: column; gap: 8px; }
+#dock .row { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+#dock .label { font: italic 15px var(--body); color: var(--ink-soft); flex: 1 1 100%; }
+#dock .row button { flex: 1 1 auto; }
+#tray { position: absolute; left: 12px; right: 12px; bottom: 16px; max-height: 62%; display: none; flex-direction: column; padding: 9px 10px; gap: 8px; }
+#tray.open { display: flex; }
+#tabs { display: flex; gap: 7px; }
+#tabs button { flex: 1; }
+#grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-auto-rows: max-content; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 7px; padding: 2px; -webkit-overflow-scrolling: touch; }
+#grid button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border-color: var(--ink-soft); font: 13px/1.1 var(--body); letter-spacing: 0; min-height: 96px; justify-content: center; }
+#grid img { width: 64px; height: 64px; object-fit: contain; pointer-events: none; }
+#note { position: absolute; left: 0; right: 0; top: 45%; text-align: center; font: italic 18px var(--body); pointer-events: none; }
+#credit { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font: 10px var(--body); color: var(--ink); opacity: .7; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { #tray.open { animation: rise .16s ease-out; } @keyframes rise { from { transform: translateY(14px); opacity: .4; } } }
+</style>
+</head>
+<body>
+<canvas id="map"></canvas>
+<header class="slip">
+  <h1>Layr <small>Woodland map of Old Town Alexandria</small></h1>
+  <button id="find">Find me</button>
+  <button id="reset" class="warn">Reset</button>
+</header>
+<div id="note">Unrolling the map…</div>
+<div id="dock" class="slip"></div>
+<div id="tray" class="slip">
+  <div id="tabs"></div>
+  <div id="grid"></div>
+  <button id="shut">Close</button>
+</div>
+<div id="credit">© OpenStreetMap contributors · OpenMapTiles · OpenFreeMap</div>
+<script type="module" src="editor.js"></script>
+</body>
+</html>

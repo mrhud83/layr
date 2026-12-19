@@ -1,0 +1,3541 @@
+{
+  "pixelsPerMeter": 32,
+  "units": "metres",
+  "assets": [
+    {
+      "id": "style_key_64x64_a",
+      "path": "01_style/style_key_64x64_a.png",
+      "canvasPx": [
+        2048,
+        2048
+      ],
+      "kind": "reference",
+      "referenceOnly": true,
+      "metersXY": [
+        64,
+        64
+      ],
+      "paddingPx": 0,
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "composite",
+      "contentRectPx": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "anchor": "center"
+    },
+    {
+      "id": "cobbled_square_32x32_a",
+      "path": "02_ground/cobbled_square_32x32_a.png",
+      "kind": "tile",
+      "canvasPx": [
+        1024,
+        1024
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "metersXY": [
+        32,
+        32
+      ],
+      "repeat": "xy",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "dirt_32x32_a",
+      "path": "02_ground/dirt_32x32_a.png",
+      "kind": "tile",
+      "canvasPx": [
+        1024,
+        1024
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "metersXY": [
+        32,
+        32
+      ],
+      "repeat": "xy",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "edge_mask_32x4_a",
+      "path": "02_ground/edge_mask_32x4_a.png",
+      "kind": "mask",
+      "canvasPx": [
+        1024,
+        128
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        1024,
+        128
+      ],
+      "metersXY": [
+        32,
+        4
+      ],
+      "repeat": "x",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "greyscale": true,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "edge_mask_32x4_b",
+      "path": "02_ground/edge_mask_32x4_b.png",
+      "kind": "mask",
+      "canvasPx": [
+        1024,
+        128
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        1024,
+        128
+      ],
+      "metersXY": [
+        32,
+        4
+      ],
+      "repeat": "x",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "greyscale": true,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "forest_floor_32x32_a",
+      "path": "02_ground/forest_floor_32x32_a.png",
+      "kind": "tile",
+      "canvasPx": [
+        1024,
+        1024
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "metersXY": [
+        32,
+        32
+      ],
+      "repeat": "xy",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "grass_32x32_a",
+      "path": "02_ground/grass_32x32_a.png",
+      "kind": "tile",
+      "canvasPx": [
+        1024,
+        1024
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "metersXY": [
+        32,
+        32
+      ],
+      "repeat": "xy",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "grass_32x32_b",
+      "path": "02_ground/grass_32x32_b.png",
+      "kind": "tile",
+      "canvasPx": [
+        1024,
+        1024
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "metersXY": [
+        32,
+        32
+      ],
+      "repeat": "xy",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "grass_32x32_c",
+      "path": "02_ground/grass_32x32_c.png",
+      "kind": "tile",
+      "canvasPx": [
+        1024,
+        1024
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "metersXY": [
+        32,
+        32
+      ],
+      "repeat": "xy",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "gravel_32x32_a",
+      "path": "02_ground/gravel_32x32_a.png",
+      "kind": "tile",
+      "canvasPx": [
+        1024,
+        1024
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "metersXY": [
+        32,
+        32
+      ],
+      "repeat": "xy",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "meadow_32x32_a",
+      "path": "02_ground/meadow_32x32_a.png",
+      "kind": "tile",
+      "canvasPx": [
+        1024,
+        1024
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "metersXY": [
+        32,
+        32
+      ],
+      "repeat": "xy",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "ploughed_field_32x32_a",
+      "path": "02_ground/ploughed_field_32x32_a.png",
+      "kind": "tile",
+      "canvasPx": [
+        1024,
+        1024
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "metersXY": [
+        32,
+        32
+      ],
+      "repeat": "xy",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "ripple_foam_16x16_a",
+      "path": "02_ground/ripple_foam_16x16_a.png",
+      "kind": "sheet",
+      "canvasPx": [
+        512,
+        512
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        512,
+        512
+      ],
+      "metersXY": [
+        16,
+        16
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "river_bank_16x3_a",
+      "path": "02_ground/river_bank_16x3_a.png",
+      "kind": "strip",
+      "canvasPx": [
+        512,
+        96
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        512,
+        96
+      ],
+      "metersXY": [
+        16,
+        3
+      ],
+      "repeat": "x",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "water_32x32_a",
+      "path": "02_ground/water_32x32_a.png",
+      "kind": "tile",
+      "canvasPx": [
+        1024,
+        1024
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "metersXY": [
+        32,
+        32
+      ],
+      "repeat": "xy",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "cart_track_16x4_a",
+      "path": "03_roads/cart_track_16x4_a.png",
+      "kind": "strip",
+      "canvasPx": [
+        512,
+        128
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        512,
+        128
+      ],
+      "metersXY": [
+        16,
+        4
+      ],
+      "repeat": "x",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "cobbled_road_16x8_a",
+      "path": "03_roads/cobbled_road_16x8_a.png",
+      "kind": "strip",
+      "canvasPx": [
+        512,
+        256
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        512,
+        256
+      ],
+      "metersXY": [
+        16,
+        8
+      ],
+      "repeat": "x",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "dirt_road_16x8_a",
+      "path": "03_roads/dirt_road_16x8_a.png",
+      "kind": "strip",
+      "canvasPx": [
+        512,
+        256
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        512,
+        256
+      ],
+      "metersXY": [
+        16,
+        8
+      ],
+      "repeat": "x",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "footpath_16x2_a",
+      "path": "03_roads/footpath_16x2_a.png",
+      "kind": "strip",
+      "canvasPx": [
+        512,
+        64
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        512,
+        64
+      ],
+      "metersXY": [
+        16,
+        2
+      ],
+      "repeat": "x",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "junction_cobble_10x10_a",
+      "path": "03_roads/junction_cobble_10x10_a.png",
+      "kind": "patch",
+      "canvasPx": [
+        320,
+        320
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        320,
+        320
+      ],
+      "metersXY": [
+        10,
+        10
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "junction_dirt_10x10_a",
+      "path": "03_roads/junction_dirt_10x10_a.png",
+      "kind": "patch",
+      "canvasPx": [
+        320,
+        320
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        320,
+        320
+      ],
+      "metersXY": [
+        10,
+        10
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "chimney_1x1_a",
+      "path": "04_roofs/chimney_1x1_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        48,
+        48
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        32,
+        32
+      ],
+      "metersXY": [
+        1,
+        1
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "chimney_1x1_b",
+      "path": "04_roofs/chimney_1x1_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        48,
+        48
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        32,
+        32
+      ],
+      "metersXY": [
+        1,
+        1
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "clay_tile_16x16_a",
+      "path": "04_roofs/clay_tile_16x16_a.png",
+      "kind": "tile",
+      "canvasPx": [
+        512,
+        512
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        512,
+        512
+      ],
+      "metersXY": [
+        16,
+        16
+      ],
+      "repeat": "xy",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "dormer_2.5x2.5_a",
+      "path": "04_roofs/dormer_2.5x2.5_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        96,
+        96
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        80,
+        80
+      ],
+      "metersXY": [
+        2.5,
+        2.5
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "moss_patch_3.5x3.5_a",
+      "path": "04_roofs/moss_patch_3.5x3.5_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        128,
+        128
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        112,
+        112
+      ],
+      "metersXY": [
+        3.5,
+        3.5
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "patched_section_3.5x3.5_a",
+      "path": "04_roofs/patched_section_3.5x3.5_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        128,
+        128
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        112,
+        112
+      ],
+      "metersXY": [
+        3.5,
+        3.5
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "slate_16x16_a",
+      "path": "04_roofs/slate_16x16_a.png",
+      "kind": "tile",
+      "canvasPx": [
+        512,
+        512
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        512,
+        512
+      ],
+      "metersXY": [
+        16,
+        16
+      ],
+      "repeat": "xy",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "smoke_hole_1.5x1.5_a",
+      "path": "04_roofs/smoke_hole_1.5x1.5_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        64,
+        64
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        48,
+        48
+      ],
+      "metersXY": [
+        1.5,
+        1.5
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "thatch_16x16_a",
+      "path": "04_roofs/thatch_16x16_a.png",
+      "kind": "tile",
+      "canvasPx": [
+        512,
+        512
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        512,
+        512
+      ],
+      "metersXY": [
+        16,
+        16
+      ],
+      "repeat": "xy",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "thatch_ridge_16x1_a",
+      "path": "04_roofs/thatch_ridge_16x1_a.png",
+      "kind": "strip",
+      "canvasPx": [
+        512,
+        32
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        512,
+        32
+      ],
+      "metersXY": [
+        16,
+        1
+      ],
+      "repeat": "x",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "tile_ridge_16x1_a",
+      "path": "04_roofs/tile_ridge_16x1_a.png",
+      "kind": "strip",
+      "canvasPx": [
+        512,
+        32
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        512,
+        32
+      ],
+      "metersXY": [
+        16,
+        1
+      ],
+      "repeat": "x",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "wood_shingle_16x16_a",
+      "path": "04_roofs/wood_shingle_16x16_a.png",
+      "kind": "tile",
+      "canvasPx": [
+        512,
+        512
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        512,
+        512
+      ],
+      "metersXY": [
+        16,
+        16
+      ],
+      "repeat": "xy",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "barn_10x16_a",
+      "path": "05_buildings/barn_10x16_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        528,
+        336
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        512,
+        320
+      ],
+      "metersXY": [
+        16,
+        10
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "chapel_10x20_a",
+      "path": "05_buildings/chapel_10x20_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        656,
+        336
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        640,
+        320
+      ],
+      "metersXY": [
+        20,
+        10
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "house_10x20_a",
+      "path": "05_buildings/house_10x20_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        656,
+        336
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        640,
+        320
+      ],
+      "metersXY": [
+        20,
+        10
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "house_10x20_b",
+      "path": "05_buildings/house_10x20_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        656,
+        336
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        640,
+        320
+      ],
+      "metersXY": [
+        20,
+        10
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "house_6x8_a",
+      "path": "05_buildings/house_6x8_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        272,
+        208
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        256,
+        192
+      ],
+      "metersXY": [
+        8,
+        6
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "house_6x8_b",
+      "path": "05_buildings/house_6x8_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        272,
+        208
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        256,
+        192
+      ],
+      "metersXY": [
+        8,
+        6
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "house_7x10_a",
+      "path": "05_buildings/house_7x10_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        336,
+        240
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        320,
+        224
+      ],
+      "metersXY": [
+        10,
+        7
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "house_7x10_b",
+      "path": "05_buildings/house_7x10_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        336,
+        240
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        320,
+        224
+      ],
+      "metersXY": [
+        10,
+        7
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "house_8x12_a",
+      "path": "05_buildings/house_8x12_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        400,
+        272
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        384,
+        256
+      ],
+      "metersXY": [
+        12,
+        8
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "house_8x12_b",
+      "path": "05_buildings/house_8x12_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        400,
+        272
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        384,
+        256
+      ],
+      "metersXY": [
+        12,
+        8
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "house_8x12_c",
+      "path": "05_buildings/house_8x12_c.png",
+      "kind": "sprite",
+      "canvasPx": [
+        400,
+        272
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        384,
+        256
+      ],
+      "metersXY": [
+        12,
+        8
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "house_8x16_a",
+      "path": "05_buildings/house_8x16_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        528,
+        272
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        512,
+        256
+      ],
+      "metersXY": [
+        16,
+        8
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "house_8x16_b",
+      "path": "05_buildings/house_8x16_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        528,
+        272
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        512,
+        256
+      ],
+      "metersXY": [
+        16,
+        8
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "house_l_12x12_a",
+      "path": "05_buildings/house_l_12x12_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        400,
+        400
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        384,
+        384
+      ],
+      "metersXY": [
+        12,
+        12
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "house_l_12x12_b",
+      "path": "05_buildings/house_l_12x12_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        400,
+        400
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        384,
+        384
+      ],
+      "metersXY": [
+        12,
+        12
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "house_l_12x12_c",
+      "path": "05_buildings/house_l_12x12_c.png",
+      "kind": "sprite",
+      "canvasPx": [
+        400,
+        400
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        384,
+        384
+      ],
+      "metersXY": [
+        12,
+        12
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "inn_14x18_a",
+      "path": "05_buildings/inn_14x18_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        592,
+        464
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        576,
+        448
+      ],
+      "metersXY": [
+        18,
+        14
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "keep_24x24_a",
+      "path": "05_buildings/keep_24x24_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        784,
+        784
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        768,
+        768
+      ],
+      "metersXY": [
+        24,
+        24
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "market_hall_12x24_a",
+      "path": "05_buildings/market_hall_12x24_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        784,
+        400
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        768,
+        384
+      ],
+      "metersXY": [
+        24,
+        12
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "round_tower_8x8_a",
+      "path": "05_buildings/round_tower_8x8_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        272,
+        272
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        256,
+        256
+      ],
+      "metersXY": [
+        8,
+        8
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "stable_6x14_a",
+      "path": "05_buildings/stable_6x14_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        464,
+        208
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        448,
+        192
+      ],
+      "metersXY": [
+        14,
+        6
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "windmill_10x10_a",
+      "path": "05_buildings/windmill_10x10_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        336,
+        336
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        320,
+        320
+      ],
+      "metersXY": [
+        10,
+        10
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "autumn_tree_8x8_a",
+      "path": "06_trees/autumn_tree_8x8_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        272,
+        272
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        256,
+        256
+      ],
+      "metersXY": [
+        8,
+        8
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "autumn_tree_8x8_b",
+      "path": "06_trees/autumn_tree_8x8_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        272,
+        272
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        256,
+        256
+      ],
+      "metersXY": [
+        8,
+        8
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "bush_2.5x2.5_a",
+      "path": "06_trees/bush_2.5x2.5_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        96,
+        96
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        80,
+        80
+      ],
+      "metersXY": [
+        2.5,
+        2.5
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "bush_2x2_a",
+      "path": "06_trees/bush_2x2_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        80,
+        80
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        64,
+        64
+      ],
+      "metersXY": [
+        2,
+        2
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "bush_2x2_b",
+      "path": "06_trees/bush_2x2_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        80,
+        80
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        64,
+        64
+      ],
+      "metersXY": [
+        2,
+        2
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "bush_3x3_a",
+      "path": "06_trees/bush_3x3_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        112,
+        112
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        96,
+        96
+      ],
+      "metersXY": [
+        3,
+        3
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "dead_tree_8x8_a",
+      "path": "06_trees/dead_tree_8x8_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        272,
+        272
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        256,
+        256
+      ],
+      "metersXY": [
+        8,
+        8
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "dead_tree_8x8_b",
+      "path": "06_trees/dead_tree_8x8_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        272,
+        272
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        256,
+        256
+      ],
+      "metersXY": [
+        8,
+        8
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "forest_clump_24x24_a",
+      "path": "06_trees/forest_clump_24x24_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        784,
+        784
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        768,
+        768
+      ],
+      "metersXY": [
+        24,
+        24
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "forest_clump_24x24_b",
+      "path": "06_trees/forest_clump_24x24_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        784,
+        784
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        768,
+        768
+      ],
+      "metersXY": [
+        24,
+        24
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "forest_clump_24x24_c",
+      "path": "06_trees/forest_clump_24x24_c.png",
+      "kind": "sprite",
+      "canvasPx": [
+        784,
+        784
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        768,
+        768
+      ],
+      "metersXY": [
+        24,
+        24
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "leafy_tree_10x10_a",
+      "path": "06_trees/leafy_tree_10x10_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        336,
+        336
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        320,
+        320
+      ],
+      "metersXY": [
+        10,
+        10
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "leafy_tree_10x10_b",
+      "path": "06_trees/leafy_tree_10x10_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        336,
+        336
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        320,
+        320
+      ],
+      "metersXY": [
+        10,
+        10
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "leafy_tree_8x8_a",
+      "path": "06_trees/leafy_tree_8x8_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        272,
+        272
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        256,
+        256
+      ],
+      "metersXY": [
+        8,
+        8
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "leafy_tree_8x8_b",
+      "path": "06_trees/leafy_tree_8x8_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        272,
+        272
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        256,
+        256
+      ],
+      "metersXY": [
+        8,
+        8
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "leafy_tree_9x9_a",
+      "path": "06_trees/leafy_tree_9x9_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        304,
+        304
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        288,
+        288
+      ],
+      "metersXY": [
+        9,
+        9
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "leafy_tree_9x9_b",
+      "path": "06_trees/leafy_tree_9x9_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        304,
+        304
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        288,
+        288
+      ],
+      "metersXY": [
+        9,
+        9
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "pine_6x6_a",
+      "path": "06_trees/pine_6x6_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        208,
+        208
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        192,
+        192
+      ],
+      "metersXY": [
+        6,
+        6
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "pine_7x7_a",
+      "path": "06_trees/pine_7x7_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        240,
+        240
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        224,
+        224
+      ],
+      "metersXY": [
+        7,
+        7
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "pine_8x8_a",
+      "path": "06_trees/pine_8x8_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        272,
+        272
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        256,
+        256
+      ],
+      "metersXY": [
+        8,
+        8
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "barrels_crates_3x2_a",
+      "path": "07_props/barrels_crates_3x2_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        112,
+        80
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        96,
+        64
+      ],
+      "metersXY": [
+        3,
+        2
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "barrels_crates_3x2_b",
+      "path": "07_props/barrels_crates_3x2_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        112,
+        80
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        96,
+        64
+      ],
+      "metersXY": [
+        3,
+        2
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "barrels_crates_3x2_c",
+      "path": "07_props/barrels_crates_3x2_c.png",
+      "kind": "sprite",
+      "canvasPx": [
+        112,
+        80
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        96,
+        64
+      ],
+      "metersXY": [
+        3,
+        2
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "boat_6x2.5_a",
+      "path": "07_props/boat_6x2.5_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        208,
+        96
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        192,
+        80
+      ],
+      "metersXY": [
+        6,
+        2.5
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "boat_6x2.5_b",
+      "path": "07_props/boat_6x2.5_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        208,
+        96
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        192,
+        80
+      ],
+      "metersXY": [
+        6,
+        2.5
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "boulder_group_6x6_a",
+      "path": "07_props/boulder_group_6x6_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        208,
+        208
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        192,
+        192
+      ],
+      "metersXY": [
+        6,
+        6
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "boulder_group_6x6_b",
+      "path": "07_props/boulder_group_6x6_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        208,
+        208
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        192,
+        192
+      ],
+      "metersXY": [
+        6,
+        6
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "campfire_2x2_a",
+      "path": "07_props/campfire_2x2_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        80,
+        80
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        64,
+        64
+      ],
+      "metersXY": [
+        2,
+        2
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "cart_4x2_a",
+      "path": "07_props/cart_4x2_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        144,
+        80
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        128,
+        64
+      ],
+      "metersXY": [
+        4,
+        2
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "chest_1.5x1_a",
+      "path": "07_props/chest_1.5x1_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        64,
+        48
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        48,
+        32
+      ],
+      "metersXY": [
+        1.5,
+        1
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "flower_patch_3x2_a",
+      "path": "07_props/flower_patch_3x2_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        112,
+        80
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        96,
+        64
+      ],
+      "metersXY": [
+        3,
+        2
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "flower_patch_3x2_b",
+      "path": "07_props/flower_patch_3x2_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        112,
+        80
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        96,
+        64
+      ],
+      "metersXY": [
+        3,
+        2
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "flower_patch_3x2_c",
+      "path": "07_props/flower_patch_3x2_c.png",
+      "kind": "sprite",
+      "canvasPx": [
+        112,
+        80
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        96,
+        64
+      ],
+      "metersXY": [
+        3,
+        2
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "flower_patch_3x2_d",
+      "path": "07_props/flower_patch_3x2_d.png",
+      "kind": "sprite",
+      "canvasPx": [
+        112,
+        80
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        96,
+        64
+      ],
+      "metersXY": [
+        3,
+        2
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "fountain_5x5_a",
+      "path": "07_props/fountain_5x5_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        176,
+        176
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        160,
+        160
+      ],
+      "metersXY": [
+        5,
+        5
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "gate_11.5x3.5_a",
+      "path": "07_props/gate_11.5x3.5_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        384,
+        128
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        368,
+        112
+      ],
+      "metersXY": [
+        11.5,
+        3.5
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "haystack_3x3_a",
+      "path": "07_props/haystack_3x3_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        112,
+        112
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        96,
+        96
+      ],
+      "metersXY": [
+        3,
+        3
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "haystack_3x3_b",
+      "path": "07_props/haystack_3x3_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        112,
+        112
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        96,
+        96
+      ],
+      "metersXY": [
+        3,
+        3
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "headstones_5x4_a",
+      "path": "07_props/headstones_5x4_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        176,
+        144
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        160,
+        128
+      ],
+      "metersXY": [
+        5,
+        4
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "headstones_5x4_b",
+      "path": "07_props/headstones_5x4_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        176,
+        144
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        160,
+        128
+      ],
+      "metersXY": [
+        5,
+        4
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "headstones_5x4_c",
+      "path": "07_props/headstones_5x4_c.png",
+      "kind": "sprite",
+      "canvasPx": [
+        176,
+        144
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        160,
+        128
+      ],
+      "metersXY": [
+        5,
+        4
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "hedge_8x2_a",
+      "path": "07_props/hedge_8x2_a.png",
+      "kind": "strip",
+      "canvasPx": [
+        256,
+        64
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        256,
+        64
+      ],
+      "metersXY": [
+        8,
+        2
+      ],
+      "repeat": "x",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "lantern_post_1.5x1.5_a",
+      "path": "07_props/lantern_post_1.5x1.5_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        64,
+        64
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        48,
+        48
+      ],
+      "metersXY": [
+        1.5,
+        1.5
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "market_stall_5x4_a",
+      "path": "07_props/market_stall_5x4_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        176,
+        144
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        160,
+        128
+      ],
+      "metersXY": [
+        5,
+        4
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "market_stall_5x4_b",
+      "path": "07_props/market_stall_5x4_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        176,
+        144
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        160,
+        128
+      ],
+      "metersXY": [
+        5,
+        4
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "market_stall_5x4_c",
+      "path": "07_props/market_stall_5x4_c.png",
+      "kind": "sprite",
+      "canvasPx": [
+        176,
+        144
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        160,
+        128
+      ],
+      "metersXY": [
+        5,
+        4
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "palisade_16x2_a",
+      "path": "07_props/palisade_16x2_a.png",
+      "kind": "strip",
+      "canvasPx": [
+        512,
+        64
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        512,
+        64
+      ],
+      "metersXY": [
+        16,
+        2
+      ],
+      "repeat": "x",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "pier_16x3_a",
+      "path": "07_props/pier_16x3_a.png",
+      "kind": "strip",
+      "canvasPx": [
+        512,
+        96
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        512,
+        96
+      ],
+      "metersXY": [
+        16,
+        3
+      ],
+      "repeat": "x",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "rock_1x1_a",
+      "path": "07_props/rock_1x1_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        48,
+        48
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        32,
+        32
+      ],
+      "metersXY": [
+        1,
+        1
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "rock_1x1_b",
+      "path": "07_props/rock_1x1_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        48,
+        48
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        32,
+        32
+      ],
+      "metersXY": [
+        1,
+        1
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "rock_2x2_a",
+      "path": "07_props/rock_2x2_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        80,
+        80
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        64,
+        64
+      ],
+      "metersXY": [
+        2,
+        2
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "rock_2x2_b",
+      "path": "07_props/rock_2x2_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        80,
+        80
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        64,
+        64
+      ],
+      "metersXY": [
+        2,
+        2
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "rock_3x3_a",
+      "path": "07_props/rock_3x3_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        112,
+        112
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        96,
+        96
+      ],
+      "metersXY": [
+        3,
+        3
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "rock_3x3_b",
+      "path": "07_props/rock_3x3_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        112,
+        112
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        96,
+        96
+      ],
+      "metersXY": [
+        3,
+        3
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "scarecrow_2x2_a",
+      "path": "07_props/scarecrow_2x2_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        80,
+        80
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        64,
+        64
+      ],
+      "metersXY": [
+        2,
+        2
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "signpost_2x1_a",
+      "path": "07_props/signpost_2x1_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        80,
+        48
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        64,
+        32
+      ],
+      "metersXY": [
+        2,
+        1
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "statue_3x3_a",
+      "path": "07_props/statue_3x3_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        112,
+        112
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        96,
+        96
+      ],
+      "metersXY": [
+        3,
+        3
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "stone_bridge_end_4x10_a",
+      "path": "07_props/stone_bridge_end_4x10_a.png",
+      "kind": "cap",
+      "canvasPx": [
+        128,
+        320
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        128,
+        320
+      ],
+      "metersXY": [
+        4,
+        10
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "stone_bridge_middle_8x10_a",
+      "path": "07_props/stone_bridge_middle_8x10_a.png",
+      "kind": "strip",
+      "canvasPx": [
+        256,
+        320
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        256,
+        320
+      ],
+      "metersXY": [
+        8,
+        10
+      ],
+      "repeat": "x",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "stone_wall_16x3_a",
+      "path": "07_props/stone_wall_16x3_a.png",
+      "kind": "strip",
+      "canvasPx": [
+        512,
+        96
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        512,
+        96
+      ],
+      "metersXY": [
+        16,
+        3
+      ],
+      "repeat": "x",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "tent_5x4_a",
+      "path": "07_props/tent_5x4_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        176,
+        144
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        160,
+        128
+      ],
+      "metersXY": [
+        5,
+        4
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "tent_5x4_b",
+      "path": "07_props/tent_5x4_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        176,
+        144
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        160,
+        128
+      ],
+      "metersXY": [
+        5,
+        4
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "vegetable_bed_5x3_a",
+      "path": "07_props/vegetable_bed_5x3_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        176,
+        112
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        160,
+        96
+      ],
+      "metersXY": [
+        5,
+        3
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "vegetable_bed_5x3_b",
+      "path": "07_props/vegetable_bed_5x3_b.png",
+      "kind": "sprite",
+      "canvasPx": [
+        176,
+        112
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        160,
+        96
+      ],
+      "metersXY": [
+        5,
+        3
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "wall_tower_7.5x7.5_a",
+      "path": "07_props/wall_tower_7.5x7.5_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        256,
+        256
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        240,
+        240
+      ],
+      "metersXY": [
+        7.5,
+        7.5
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "well_3x3_a",
+      "path": "07_props/well_3x3_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        112,
+        112
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        96,
+        96
+      ],
+      "metersXY": [
+        3,
+        3
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "wood_bridge_end_4x10_a",
+      "path": "07_props/wood_bridge_end_4x10_a.png",
+      "kind": "cap",
+      "canvasPx": [
+        128,
+        320
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        128,
+        320
+      ],
+      "metersXY": [
+        4,
+        10
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "wood_bridge_middle_8x10_a",
+      "path": "07_props/wood_bridge_middle_8x10_a.png",
+      "kind": "strip",
+      "canvasPx": [
+        256,
+        320
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        256,
+        320
+      ],
+      "metersXY": [
+        8,
+        10
+      ],
+      "repeat": "x",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "wooden_fence_8x1_a",
+      "path": "07_props/wooden_fence_8x1_a.png",
+      "kind": "strip",
+      "canvasPx": [
+        256,
+        32
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        256,
+        32
+      ],
+      "metersXY": [
+        8,
+        1
+      ],
+      "repeat": "x",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "woodpile_4x2_a",
+      "path": "07_props/woodpile_4x2_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        144,
+        80
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        128,
+        64
+      ],
+      "metersXY": [
+        4,
+        2
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "top_left",
+      "tint": false,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "border_corner_7.5x7.5_a",
+      "path": "08_game/border_corner_7.5x7.5_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        256,
+        256
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        240,
+        240
+      ],
+      "metersXY": [
+        7.5,
+        7.5
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": true,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "boundary_16x2_a",
+      "path": "08_game/boundary_16x2_a.png",
+      "kind": "strip",
+      "canvasPx": [
+        512,
+        64
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        512,
+        64
+      ],
+      "metersXY": [
+        16,
+        2
+      ],
+      "repeat": "x",
+      "rotate": true,
+      "lighting": "overhead",
+      "tint": true,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "compass_rose_15.5x15.5_a",
+      "path": "08_game/compass_rose_15.5x15.5_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        512,
+        512
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        496,
+        496
+      ],
+      "metersXY": [
+        15.5,
+        15.5
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": true,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "dungeon_cage_7.5x7.5_a",
+      "path": "08_game/dungeon_cage_7.5x7.5_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        256,
+        256
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        240,
+        240
+      ],
+      "metersXY": [
+        7.5,
+        7.5
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": true,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "flag_stand_3.5x3.5_a",
+      "path": "08_game/flag_stand_3.5x3.5_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        128,
+        128
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        112,
+        112
+      ],
+      "metersXY": [
+        3.5,
+        3.5
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": true,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "fog_32x32_a",
+      "path": "08_game/fog_32x32_a.png",
+      "kind": "tile",
+      "canvasPx": [
+        1024,
+        1024
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "metersXY": [
+        32,
+        32
+      ],
+      "repeat": "xy",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": true,
+      "greyscale": false,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "supply_cache_3.5x3.5_a",
+      "path": "08_game/supply_cache_3.5x3.5_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        128,
+        128
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        112,
+        112
+      ],
+      "metersXY": [
+        3.5,
+        3.5
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": true,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "team_base_11.5x11.5_a",
+      "path": "08_game/team_base_11.5x11.5_a.png",
+      "kind": "sprite",
+      "canvasPx": [
+        384,
+        384
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        368,
+        368
+      ],
+      "metersXY": [
+        11.5,
+        11.5
+      ],
+      "repeat": "none",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": true,
+      "greyscale": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "cloud_shadow_32x32_a",
+      "path": "09_finish/cloud_shadow_32x32_a.png",
+      "kind": "tile",
+      "canvasPx": [
+        1024,
+        1024
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        1024,
+        1024
+      ],
+      "metersXY": [
+        32,
+        32
+      ],
+      "repeat": "xy",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "greyscale": true,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "paper_64x64_a",
+      "path": "09_finish/paper_64x64_a.png",
+      "kind": "tile",
+      "canvasPx": [
+        2048,
+        2048
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "metersXY": [
+        64,
+        64
+      ],
+      "repeat": "xy",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "greyscale": true,
+      "paddingPx": 0,
+      "anchor": "center"
+    },
+    {
+      "id": "watercolour_64x64_a",
+      "path": "09_finish/watercolour_64x64_a.png",
+      "kind": "tile",
+      "canvasPx": [
+        2048,
+        2048
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "metersXY": [
+        64,
+        64
+      ],
+      "repeat": "xy",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "greyscale": true,
+      "paddingPx": 0,
+      "anchor": "center"
+    }
+  ]
+}

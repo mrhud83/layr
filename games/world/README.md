@@ -65,10 +65,12 @@ npm run build && NODE_USE_ENV_PROXY=1 node tools/app-shots.mjs -73.9665 40.7812 
 
 Map data: © OpenStreetMap contributors, under the Open Database Licence, served as OpenMapTiles squares by OpenFreeMap (the app), and Overture Maps Foundation (the study tools). The sample file and the test square are derived from it. The app shows the credit on the play screen whenever the world is up.
 
-## Hand-drawn study
+## The illustrated map
 
-`src/sketch.js` paints the same scene from straight above in ink and watercolour on a 2D canvas, all in code. Nothing in the app uses it yet; it exists to judge the look.
+`src/plates.js` assembles the same scene from straight above out of the Woodland Pen plates in `games/art/woodland` (136 illustrated pieces at 32 pixels to a metre, with their own `manifest.json` and notes). It draws no art itself: it lays ground tiles, runs road and bank strips along the real lines, fits a house plate to each real building or cuts roof material to its shape, plants the trees and lays one shared shadow. `layout()` decides once what goes where; `paint()` draws any square of it, so a map can be painted and kept a piece at a time.
 
 ```bash
-node tools/sketch-shots.mjs <scene.json> <out.jpg> [realm|waste] [width] [height] [pixels per metre] [centre x] [centre y]
+node tools/plates-shots.mjs <scene.json> <out.jpg> [width] [height] [pixels per metre] [centre x] [centre y] [game]
 ```
+
+`builder/` is a browser page that tries out the controls: one finger moves the map, two zoom, a tap picks up a house, tree or prop to move, turn, resize, copy or remove, a tray drops new pieces, and a tapped street can be widened, resurfaced or turned into water. It needs `plates.js`, a `scene.json` from `tools/area.mjs` and the plates packed as `art.json` beside it. Nothing in the iPhone app uses the illustrated map yet.
