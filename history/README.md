@@ -2,6 +2,11 @@
 
 Open it anywhere: it finds the most powerful true story about the exact spot you're standing on, tells it (read or listen), and keeps it. Over time "Your world" fills with the stories hidden around the places you know.
 
+## Two ways to run it
+
+- **Claude artifact (easiest, what Mike tests with):** `npm run build:artifact` builds `artifact-dist/`, which is uploaded as a private claude.ai artifact. It uses the viewer's own Claude sign-in through the artifact's `sample` capability (with web search) and the `tts` capability for the voice, so there is no API key. The frame can't read GPS, so you type the place once. Swapped-in modules: `src/*-artifact.js`.
+- **Web app on a Cloudflare Worker:** below. Real GPS, your API key on the server, password protected.
+
 ## How it's put together
 
 - `public/` — the app's page and styles. `src/` is built into `public/app.js` (not committed).

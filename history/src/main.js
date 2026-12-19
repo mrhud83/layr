@@ -1,5 +1,5 @@
 import { store, storyKey } from "./store.js";
-import { getPosition, reverseGeocode, nearbyWikipedia, formatDistance, distanceM } from "./place.js";
+import { getPosition, reverseGeocode, nearbyWikipedia, formatDistance, distanceM, forgetPlace } from "./place.js";
 import { hunt, write, ERAS, describeError } from "./claude.js";
 import { speaker } from "./speech.js";
 
@@ -37,6 +37,20 @@ function boot() {
   renderEras();
   $("#settingsBtn").addEventListener("click", openSettings);
   $("#worldBtn").addEventListener("click", openWorld);
+  if (forgetPlace) {
+    // Artifact build: the place is typed, so let the person change it.
+    const change = () => {
+      closeSheets();
+      forgetPlace();
+      state.cell = null;
+      state.current = null;
+      start();
+    };
+    $("#placeLabel").classList.add("tappable");
+    $("#placeLabel").addEventListener("click", change);
+    $("#changePlace").hidden = false;
+    $("#changePlace").addEventListener("click", change);
+  }
   document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => closeSheets()));
   $("#welcomeBegin").addEventListener("click", () => {
     store.welcomed = true;
@@ -341,14 +355,18 @@ async function share(story) {
   const lines = [story.title, "", story.fact, "", [story.where, story.when].filter(Boolean).join(" · ")];
   if (safeUrl(story.sources?.[0]?.url)) lines.push("", safeUrl(story.sources[0].url));
   const text = lines.join("\n");
-  try {
-    if (navigator.share) await navigator.share({ title: story.title, text });
-    else {
-      await navigator.clipboard.writeText(entry?.text ? `${text}\n\n${entry.text}` : text);
-      toast("Copied");
+  if (navigator.share) {
+    try {
+      return await navigator.share({ title: story.title, text });
+    } catch (e) {
+      if (e?.name === "AbortError") return; // share sheet dismissed
     }
+  }
+  try {
+    await navigator.clipboard.writeText(entry?.text ? `${text}\n\n${entry.text}` : text);
+    toast("Copied — paste it anywhere");
   } catch {
-    /* share sheet dismissed */
+    toast("Couldn't copy here");
   }
 }
 

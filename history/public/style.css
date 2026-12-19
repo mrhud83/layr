@@ -238,3 +238,5 @@ input[type="password"], input[type="text"] {
 @keyframes breathe { 0%, 100% { opacity: 0.3; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1); } }
 @keyframes twinkle { from { opacity: 0; r: 0; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+.place.tappable { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 4px; }

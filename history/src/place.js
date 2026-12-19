@@ -1,6 +1,9 @@
 // Where am I, and what do the free public sources already know about it?
 // These are starting points for Claude's research, not the stories themselves.
 
+// The web build reads real GPS, so there is no typed place to forget.
+export const forgetPlace = null;
+
 export function getPosition() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error("Location isn't available on this device."));
