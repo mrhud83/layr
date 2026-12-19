@@ -92,6 +92,22 @@ function boot() {
 }
 function fail(why) { if (!failed) { failed = true; say({ t: "failed", why: String(why) }); } }
 
+// ---- pictures of real surfaces ------------------------------------------------------------------
+// Small photographs and paintings of grass, cobbles, plaster, roof tiles and the like, carried
+// in the app beside this script (games/world/art). Any that fail to load are simply left out
+// and that surface is painted by code instead.
+const ART = ["grass", "leaves", "dirt", "cobbles", "plaster", "timber", "tiles", "ash", "mud", "cracked", "asphalt", "stained", "rust"];
+let art = null;
+function loadArt() {
+  const out = {};
+  return Promise.all(ART.map((name) => new Promise((done) => {
+    const img = new Image();
+    img.onload = () => { out[name] = img; done(); };
+    img.onerror = () => done();
+    img.src = `${name}.jpg`;
+  }))).then(() => out);
+}
+
 // ---- building the world ------------------------------------------------------------------------
 async function build(at) {
   building = true;
@@ -102,13 +118,14 @@ async function build(at) {
       const layers = await loadArea(cfg.origin, HALF, fetch, at);
       scene = makeScene(layers, HALF);
     }
+    art ||= await loadArt();
     const t1 = performance.now();
     let made = null;
     // Too much for this phone? Step down and try again rather than give up.
     for (const name of Object.keys(TIERS).slice(Object.keys(TIERS).indexOf(tierName))) {
       try {
         const q = TIERS[name];
-        made = buildWorld(scene, LOOKS[cfg.theme] || "fantasy", { groundSize: q.ground, shadowSize: q.shadow, treeDetail: q.trees, chunk: 130 });
+        made = buildWorld(scene, LOOKS[cfg.theme] || "fantasy", { groundSize: q.ground, shadowSize: q.shadow, treeDetail: q.trees, chunk: 130, art });
         if (name !== tierName) setTier(name);
         break;
       } catch (e) { if (name === "low") throw e; }

@@ -12,7 +12,7 @@ const [lng, lat, out = "shots", heading = "20"] = process.argv.slice(2);
 const root = path.resolve(import.meta.dirname, "../../ios/LayrGames/World");
 const server = http.createServer((req, res) => {
   const file = path.join(root, path.basename(new URL(req.url, "http://x").pathname));
-  fs.readFile(file, (err, buf) => { res.writeHead(err ? 404 : 200, { "content-type": file.endsWith(".js") ? "text/javascript" : "text/html" }); res.end(err ? "" : buf); });
+  fs.readFile(file, (err, buf) => { res.writeHead(err ? 404 : 200, { "content-type": file.endsWith(".js") ? "text/javascript" : file.endsWith(".jpg") ? "image/jpeg" : "text/html" }); res.end(err ? "" : buf); });
 }).listen(0);
 fs.mkdirSync(out, { recursive: true });
 

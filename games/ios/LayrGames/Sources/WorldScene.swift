@@ -164,10 +164,11 @@ private final class Ear: NSObject, WKScriptMessageHandler {
 /// Hands the page and its script to the web view straight out of the app.
 final class WorldFiles: NSObject, WKURLSchemeHandler {
     static let scheme = "layr-world"
-    private static let types = ["world.html": "text/html", "world.js": "text/javascript"]
+    private static let types = ["html": "text/html", "js": "text/javascript", "jpg": "image/jpeg"]
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
-        guard let url = task.request.url, let type = WorldFiles.types[url.lastPathComponent],
+        // Only files that sit directly in the World folder, by name.
+        guard let url = task.request.url, let type = WorldFiles.types[url.pathExtension],
               let file = Bundle.main.url(forResource: "World", withExtension: nil)?.appendingPathComponent(url.lastPathComponent),
               let data = try? Data(contentsOf: file) else {
             task.didFailWithError(URLError(.fileDoesNotExist))

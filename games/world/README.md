@@ -56,7 +56,7 @@ npm run build && NODE_USE_ENV_PROXY=1 node tools/app-shots.mjs -73.9665 40.7812 
 
 ## What this is not, yet
 
-- **Not final art.** Every house, tree and car here is built from simple shapes by code. Modelled pieces (a few house types, trees, props per world) would slot into the same places and lift the look a long way.
+- **Not final art.** The surfaces are real: photographed grass, earth and asphalt and painted cobbles, plaster and roof tiles from public-domain packs (`art/CREDITS.md`). The shapes are not: every house, tree and car is still built from simple shapes by code. Modelled houses, trees and props from the same packs are the next step.
 - **Not measured on a phone.** It has been drawn on a server with no graphics card and in the iPhone simulator. Frame rate, heat and battery on a real iPhone are unknown. The app picks a level of detail from the phone's memory and steps down by itself if it cannot keep up.
 - **Needs a signal when the game starts.** The map data is fetched then. With no signal, or on a phone that cannot draw it, the app stays on Apple's map.
 - **Only as good as the map data.** Houses and roads are well covered in towns. Single trees mostly are not recorded, so garden trees are plausible, not true. The app does not use the aerial-picture trick: that needs a picture source whose terms allow it everywhere.

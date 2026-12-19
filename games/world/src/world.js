@@ -44,6 +44,7 @@ export const THEMES = {
     trunk: 0x4a3524, leaf: [0x2a5527, 0x35692f, 0x437a34, 0x244a33, 0x4f7f38, 0x2f6048], accent: [0xb98a34, 0x9a4a30, 0xc4a04a], accentShare: 0.035,
     glow: 0xffb35c, bloom: 0.55,
     rivers: true,          // the big roads run with water; the lanes stay lanes
+    detail: { grass: ["grass", 9], wood: ["leaves", 10], trail: ["dirt", 6], road: ["cobbles", 6.5] },
   },
   // After the end: flat sick light, ash, dead trees, roofs fallen in.
   apocalypse: {
@@ -57,11 +58,12 @@ export const THEMES = {
     wall: [0x8f8c80, 0x7a776c, 0x9a9484, 0x6c675c, 0x857a6a], roof: [0x3a3936, 0x5a3d2c, 0x44423c, 0x2e2d2b, 0x4d4638],
     trunk: 0x2b2622, leaf: [0x4d4a2c, 0x5a5232, 0x3f3d28], accent: [0x6a4a2a], accentShare: 0.1,
     glow: 0xff7a2a, bloom: 0.45,
+    detail: { grass: ["ash", 11], wood: ["mud", 10], trail: ["cracked", 7], road: ["asphalt", 13] },
   },
 };
 
 // ---- painting the ground -----------------------------------------------------------------------
-function paintGround(scene, T, name, size) {
+function paintGround(scene, T, name, size, art = {}) {
   const S = size, half = scene.half, k = S / (2 * half);
   const cv = document.createElement("canvas");
   cv.width = cv.height = S;
@@ -216,7 +218,7 @@ function paintGround(scene, T, name, size) {
         }
         dots(tc, 5000, [0x4a4a2a, 0x5a5632], 0.3 * k, 1.1 * k, 0.5);                       // weeds coming through
       } else {
-        tc.fillStyle = cobbles(); tc.fillRect(0, 0, S, S);
+        if (!art.cobbles) { tc.fillStyle = cobbles(); tc.fillRect(0, 0, S, S); }
       }
     });
   }
@@ -255,6 +257,19 @@ function paintGround(scene, T, name, size) {
     m.lineCap = m.lineJoin = "round"; m.fillStyle = m.strokeStyle = "#fff";
     wet(m, 0.2);
   }
+  // Which kind of ground is where, for the close-up surface pictures: red road, green trail,
+  // blue woodland floor, white water (none), black everything else (grass).
+  const kinds = document.createElement("canvas");
+  kinds.width = kinds.height = 1024;
+  {
+    const m = kinds.getContext("2d");
+    m.fillStyle = "#000"; m.fillRect(0, 0, 1024, 1024);
+    m.scale(1024 / S, 1024 / S); m.lineCap = m.lineJoin = "round";
+    m.fillStyle = "#00f"; traceOn(m, scene.wood); m.fill("evenodd");
+    m.strokeStyle = "#0f0"; strokes(m, trails);
+    m.strokeStyle = "#f00"; strokes(m, kind("road")); if (!T.rivers) strokes(m, mains);
+    m.fillStyle = m.strokeStyle = "#fff"; wet(m);
+  }
   spare.width = spare.height = 1;          // hand the memory back
 
   // A dark pool under every tree.
@@ -264,30 +279,40 @@ function paintGround(scene, T, name, size) {
     g.addColorStop(0, `rgba(0,0,0,${kind ? 0.42 : 0.3})`); g.addColorStop(1, "rgba(0,0,0,0)");
     c.fillStyle = g; c.fillRect(X(x) - R, Y(y) - R, R * 2, R * 2);
   }
-  return { canvas: cv, X, Y, k, ctx: c, wetMask, wet: scene.water.length + streams.length > 0 };
+  return { canvas: cv, X, Y, k, ctx: c, wetMask, kinds, wet: scene.water.length + streams.length > 0 };
 }
 
 // ---- textures for walls and roofs --------------------------------------------------------------
 /// Two bays side by side, one storey tall: a wall with a window in each. The second
 /// canvas says which parts give off light.
-function wallTextures(name) {
+function wallTextures(name, art = {}) {
   const W = 512, H = 256, col = document.createElement("canvas"), lit = document.createElement("canvas");
   col.width = lit.width = W; col.height = lit.height = H;
   const c = col.getContext("2d"), e = lit.getContext("2d"), r = rng(3);
   e.fillStyle = "#000"; e.fillRect(0, 0, W, H);
   if (name === "fantasy") {
     c.fillStyle = "#ffffff"; c.fillRect(0, 0, W, H);
+    if (art.plaster) { c.drawImage(art.plaster, 0, 0, 256, 256); c.drawImage(art.plaster, 256, 0, 256, 256); c.fillStyle = "rgba(255,255,255,0.42)"; c.fillRect(0, 0, W, H); }
     for (let i = 0; i < 2600; i++) { c.fillStyle = `rgba(${90 + r() * 60},${70 + r() * 50},${40 + r() * 40},${r() * 0.07})`; c.fillRect(r() * W, r() * H, 2 + r() * 14, 1 + r() * 5); }
     // Stone footing.
     c.fillStyle = "rgba(96,90,82,0.9)"; c.fillRect(0, H - 54, W, 54);
-    for (let y = H - 54; y < H; y += 18) for (let x = (y / 18) % 2 ? -20 : 0; x < W; x += 40) {
+    if (art.cobbles) { for (const x of [0, 170, 340]) c.drawImage(art.cobbles, 0, 0, 512, 162, x, H - 54, 172, 54); }
+    else for (let y = H - 54; y < H; y += 18) for (let x = (y / 18) % 2 ? -20 : 0; x < W; x += 40) {
       c.fillStyle = `rgba(${150 + r() * 60},${140 + r() * 55},${125 + r() * 50},0.55)`; c.fillRect(x + 1.5, y + 1.5, 37, 15);
     }
     // Timber frame.
-    c.fillStyle = "#3a2a1c";
+    // Beams: painted wood where there is a picture of it, plain dark brown otherwise.
+    let beam = "#3a2a1c";
+    if (art.timber) {
+      const t = document.createElement("canvas"); t.width = 256; t.height = 96;
+      const tc = t.getContext("2d");
+      tc.drawImage(art.timber, 0, 190, 512, 180, 0, 0, 256, 96); tc.fillStyle = "rgba(20,10,4,0.45)"; tc.fillRect(0, 0, 256, 96);
+      beam = c.createPattern(t, "repeat");
+    }
+    c.fillStyle = beam;
     for (const x of [0, 248, 256, 504]) c.fillRect(x, 0, 8, H - 54);
     c.fillRect(0, 0, W, 9); c.fillRect(0, H - 62, W, 9); c.fillRect(0, 96, W, 6);
-    c.save(); c.strokeStyle = "#3a2a1c"; c.lineWidth = 7;
+    c.save(); c.strokeStyle = beam; c.lineWidth = 7;
     c.beginPath(); c.moveTo(8, 96); c.lineTo(70, 9); c.moveTo(504, 96); c.lineTo(442, 9); c.stroke(); c.restore();
     // Windows: the left one lit, the right one dark.
     for (const [x, on] of [[90, true], [346, false]]) {
@@ -300,6 +325,7 @@ function wallTextures(name) {
     }
   } else {
     c.fillStyle = "#e8e6de"; c.fillRect(0, 0, W, H);
+    if (art.stained) { c.drawImage(art.stained, 0, 0, 256, 256); c.drawImage(art.stained, 256, 0, 256, 256); c.fillStyle = "rgba(232,230,222,0.3)"; c.fillRect(0, 0, W, H); }
     for (let y = 0; y < H; y += 16) { c.fillStyle = `rgba(0,0,0,${0.06 + r() * 0.08})`; c.fillRect(0, y, W, 2); }           // siding
     for (let i = 0; i < 90; i++) {                                                                                         // streaks down from the top
       const x = r() * W, w = 3 + r() * 22, g = c.createLinearGradient(0, 0, 0, 120 + r() * 136);
@@ -321,11 +347,20 @@ function wallTextures(name) {
   return [col, lit];
 }
 
-function roofTexture(name) {
+function roofTexture(name, art = {}) {
   const S = 256, cv = document.createElement("canvas");
   cv.width = cv.height = S;
   const c = cv.getContext("2d"), r = rng(8);
-  if (name === "fantasy") {
+  if (name === "fantasy" && art.tiles) {
+    // Painted clay tiles, taken to grey so each roof can be its own colour.
+    c.drawImage(art.tiles, 0, 0, S, S);
+    const im = c.getImageData(0, 0, S, S), d = im.data;
+    let mean = 0;
+    for (let i = 0; i < d.length; i += 4) mean += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+    mean /= d.length / 4;
+    for (let i = 0; i < d.length; i += 4) { const v = Math.min(255, ((d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / mean) * 170); d[i] = d[i + 1] = d[i + 2] = v; }
+    c.putImageData(im, 0, 0);
+  } else if (name === "fantasy") {
     c.fillStyle = "#8a8a8a"; c.fillRect(0, 0, S, S);
     const row = 20, w = 26;
     for (let y = -row; y < S + row; y += row) for (let x = (Math.round(y / row) % 2) * (w / 2) - w; x < S + w; x += w) {
@@ -336,6 +371,7 @@ function roofTexture(name) {
     }
   } else {
     c.fillStyle = "#b8b4aa"; c.fillRect(0, 0, S, S);
+    if (art.rust) { c.drawImage(art.rust, 0, 0, S, S); c.fillStyle = "rgba(210,200,185,0.45)"; c.fillRect(0, 0, S, S); }
     for (let x = 0; x < S; x += 32) { c.fillStyle = "rgba(0,0,0,0.28)"; c.fillRect(x, 0, 3, S); c.fillStyle = "rgba(255,255,255,0.08)"; c.fillRect(x + 3, 0, 3, S); }
     for (let i = 0; i < 500; i++) { c.fillStyle = `rgba(${90 + r() * 70},${40 + r() * 30},${15 + r() * 15},${r() * 0.4})`; c.beginPath(); c.ellipse(r() * S, r() * S, 2 + r() * 22, 2 + r() * 12, r() * 3, 0, 7); c.fill(); }
     // Holes, cut right through.
@@ -394,15 +430,16 @@ export function buildWorld(scene, name, opts = {}) {
   const half = scene.half;
 
   // Ground.
-  const ground = paintGround(scene, T, name, opts.groundSize || 4096);
+  const art = opts.art || {};
+  const ground = paintGround(scene, T, name, opts.groundSize || 4096, art);
   const glows = [];           // points of light: painted on the ground and hung in the air
 
   // ---- houses ----
   const BAY = 3.2, STOREY = 3.0;
-  const [wallCol, wallLit] = wallTextures(name);
+  const [wallCol, wallLit] = wallTextures(name, art);
   const wallMat = new THREE.MeshStandardMaterial({ map: tex(wallCol), vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
   if (!apoc) { wallMat.emissiveMap = tex(wallLit); wallMat.emissive = new THREE.Color(0xffb25a); wallMat.emissiveIntensity = 2.6; }
-  const roofMat = new THREE.MeshStandardMaterial({ map: tex(roofTexture(name)), vertexColors: true, roughness: apoc ? 0.8 : 0.72, metalness: apoc ? 0.25 : 0, side: THREE.DoubleSide, alphaTest: apoc ? 0.5 : 0 });
+  const roofMat = new THREE.MeshStandardMaterial({ map: tex(roofTexture(name, art)), vertexColors: true, roughness: apoc ? 0.8 : 0.72, metalness: apoc ? 0.25 : 0, side: THREE.DoubleSide, alphaTest: apoc ? 0.5 : 0 });
   const walls = new Tris(), roofs = new Tris(), caps = new Tris();
   const clutter = [];        // small things at the foot of walls: bushes, or rubble
   const fallen = (g) => apoc && hash(g * 3.7 + 1) < 0.32;       // a third of the roofs are gone
@@ -449,12 +486,12 @@ export function buildWorld(scene, name, opts = {}) {
     const ridge = f.h + f.r * sag, A = f.a + (f.row ? 0.1 : o), B = f.b + o, eave = f.h - 0.22;
     const tint = rgb(T.roof[Math.floor(f.t * T.roof.length) % T.roof.length]);
     const dark = tint.map((v) => v * 0.8);
-    const slope = Math.hypot(B, ridge - eave);
+    const slope = Math.hypot(B, ridge - eave), lap = !apoc && art.tiles ? 4.6 : 2.4;       // metres one picture of roof covers
     for (const side of [1, -1]) {
       const m = Math.hypot(ridge - eave, B);
       const nor = [(vx * side * (ridge - eave)) / m, B / m, (-vy * side * (ridge - eave)) / m];
       roofs.quad(at(-A, side * B, eave), at(A, side * B, eave), at(A, 0, ridge), at(-A, 0, ridge), nor,
-        [0, 0], [(2 * A) / 2.4, 0], [(2 * A) / 2.4, slope / 2.4], [0, slope / 2.4], dark, dark, tint, tint);
+        [0, 0], [(2 * A) / lap, 0], [(2 * A) / lap, slope / lap], [0, slope / lap], dark, dark, tint, tint);
     }
     // The two end walls, up into the point of the roof.
     const wt = rgb(T.wall[Math.floor(f.t * 7.3 * T.wall.length) % T.wall.length], 0.9);
@@ -646,7 +683,9 @@ export function buildWorld(scene, name, opts = {}) {
     }
   }
   const groundTex = tex(ground.canvas, false);
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(2 * half, 2 * half), new THREE.MeshStandardMaterial({ map: groundTex, roughness: 1 }));
+  const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, roughness: 1 });
+  surfaceDetail(groundMat, T, art, ground.kinds, 2 * half);
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(2 * half, 2 * half), groundMat);
   plane.rotation.x = -Math.PI / 2; plane.receiveShadow = true;
   root.add(plane);
   // Beyond the edge of what was fetched: plain ground running off into the haze.
@@ -674,6 +713,44 @@ export function buildWorld(scene, name, opts = {}) {
   root.add(sun, sun.target, new THREE.HemisphereLight(T.skyLight, T.groundLight, T.ambient));
 
   return { root, theme: T, fog: new THREE.FogExp2(T.fog, T.fogDensity) };
+}
+
+/// Close to, a painted ground goes soft. This lays repeating pictures of real surfaces (grass,
+/// cobbles, earth, leaf litter) over it, each kind where the map says that kind of ground is.
+/// The pictures change the grain of the ground, not its colour: the painting still decides that.
+function surfaceDetail(mat, T, art, kinds, metres) {
+  const want = Object.entries(T.detail || {}).map(([slot, [pic, span]]) => [slot, art[pic], span]);
+  if (want.some(([, img]) => !img)) return;
+  const u = { dKinds: { value: new THREE.CanvasTexture(kinds) }, dSize: { value: metres } };
+  for (const [slot, img, span] of want) {
+    const t = new THREE.Texture(img);
+    t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.needsUpdate = true;
+    // The picture's average colour, so it can be divided out.
+    const c = document.createElement("canvas"); c.width = c.height = 16;
+    const x = c.getContext("2d"); x.drawImage(img, 0, 0, 16, 16);
+    const d = x.getImageData(0, 0, 16, 16).data, lin = (v) => Math.pow(v / 255, 2.2), m = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) for (let q = 0; q < 3; q++) m[q] += lin(d[i + q]) / 256;
+    u[`d_${slot}`] = { value: t }; u[`m_${slot}`] = { value: new THREE.Vector3(...m) }; u[`s_${slot}`] = { value: span };
+  }
+  mat.userData.detail = u;
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+        uniform sampler2D dKinds, d_grass, d_wood, d_trail, d_road; uniform float dSize, s_grass, s_wood, s_trail, s_road; uniform vec3 m_grass, m_wood, m_trail, m_road;`)
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        {
+          vec3 kind = texture2D(dKinds, vMapUv).rgb; vec2 at = vMapUv * dSize;
+          // Grass at two sizes multiplied together, so it does not read as tiles from above.
+          vec3 det = (texture2D(d_grass, at / s_grass).rgb / m_grass) * mix(vec3(1.0), texture2D(d_grass, at / (s_grass * 4.3) + 0.37).rgb / m_grass, 0.6);
+          det = mix(det, texture2D(d_wood, at / s_wood).rgb / m_wood, kind.b);
+          det = mix(det, texture2D(d_trail, at / s_trail).rgb / m_trail, kind.g);
+          det = mix(det, texture2D(d_road, at / s_road).rgb / m_road, kind.r);
+          det = mix(det, vec3(1.0), kind.r * kind.g * kind.b);
+          det = mix(vec3(dot(det, vec3(0.3, 0.59, 0.11))), det, 0.45);       // mostly grain, a little of its own colour
+          diffuseColor.rgb *= clamp(det, 0.3, 2.0);
+        }`);
+  };
 }
 
 /// Give back everything a world (or any group) holds on the graphics card.
