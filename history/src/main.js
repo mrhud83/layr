@@ -3,12 +3,15 @@ import { getPosition, reverseGeocode, nearbyWikipedia, formatDistance, distanceM
 import { hunt, write, ERAS, describeError } from "./claude.js";
 import { speaker } from "./speech.js";
 
+// Links come from model output: only allow plain web links, never javascript: or data:.
+const safeUrl = (v) => { try { const u = new URL(v); return u.protocol === "https:" || u.protocol === "http:" ? u.href : null; } catch { return null; } };
 const $ = (s) => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
   const n = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (k === "class") n.className = v;
     else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else if (k === "href") { const u = safeUrl(v); if (u) n.setAttribute("href", u); }
     else if (v != null) n.setAttribute(k, v);
   }
   for (const k of kids.flat()) if (k != null) n.append(k.nodeType ? k : document.createTextNode(k));
@@ -343,7 +346,7 @@ function another() {
 async function share(story) {
   const entry = store.journalEntry(storyKey(story));
   const lines = [story.title, "", story.fact, "", [story.where, story.when].filter(Boolean).join(" · ")];
-  if (story.sources?.[0]) lines.push("", story.sources[0].url);
+  if (safeUrl(story.sources?.[0]?.url)) lines.push("", safeUrl(story.sources[0].url));
   const text = lines.join("\n");
   try {
     if (navigator.share) await navigator.share({ title: story.title, text });
