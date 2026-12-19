@@ -2,8 +2,7 @@
 import { store, storyKey } from "./store.js";
 import * as llm from "./llm.js";
 import { getGPS, labelFor, geocode, distanceM, formatDistance, directionsUrl } from "./place.js";
-import { ERAS, huntPrompt, writePrompt, chatIntro, illustratePrompt, mapPrompt, parseHunt } from "./prompts.js";
-import { coverSVG, cleanSVG, svgSrc } from "./art.js";
+import { ERAS, huntPrompt, writePrompt, chatIntro, mapPrompt, parseHunt } from "./prompts.js";
 import { drawMap } from "./map.js";
 import { speaker } from "./speech.js";
 
@@ -70,6 +69,14 @@ function boot() {
   renderEras();
   document.querySelectorAll(".tabbar button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
   $("#placeBtn").addEventListener("click", openPlaceSheet);
+  // Tab bar shrinks while scrolling down and expands again on the way up.
+  let lastY = 0;
+  addEventListener("scroll", () => {
+    const y = scrollY;
+    document.body.classList.toggle("scrolled", y > 24);
+    document.body.classList.toggle("shrink", y > lastY && y > 80);
+    lastY = y;
+  }, { passive: true });
   wirePlaceSheet();
 
   const known = store.place;
@@ -102,8 +109,6 @@ function setPlace(place) {
   state.cellId = store.cellId(place.lat, place.lon);
   state.cell = store.getCell(state.cellId) || { place: place.label, lat: place.lat, lon: place.lon, stories: [], art: {}, map: null };
   state.open = null;
-  $("#placeName").textContent = state.cell.place || place.label;
-  $("#placeBtn").hidden = false;
   bigMap = null;
   render();
   if (!state.cell.stories.length) hunt();
@@ -148,7 +153,6 @@ async function hunt(era = state.era) {
       .filter((s) => s.key && !known.has(s.key));
     state.cell = { ...state.cell, place: state.cell.place || found.place || state.place.label, stories: [...state.cell.stories, ...fresh], ts: Date.now() };
     store.putCell(state.cellId, state.cell);
-    $("#placeName").textContent = state.cell.place;
     if (!fresh.length) state.error = era ? "Nothing in this era cleared the bar here. Try another era." : "No new stories cleared the bar this time.";
   } catch (err) {
     state.error = llm.describeError(err);
@@ -178,24 +182,6 @@ async function enrich() {
           state.cell.map = { features: Array.isArray(m?.features) ? m.features.slice(0, 20) : [] };
           store.putCell(cellId, state.cell);
           refreshMaps();
-        })
-        .catch(() => {}),
-    );
-  }
-  const need = state.cell.stories.filter((s) => !state.cell.art?.[s.key]);
-  for (let i = 0; i < need.length; i += 4) {
-    const batch = need.slice(i, i + 4);
-    jobs.push(
-      llm
-        .json(illustratePrompt(batch), {})
-        .then((r) => {
-          if (state.cellId !== cellId) return;
-          state.cell.art ||= {};
-          for (const it of r?.items || []) {
-            const svg = cleanSVG(it?.svg);
-            if (svg && batch.some((s) => s.key === it.key)) state.cell.art[it.key] = svg;
-          }
-          store.putCell(cellId, state.cell);
           refreshThumbs();
         })
         .catch(() => {}),
@@ -205,16 +191,22 @@ async function enrich() {
   state.enriching = false;
 }
 
-function artFor(s) {
-  return state.cell?.art?.[s.key] || store.entry(s.key)?.art || coverSVG(s.key, s.era);
-}
+// Thumbnails are small locator maps of where each story happened (photos
+// can't be loaded inside an artifact).
 function thumb(s, cls = "thumb") {
-  return el("div", { class: cls, "data-thumb": s.key }, el("img", { src: svgSrc(artFor(s)), alt: "", loading: "lazy" }));
+  const d = el("div", { class: cls, "data-thumb": s.key });
+  requestAnimationFrame(() => drawThumb(d, s));
+  return d;
+}
+function drawThumb(d, s) {
+  if (!d.isConnected) return;
+  if (s.lat == null) return d.classList.add("nomap");
+  drawMap(d, { here: null, stories: [s], features: state.cell?.map?.features || [], era: s.era, focus: s, compact: true, thumb: true });
 }
 function refreshThumbs() {
   document.querySelectorAll("[data-thumb]").forEach((d) => {
     const s = findStory(d.dataset.thumb);
-    if (s) d.querySelector("img").src = svgSrc(artFor(s));
+    if (s) drawThumb(d, s);
   });
 }
 function findStory(key) {
@@ -238,102 +230,99 @@ function setProgress(text) {
 
 function kicker(s) {
   const era = ERAS.find((e) => e.id === s.era)?.label;
-  return [s.when || era, formatDistance(s.distance_m)].filter(Boolean).join(" · ");
+  return s.when || era || "";
+}
+function metaLine(s) {
+  return [formatDistance(s.distance_m), s.where].filter(Boolean).join(" · ");
 }
 
-function actionIcons(s) {
-  const saveBtn = el("button", { class: "iconbtn", "aria-label": "Save", "aria-pressed": String(store.isSaved(s.key)) });
-  saveBtn.append(icon("save"));
-  saveBtn.addEventListener("click", (e) => {
+// The ••• button: a small glass menu with Save and Share, as in Apple News.
+function moreBtn(s) {
+  const b = el("button", { class: "more-btn", "aria-label": "More", "aria-haspopup": "menu" }, "•••");
+  b.addEventListener("click", (e) => {
     e.stopPropagation();
-    const on = store.toggleSaved({ ...pick(s), art: artFor(s) });
-    document.querySelectorAll(`[data-save="${CSS.escape(s.key)}"]`).forEach((b) => b.setAttribute("aria-pressed", String(on)));
-    saveBtn.setAttribute("aria-pressed", String(on));
-    toast(on ? "Saved" : "Removed from Saved");
-    if (state.tab === "saved") renderSaved();
+    openMenu(b, s);
   });
-  saveBtn.dataset.save = s.key;
-  const shareBtn = el("button", { class: "iconbtn", "aria-label": "Share" });
-  shareBtn.append(icon("share"));
-  shareBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    share(s);
-  });
-  return el("div", { class: "icons" }, saveBtn, shareBtn);
+  return b;
+}
+
+function openMenu(anchor, s) {
+  closeMenu();
+  const saved = store.isSaved(s.key);
+  const item = (label, iconName, fn) => {
+    const b = el("button", { role: "menuitem", onclick: () => {
+      closeMenu();
+      fn();
+    } }, el("span", {}, label));
+    b.append(icon(iconName));
+    return b;
+  };
+  const menu = el(
+    "div",
+    { class: "menu glass", role: "menu", id: "menu" },
+    item(saved ? "Remove from Saved" : "Save Story", "save", () => {
+      const on = store.toggleSaved(pick(s));
+      toast(on ? "Saved" : "Removed from Saved");
+      if (state.tab === "saved") renderSaved();
+    }),
+    item("Share Story", "share", () => share(s)),
+    s.lat != null ? item("Directions", "walk", () => window.open(directionsUrl(s), "_blank", "noopener")) : null,
+  );
+  document.body.append(menu);
+  const r = anchor.getBoundingClientRect();
+  const mw = menu.offsetWidth;
+  const mh = menu.offsetHeight;
+  const below = r.bottom + 8 + mh < innerHeight - 90;
+  menu.style.left = Math.max(12, Math.min(innerWidth - mw - 12, r.right - mw)) + "px";
+  menu.style.top = (below ? r.bottom + 6 : r.top - mh - 6) + "px";
+  setTimeout(() => document.addEventListener("click", closeMenu, { once: true }), 0);
+}
+function closeMenu() {
+  document.getElementById("menu")?.remove();
 }
 
 function renderToday() {
   const v = $("#today");
   if (!state.place) {
-    v.replaceChildren(
-      el(
-        "div",
-        { class: "start" },
-        el("h1", {}, "Discover the history under your feet."),
-        startControls(),
-      ),
-    );
+    v.replaceChildren(el("div", { class: "start" }, el("h1", {}, "Discover the history under your feet."), startControls()));
     return;
   }
   const list = stories();
-  const kids = [];
+  const kids = [
+    el("div", { class: "sechead" }, el("h2", {}, state.era ? ERAS.find((e) => e.id === state.era)?.label : "Right Here"), el("p", {}, state.cell?.place || state.place.label)),
+  ];
   if (state.busy) kids.push(el("div", { class: "progress", id: "progress" }, el("span", { class: "spin" }), el("span", {}, state.progress)));
   if (state.error && !state.busy) kids.push(el("p", { class: "err" }, state.error));
 
   if (!list.length && state.busy) {
-    kids.push(el("div", { class: "skel hero" }), el("div", { class: "skel line" }), el("div", { class: "skel line s" }));
-    for (let i = 0; i < 3; i++) kids.push(el("div", { class: "skel line", style: "height:72px;margin-top:22px" }));
+    kids.push(el("div", { class: "card" }, el("div", { class: "skel hero" }), el("div", { class: "pad" }, el("div", { class: "skel line s" }), el("div", { class: "skel line" }), el("div", { class: "skel line" }))));
+    kids.push(el("div", { class: "card" }, [0, 1, 2].map(() => el("div", { class: "pad", style: "display:grid;grid-template-columns:1fr 84px;gap:12px" }, el("div", {}, el("div", { class: "skel line s" }), el("div", { class: "skel line" })), el("div", { class: "skel", style: "height:84px" })))));
   }
   if (!list.length && !state.busy) {
-    kids.push(
-      el("p", { class: "muted", style: "margin-top:24px" }, state.era ? "No stories from this era yet." : "No stories yet."),
-      el("button", { class: "primary wide more", onclick: () => hunt() }, state.era ? `Find stories from ${ERAS.find((e) => e.id === state.era)?.label}` : "Find stories here"),
-    );
+    kids.push(el("button", { class: "primary wide", style: "margin-top:12px", onclick: () => hunt() }, state.era ? `Find stories from ${ERAS.find((e) => e.id === state.era)?.label}` : "Find stories here"));
   }
   if (list.length) {
     const [top, ...rest] = list;
     kids.push(
       el(
         "div",
-        {},
-        el(
-          "button",
-          { class: "feature", onclick: () => openStory(top) },
-          thumb(top),
-          el("p", { class: "kicker" }, kicker(top)),
-          el("h2", {}, top.title),
-          el("p", { class: "dek" }, top.dek),
-        ),
-        el("div", { class: "rowbar" }, el("span", {}, top.where || ""), actionIcons(top)),
+        { class: "card feature" },
+        el("button", { class: "open", onclick: () => openStory(top) }, thumb(top, "hero"), el("div", { class: "pad" }, el("p", { class: "kicker" }, kicker(top)), el("h3", {}, top.title), top.dek ? el("p", { class: "dek" }, top.dek) : null)),
+        el("div", { class: "foot" }, el("span", {}, metaLine(top)), moreBtn(top)),
       ),
     );
-    if (rest.length) {
-      kids.push(el("h2", { class: "sec" }, "More from around here"));
-      kids.push(el("ul", { class: "list" }, rest.map(row)));
-    }
-    const teaser = el("button", { class: "teaser", "aria-label": "Open the map", onclick: () => setTab("mapView") });
-    const inner = el("div", { class: "bigmap" });
-    teaser.append(inner);
-    kids.push(el("h2", { class: "sec" }, "On the map", el("small", {}, "Every story, where it happened.")), teaser);
-    if (!state.busy) kids.push(el("button", { class: "secondary more", onclick: () => hunt() }, "Dig deeper: find more stories"));
-    v.replaceChildren(...kids);
-    requestAnimationFrame(() => drawMap(inner, { here: state.place, stories: list, features: state.cell.map?.features || [], era: state.era || "recent", compact: true }));
-    return;
+    if (rest.length) kids.push(el("div", { class: "card" }, rest.map(row)));
+    if (!state.busy) kids.push(el("button", { class: "secondary wide", style: "margin-top:16px", onclick: () => hunt() }, "More Stories"));
   }
   v.replaceChildren(...kids);
 }
 
 function row(s) {
   return el(
-    "li",
+    "div",
     { class: `row${store.isRead(s.key) ? " read" : ""}` },
-    el(
-      "button",
-      { class: "open", onclick: () => openStory(s) },
-      el("div", {}, el("p", { class: "kicker" }, kicker(s)), el("h3", {}, s.title), el("p", { class: "dek" }, s.dek)),
-      thumb(s),
-    ),
-    el("div", { class: "rowbar" }, el("span", {}, s.where || ""), actionIcons(s)),
+    el("button", { class: "open", onclick: () => openStory(s) }, el("div", {}, el("p", { class: "kicker" }, kicker(s)), el("h3", {}, s.title)), thumb(s)),
+    el("div", { class: "foot" }, el("span", {}, metaLine(s)), moreBtn(s)),
   );
 }
 
@@ -415,7 +404,6 @@ function renderMap() {
     host.replaceChildren(el("p", { class: "muted", style: "padding:20px" }, "Choose a place first."));
     return;
   }
-  host.style.top = Math.round($("#eras").getBoundingClientRect().bottom) + "px";
   bigMap?.destroy();
   bigMap = drawMap(host, {
     here: state.place,
@@ -424,6 +412,9 @@ function renderMap() {
     era: state.era || "recent",
     onPick: showMapCard,
   });
+  // The map runs full-bleed under the glass era bar; keep its label clear of it.
+  const hud = host.querySelector(".map-hud");
+  if (hud) hud.style.top = Math.round($("#eras").getBoundingClientRect().bottom + 6) + "px";
 }
 
 function refreshMaps() {
@@ -468,11 +459,20 @@ function openStory(s) {
   chatCtl?.abort();
   state.open = s;
   const prev = store.entry(s.key);
-  store.record({ ...pick(s), art: artFor(s), place: prev?.place || state.cell?.place, openedAt: Date.now() });
+  store.record({ ...pick(s), place: prev?.place || state.cell?.place, openedAt: Date.now() });
 
   const r = $("#reader");
-  const back = el("button", { class: "back", onclick: closeReader });
-  back.append(icon("back"), document.createTextNode("Today"));
+  const back = el("button", { class: "circle glass", "aria-label": "Back", onclick: closeReader });
+  back.append(icon("back"));
+  const shareB = el("button", { class: "circle glass", "aria-label": "Share", onclick: () => share(s) });
+  shareB.append(icon("share"));
+  const saveB = el("button", { class: "circle glass", "aria-label": "Save", "aria-pressed": String(store.isSaved(s.key)) });
+  saveB.append(icon("save"));
+  saveB.addEventListener("click", () => {
+    const on = store.toggleSaved(pick(s));
+    saveB.setAttribute("aria-pressed", String(on));
+    toast(on ? "Saved" : "Removed from Saved");
+  });
   const listen = el("button", { class: "primary", id: "listenBtn" });
   listen.append(icon("play"), document.createTextNode("Listen"));
   listen.addEventListener("click", () => toggleListen(s));
@@ -482,17 +482,16 @@ function openStory(s) {
   const body = el("div", { class: "body", id: "body" });
   const chatBox = el("section", { class: "chat", id: "chat" });
   r.replaceChildren(
-    el("div", { class: "bar" }, back, actionIcons(s)),
+    el("div", { class: "bar" }, back, el("div", { class: "barright" }, saveB, shareB)),
     el(
       "div",
       { class: "inner" },
-      thumb(s, "hero"),
-      el("p", { class: "kicker" }, kicker(s)),
+      el("div", { class: "minimap", id: "minimap" }),
+      el("p", { class: "kicker" }, [kicker(s), metaLine(s)].filter(Boolean).join(" · ")),
       el("h1", {}, s.title),
       el("p", { class: "dek" }, s.dek),
       el("div", { class: "actions" }, listen, dir),
       body,
-      el("div", { class: "minimap", id: "minimap" }),
       s.sources?.length
         ? el("details", { class: "sources" }, el("summary", {}, `Sources (${s.sources.length})`), el("ul", {}, s.sources.map((x) => el("li", {}, el("a", { href: x.url, target: "_blank", rel: "noopener" }, x.title || x.url)))))
         : null,
@@ -671,10 +670,10 @@ function renderSaved() {
       [...e.currentTarget.parentNode.children].forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
     } }, label)));
   v.replaceChildren(
-    el("h2", { class: "sec" }, "Saved", el("small", {}, j.length ? `${j.length} stories discovered across ${places.size || 1} place${places.size === 1 ? "" : "s"}.` : "Stories you save appear here.")),
-    saved.length ? el("ul", { class: "list" }, saved.map(row)) : el("p", { class: "muted" }, "Tap the bookmark on any story to keep it."),
-    read.length ? el("h2", { class: "sec" }, "Recently read") : null,
-    read.length ? el("ul", { class: "list" }, read.map(row)) : null,
+    el("div", { class: "sechead" }, el("h2", {}, "Saved Stories"), el("p", {}, j.length ? `${j.length} stories discovered in ${places.size || 1} place${places.size === 1 ? "" : "s"}` : "Stories you save appear here.")),
+    saved.length ? el("div", { class: "card" }, saved.map(row)) : el("p", { class: "muted" }, "Tap ••• on any story and choose Save Story."),
+    read.length ? el("div", { class: "sechead" }, el("h2", {}, "Recently Read")) : null,
+    read.length ? el("div", { class: "card" }, read.map(row)) : null,
     el(
       "div",
       { class: "settings" },
@@ -688,7 +687,7 @@ function renderSaved() {
 function openPlaceSheet() {
   $("#placeErr").hidden = true;
   $("#placeInput").value = "";
-  const cells = Object.values(JSON.parse(localStorage.getItem("deeptime.cells") || "{}"));
+  const cells = Object.values(JSON.parse(localStorage.getItem("deeptime.v2.cells") || "{}"));
   const recent = $("#recentPlaces");
   recent.replaceChildren(
     ...(cells.length

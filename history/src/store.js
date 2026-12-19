@@ -3,8 +3,8 @@
 const K = {
   place: "deeptime.place",
   settings: "deeptime.settings",
-  cells: "deeptime.cells",
-  journal: "deeptime.journal",
+  cells: "deeptime.v2.cells",
+  journal: "deeptime.v2.journal",
 };
 
 function read(name, fallback) {
@@ -23,8 +23,10 @@ function write(name, value) {
   }
 }
 
+// Drop data from earlier builds (an old API key field; stories written in the
+// earlier, more ornate voice).
 try {
-  localStorage.removeItem("layrh.apiKey");
+  for (const k of ["layrh.apiKey", "deeptime.cells", "deeptime.journal"]) localStorage.removeItem(k);
 } catch {}
 
 export const store = {

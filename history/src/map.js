@@ -215,7 +215,8 @@ export function drawMap(container, opts) {
     });
   }
 
-  container.replaceChildren(svg, hud);
+  if (opts.thumb || compact) container.replaceChildren(svg);
+  else container.replaceChildren(svg, hud);
   apply();
   const ro = new ResizeObserver(() => apply());
   ro.observe(svg);
