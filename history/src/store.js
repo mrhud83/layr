@@ -3,8 +3,8 @@
 const K = {
   place: "deeptime.place",
   settings: "deeptime.settings",
-  cells: "deeptime.v2.cells",
-  journal: "deeptime.v2.journal",
+  cells: "deeptime.v3.cells",
+  journal: "deeptime.v3.journal",
 };
 
 function read(name, fallback) {
@@ -26,7 +26,7 @@ function write(name, value) {
 // Drop data from earlier builds (an old API key field; stories written in the
 // earlier, more ornate voice).
 try {
-  for (const k of ["layrh.apiKey", "deeptime.cells", "deeptime.journal"]) localStorage.removeItem(k);
+  for (const k of ["layrh.apiKey", "deeptime.cells", "deeptime.journal", "deeptime.v2.cells", "deeptime.v2.journal"]) localStorage.removeItem(k);
 } catch {}
 
 export const store = {
@@ -49,6 +49,9 @@ export const store = {
   cellId(lat, lon) {
     const q = 0.002;
     return `${(Math.round(lat / q) * q).toFixed(3)},${(Math.round(lon / q) * q).toFixed(3)}`;
+  },
+  allCells() {
+    return read(K.cells, {});
   },
   getCell(id) {
     return read(K.cells, {})[id] || null;

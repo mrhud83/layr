@@ -51,9 +51,17 @@ export function distanceM(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
+const IMPERIAL = /^en-(US|LR|MM)$/i.test(navigator.language || "en-US");
 export function formatDistance(m) {
   if (m == null || !Number.isFinite(m)) return "";
-  if (m < 60) return "Right here";
+  if (IMPERIAL) {
+    const ft = m * 3.28084;
+    if (ft < 60) return "Right here";
+    if (ft < 1000) return `${Math.round(ft / 10) * 10} ft`;
+    const mi = m / 1609.34;
+    return mi < 10 ? `${mi.toFixed(1)} mi` : `${Math.round(mi)} mi`;
+  }
+  if (m < 20) return "Right here";
   if (m < 1000) return `${Math.round(m / 10) * 10} m`;
   if (m < 10000) return `${(m / 1000).toFixed(1)} km`;
   return `${Math.round(m / 1000)} km`;

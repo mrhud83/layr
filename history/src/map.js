@@ -2,6 +2,8 @@
 // the real geography Claude sketched for this place, styled for the chosen
 // era, with exact spots as pins and areas as shaded circles.
 
+import { ICONS, iconFor } from "./art.js";
+
 const NS = "http://www.w3.org/2000/svg";
 const ERA_NOTE = {
   recent: "Today",
@@ -92,6 +94,8 @@ export function drawMap(container, opts) {
 
   // Geography.
   const geo = svgEl("g", { class: "geo" });
+  const labelG = svgEl("g", { class: "labels" });
+  const labels = [];
   const order = { coast: 0, lake: 1, river: 2, park: 3, ridge: 4, rail: 5, road: 6 };
   [...features]
     .filter((f) => Array.isArray(f.points) && f.points.length > 1)
@@ -102,8 +106,25 @@ export function drawMap(container, opts) {
       const d = "M" + pts.map((p) => p.map((n) => n.toFixed(1)).join(",")).join(" L") + (f.closed ? " Z" : "");
       const closedWater = f.closed && /coast|lake|river/.test(f.kind);
       geo.append(svgEl("path", { d, class: `f-${f.kind}${f.closed ? " closed" : ""}${closedWater ? " water" : ""}`, "vector-effect": "non-scaling-stroke" }));
+      // Street and river names along the longest segment, as on a printed map.
+      if (f.name && !compact && /road|river|rail/.test(f.kind)) {
+        let best = 0, bi = 0;
+        for (let i = 1; i < pts.length; i++) {
+          const L = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+          if (L > best) (best = L), (bi = i);
+        }
+        const [a, b] = [pts[bi - 1], pts[bi]];
+        let ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+        if (ang > 90) ang -= 180;
+        if (ang < -90) ang += 180;
+        const t = svgEl("text", { class: `lbl lbl-${f.kind}`, "text-anchor": "middle", "dominant-baseline": "central" });
+        t.textContent = f.kind === "river" ? f.name : f.name.toUpperCase();
+        labels.push({ t, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, ang, len: best });
+        labelG.append(t);
+      }
     });
   world.append(geo);
+  world.append(labelG);
 
   // Story marks.
   const marks = svgEl("g", { class: "marks" });
@@ -114,13 +135,12 @@ export function drawMap(container, opts) {
     const g = svgEl("g", { class: `mark era-${s.era}${focus && focus.key === s.key ? " focus" : ""}`, tabindex: compact ? null : "0", role: compact ? null : "button", "aria-label": s.title });
     if (s.radius_m > 150) g.append(svgEl("circle", { class: "area", cx: x, cy: y, r: s.radius_m, "vector-effect": "non-scaling-stroke" }));
     const dot = svgEl("circle", { class: "pin", cx: x, cy: y, r: 10 });
-    const num = svgEl("text", { class: "pin-n", x, y, "text-anchor": "middle", "dominant-baseline": "central" });
-    num.textContent = String(i + 1);
+    const num = svgEl("path", { class: "pin-i", d: ICONS[iconFor(s)] });
     g.append(dot, num);
     g.dataset.key = s.key;
     if (!compact && onPick) g.addEventListener("keydown", (e) => e.key === "Enter" && onPick(s));
     marks.append(g);
-    pins.push({ s, g, dot, num });
+    pins.push({ s, g, dot, num, x, y });
   });
   world.append(marks);
 
@@ -147,8 +167,18 @@ export function drawMap(container, opts) {
     const px = vb.w / (svg.clientWidth || box.width || 360);
     for (const p of pins) {
       const big = p.g.classList.contains("focus") || p.g.classList.contains("sel");
-      p.dot.setAttribute("r", (big ? 15 : 11) * px);
-      p.num.setAttribute("font-size", (big ? 14 : 11) * px);
+      const r = (opts.thumb ? 15 : big ? 24 : 19) * px;
+      p.dot.setAttribute("r", r);
+      p.dot.setAttribute("stroke-width", (big ? 3 : 2) * px);
+      const k = (r * 1.15) / 24;
+      p.num.setAttribute("transform", `translate(${p.x - 12 * k} ${p.y - 12 * k}) scale(${k})`);
+    }
+    for (const l of labels) {
+      const fs = 10 * px;
+      const fits = l.len > l.t.textContent.length * fs * 0.75;
+      l.t.setAttribute("font-size", fs);
+      l.t.setAttribute("transform", `translate(${l.x} ${l.y}) rotate(${l.ang})`);
+      l.t.style.display = fits ? "" : "none";
     }
     halo.setAttribute("r", 18 * px);
     yd.setAttribute("r", 7 * px);

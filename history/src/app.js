@@ -1,12 +1,13 @@
-// Deep Time: the history under your feet, told like the best narrative history.
+// Deep Time: the most mind-blowing true stories about the ground under your feet.
 import { store, storyKey } from "./store.js";
 import * as llm from "./llm.js";
 import { getGPS, labelFor, geocode, distanceM, formatDistance, directionsUrl } from "./place.js";
-import { ERAS, huntPrompt, writePrompt, chatIntro, mapPrompt, parseHunt } from "./prompts.js";
+import { ERAS, ERA_TINT, LENGTH_WORDS, huntPrompt, writePrompt, chatIntro, illustratePrompt, mapPrompt, parseHunt } from "./prompts.js";
+import { ICONS, iconFor, iconSVG, cleanSVG, riso, svgSrc, INK } from "./art.js";
 import { drawMap } from "./map.js";
 import { speaker } from "./speech.js";
 
-// ---------- tiny DOM helpers ----------
+// ---------- DOM helpers ----------
 
 const $ = (s, r = document) => r.querySelector(s);
 const safeUrl = (v) => {
@@ -22,6 +23,7 @@ function el(tag, attrs = {}, ...kids) {
   for (const [k, v] of Object.entries(attrs)) {
     if (v == null || v === false) continue;
     if (k === "class") n.className = v;
+    else if (k === "style") n.setAttribute("style", v);
     else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
     else if (k === "href") {
       const u = safeUrl(v);
@@ -31,34 +33,42 @@ function el(tag, attrs = {}, ...kids) {
   for (const k of kids.flat()) if (k != null && k !== false) n.append(k.nodeType ? k : document.createTextNode(String(k)));
   return n;
 }
-const ICON = {
+// Fixed icon markup from this file only.
+const UI = {
+  arrow: '<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
   save: '<svg viewBox="0 0 24 24"><path d="M6.5 3.5h11v17L12 16.5l-5.5 4v-17Z"/></svg>',
-  share: '<svg viewBox="0 0 24 24"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7.5h14V12"/></svg>',
-  back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
-  play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5-10-6.5Z" fill="currentColor"/></svg>',
-  stop: '<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/></svg>',
+  pin: '<svg viewBox="0 0 24 24"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21Z"/><circle cx="12" cy="10" r="2.2"/></svg>',
+  nav: '<svg viewBox="0 0 24 24"><path d="M20 4 4 11l7 2 2 7 7-16Z"/></svg>',
+  map: '<svg viewBox="0 0 24 24"><path d="M9 4 3.5 6v14L9 18l6 2 5.5-2V4L15 6 9 4Zm0 0v14m6-12v14"/></svg>',
+  target: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M9 6.5v11l9-5.5-9-5.5Z" fill="currentColor" stroke="none"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><path d="M8 6h3v12H8zM13 6h3v12h-3z" fill="currentColor" stroke="none"/></svg>',
   walk: '<svg viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.8"/><path d="M10 21l2.5-6.5L15 17v4M9 12l2-4.5 3.5 1L16 12l2.5 1M11 7.5 8.5 9 7 12.5"/></svg>',
-  pin: '<svg viewBox="0 0 24 24"><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21Z"/><circle cx="12" cy="10" r="2.3"/></svg>',
-  send: '<svg viewBox="0 0 24 24"><path d="M5 12h13M13 6l6 6-6 6"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7.5h14V12"/></svg>',
+  chev: '<svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg>',
 };
-const icon = (name) => {
+const ui = (name) => {
   const s = document.createElement("span");
-  s.innerHTML = ICON[name]; // fixed markup from this file only
-  return s.firstChild;
+  s.className = "ico";
+  s.innerHTML = UI[name];
+  return s;
 };
+const LOGO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2h16v2.5c0 3.4-2.9 5.6-5.2 7.5 2.3 1.9 5.2 4.1 5.2 7.5V22H4v-2.5C4 16.1 6.9 13.9 9.2 12 6.9 10.1 4 7.9 4 4.5V2Z"/></svg>';
 
 // ---------- state ----------
 
 const state = {
-  place: null, // {lat, lon, label}
+  place: null,
   cellId: null,
-  cell: null, // {place, stories, art, map, ts}
-  era: null, // null = all eras
-  tab: "today",
+  cell: null, // {place, lat, lon, stories, art, map}
+  era: null,
+  tab: "nearby",
   busy: false,
   progress: "",
   error: "",
-  open: null, // story in the reader
+  index: 0, // card showing in Nearby
+  open: null,
   enriching: false,
 };
 let bigMap = null;
@@ -66,40 +76,26 @@ let bigMap = null;
 // ---------- boot ----------
 
 function boot() {
-  renderEras();
-  document.querySelectorAll(".tabbar button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
+  $("#logo").innerHTML = LOGO;
+  document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
   $("#placeBtn").addEventListener("click", openPlaceSheet);
-  // Tab bar shrinks while scrolling down and expands again on the way up.
-  let lastY = 0;
-  addEventListener("scroll", () => {
-    const y = scrollY;
-    document.body.classList.toggle("scrolled", y > 24);
-    document.body.classList.toggle("shrink", y > lastY && y > 80);
-    lastY = y;
-  }, { passive: true });
-  wirePlaceSheet();
-
+  $("#eraBtn").addEventListener("click", openEraSheet);
+  $("#topAction").addEventListener("click", topAction);
+  wireSheets();
   const known = store.place;
   if (known) return setPlace(known);
-  renderToday();
-  // Try GPS straight away; if it isn't available (as inside a Claude
-  // artifact) the start screen with the address field is already showing.
-  locate(true);
+  render();
+  locate(true); // GPS first; inside a Claude artifact this fails and the start screen stays
 }
 
-async function locate(quiet) {
-  if (!quiet) toast("Finding you…");
+async function locate(loud) {
   try {
     const point = await getGPS();
-    closeSheet();
+    closeSheets();
     const label = await labelFor(point);
     setPlace({ ...point, label: label || "Where you are" });
   } catch {
-    if (!quiet) {
-      $("#placeErr").textContent = "Location isn't available here. Type an address instead.";
-      $("#placeErr").hidden = false;
-      $("#placeInput").focus();
-    }
+    if (loud) showErr($("#placeErr"), "Location isn't available here. Type an address instead.");
   }
 }
 
@@ -108,14 +104,15 @@ function setPlace(place) {
   state.place = place;
   state.cellId = store.cellId(place.lat, place.lon);
   state.cell = store.getCell(state.cellId) || { place: place.label, lat: place.lat, lon: place.lon, stories: [], art: {}, map: null };
-  state.open = null;
+  state.cell.art ||= {};
+  state.index = 0;
   bigMap = null;
   render();
   if (!state.cell.stories.length) hunt();
   else enrich();
 }
 
-// ---------- finding stories ----------
+// ---------- stories ----------
 
 function stories(era = state.era) {
   return (state.cell?.stories || [])
@@ -127,62 +124,73 @@ async function hunt(era = state.era) {
   if (state.busy || !state.place) return;
   state.busy = true;
   state.error = "";
-  const steps = [
-    "Reading the ground under your feet…",
-    "Searching archives and old newspapers…",
-    "Following the trail further back…",
-    "Checking the sources against each other…",
-    "Choosing the stories worth telling…",
-  ];
+  const steps = ["Looking under your feet…", "Searching old maps and archives…", "Digging further back…", "Checking the facts…", "Picking the best ones…"];
   let i = 0;
-  setProgress(steps[0]);
+  state.progress = steps[0];
+  render();
   const timer = setInterval(() => setProgress(steps[Math.min(++i, steps.length - 1)]), 11000);
   try {
-    const text = await llm.text(
-      huntPrompt({ point: state.place, label: state.place.label, era, exclude: (state.cell.stories || []).map((s) => s.title) }),
-      { webSearch: true },
-    );
+    const text = await llm.text(huntPrompt({ point: state.place, label: state.place.label, era, exclude: state.cell.stories.map((s) => s.title) }), { webSearch: true });
     const found = parseHunt(text);
     const known = new Set(state.cell.stories.map((s) => s.key));
     const fresh = found.stories
-      .map((s) => ({
-        ...s,
-        key: storyKey(s),
-        distance_m: s.lat != null ? Math.round(distanceM(state.place, s)) : s.distance_m,
-      }))
+      .map((s) => ({ ...s, key: storyKey(s), distance_m: s.lat != null ? Math.round(distanceM(state.place, s)) : s.distance_m }))
       .filter((s) => s.key && !known.has(s.key));
     state.cell = { ...state.cell, place: state.cell.place || found.place || state.place.label, stories: [...state.cell.stories, ...fresh], ts: Date.now() };
     store.putCell(state.cellId, state.cell);
-    if (!fresh.length) state.error = era ? "Nothing in this era cleared the bar here. Try another era." : "No new stories cleared the bar this time.";
+    if (!fresh.length) state.error = era ? "Nothing from this era cleared the bar here." : "No new stories cleared the bar this time.";
   } catch (err) {
     state.error = llm.describeError(err);
   } finally {
     clearInterval(timer);
     state.busy = false;
-    setProgress("");
     render();
     enrich();
   }
 }
 
-// Thumbnails and the map sketch, in the background.
+function setProgress(t) {
+  state.progress = t;
+  document.querySelectorAll("[data-progress]").forEach((n) => (n.textContent = t));
+}
+
+// Illustrations and the map sketch, in the background.
 async function enrich() {
   if (state.enriching || !state.cell?.stories.length) return;
   state.enriching = true;
   const cellId = state.cellId;
   const jobs = [];
   if (!state.cell.map) {
-    const far = Math.max(...state.cell.stories.map((s) => (s.distance_m || 0) + (s.radius_m || 0)), 1500);
-    const radiusKm = Math.min(Math.max(Math.round(far / 1000) + 1, 2), 40);
+    const far = Math.max(...state.cell.stories.map((s) => (s.distance_m || 0) + Math.min(s.radius_m || 0, 3000)), 1200);
+    const radiusKm = Math.min(Math.max(Math.round(far / 1000) + 1, 2), 30);
     jobs.push(
       llm
         .json(mapPrompt({ point: state.place, label: state.place.label, radiusKm }), { cacheHours: 24 })
         .then((m) => {
           if (state.cellId !== cellId) return;
-          state.cell.map = { features: Array.isArray(m?.features) ? m.features.slice(0, 20) : [] };
+          state.cell.map = { features: Array.isArray(m?.features) ? m.features.slice(0, 24) : [] };
           store.putCell(cellId, state.cell);
-          refreshMaps();
-          refreshThumbs();
+          if (state.tab === "map") renderMap();
+          if (state.open) drawMini(state.open);
+        })
+        .catch(() => {}),
+    );
+  }
+  const need = state.cell.stories.filter((s) => !state.cell.art[s.key]);
+  // The first card's picture matters most: draw it on its own so it arrives first.
+  const batches = need.length ? [need.slice(0, 1), ...chunk(need.slice(1), 3)] : [];
+  for (const batch of batches) {
+    jobs.push(
+      llm
+        .json(illustratePrompt(batch), {})
+        .then((r) => {
+          if (state.cellId !== cellId) return;
+          for (const it of r?.items || []) {
+            const svg = cleanSVG(it?.svg);
+            if (svg && batch.some((s) => s.key === it.key)) state.cell.art[it.key] = svg;
+          }
+          store.putCell(cellId, state.cell);
+          refreshArt();
         })
         .catch(() => {}),
     );
@@ -190,155 +198,177 @@ async function enrich() {
   await Promise.all(jobs);
   state.enriching = false;
 }
+const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 
-// Thumbnails are small locator maps of where each story happened (photos
-// can't be loaded inside an artifact).
-function thumb(s, cls = "thumb") {
-  const d = el("div", { class: cls, "data-thumb": s.key });
-  requestAnimationFrame(() => drawThumb(d, s));
+function artFor(s) {
+  return state.cell?.art?.[s.key] || store.entry(s.key)?.art || null;
+}
+// An illustration, or the story's icon large while it's being drawn.
+function picture(s, cls) {
+  const d = el("div", { class: `pic ${cls || ""}`, "data-art": s.key });
+  fillPicture(d, s);
   return d;
 }
-function drawThumb(d, s) {
-  if (!d.isConnected) return;
-  if (s.lat == null) return d.classList.add("nomap");
-  drawMap(d, { here: null, stories: [s], features: state.cell?.map?.features || [], era: s.era, focus: s, compact: true, thumb: true });
+function fillPicture(d, s) {
+  const a = artFor(s);
+  const seed = [...s.key].reduce((n, c) => n + c.charCodeAt(0), 0) % 50;
+  d.classList.toggle("pending", !a);
+  d.replaceChildren(el("img", { src: svgSrc(a ? riso(a, seed) : iconSVG(iconFor(s), INK)), alt: "" }));
 }
-function refreshThumbs() {
-  document.querySelectorAll("[data-thumb]").forEach((d) => {
-    const s = findStory(d.dataset.thumb);
-    if (s) drawThumb(d, s);
+function refreshArt() {
+  document.querySelectorAll("[data-art]").forEach((d) => {
+    const s = findStory(d.dataset.art);
+    if (s) fillPicture(d, s);
   });
 }
 function findStory(key) {
   return state.cell?.stories.find((s) => s.key === key) || store.entry(key);
 }
+const tint = (s) => ERA_TINT[s?.era] || "#f4eee4";
+function readMins() {
+  return Math.max(1, Math.round((LENGTH_WORDS[store.settings.length] || 380) / 200));
+}
+
+// ---------- timeline ----------
+
+function fmtYear(y) {
+  if (y <= -1e6) return `${+(-y / 1e6).toFixed(-y >= 1e7 ? 0 : 1)}M YA`;
+  if (y <= -10000) return `${Math.round(-y / 1000)}K YA`;
+  if (y < 0) return `${-y} BC`;
+  return String(y);
+}
+function timeline(year) {
+  if (year == null) return null;
+  let span;
+  if (year >= 1000) span = 100;
+  else {
+    const age = 2026 - year;
+    span = 10 ** Math.floor(Math.log10(Math.max(age, 10)));
+  }
+  const start = Math.floor(year / span) * span;
+  const end = start + span;
+  const pos = Math.min(Math.max((year - start) / span, 0), 1);
+  const ticks = [];
+  for (let i = 0; i <= 40; i++) ticks.push(el("i", { class: i % 20 === 0 ? "major" : i % 4 === 0 ? "mid" : null, style: `left:${(i / 40) * 100}%` }));
+  return el(
+    "div",
+    { class: "timeline", "aria-label": `Timeline: ${fmtYear(year)}` },
+    el("div", { class: "ticks" }, ticks, el("b", { style: `left:${pos * 100}%` })),
+    el("div", { class: "years" }, el("span", {}, fmtYear(start)), el("span", {}, fmtYear(start + span / 2)), el("span", {}, fmtYear(end))),
+  );
+}
 
 // ---------- rendering ----------
 
 function render() {
-  renderToday();
-  if (state.tab === "mapView") renderMap();
+  $("#placeName").textContent = state.cell?.place || state.place?.label || "Where are you?";
+  $("#eraName").textContent = state.era ? ERAS.find((e) => e.id === state.era)?.label : "All of time";
+  for (const id of ["nearby", "map", "saved"]) $("#" + id).hidden = id !== state.tab;
+  document.querySelectorAll(".tabs button").forEach((b) => (b.dataset.tab === state.tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+  document.body.dataset.tab = state.tab;
+  $("#topAction").replaceChildren(ui(state.tab === "map" ? "target" : "save"));
+  $("#topAction").setAttribute("aria-label", state.tab === "map" ? "Centre on me" : "Save this story");
+  if (state.tab === "nearby") renderNearby();
+  if (state.tab === "map") renderMap();
   if (state.tab === "saved") renderSaved();
 }
 
-function setProgress(text) {
-  state.progress = text;
-  const p = $("#progress");
-  if (p) p.lastChild.textContent = text;
-  else if (state.tab === "today") renderToday();
+function setBg(color) {
+  document.body.style.setProperty("--page", color);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", color);
 }
 
-function kicker(s) {
-  const era = ERAS.find((e) => e.id === s.era)?.label;
-  return s.when || era || "";
-}
-function metaLine(s) {
-  return [formatDistance(s.distance_m), s.where].filter(Boolean).join(" · ");
-}
-
-// The ••• button: a small glass menu with Save and Share, as in Apple News.
-function moreBtn(s) {
-  const b = el("button", { class: "more-btn", "aria-label": "More", "aria-haspopup": "menu" }, "•••");
-  b.addEventListener("click", (e) => {
-    e.stopPropagation();
-    openMenu(b, s);
-  });
-  return b;
-}
-
-function openMenu(anchor, s) {
-  closeMenu();
-  const saved = store.isSaved(s.key);
-  const item = (label, iconName, fn) => {
-    const b = el("button", { role: "menuitem", onclick: () => {
-      closeMenu();
-      fn();
-    } }, el("span", {}, label));
-    b.append(icon(iconName));
-    return b;
-  };
-  const menu = el(
-    "div",
-    { class: "menu glass", role: "menu", id: "menu" },
-    item(saved ? "Remove from Saved" : "Save Story", "save", () => {
-      const on = store.toggleSaved(pick(s));
-      toast(on ? "Saved" : "Removed from Saved");
-      if (state.tab === "saved") renderSaved();
-    }),
-    item("Share Story", "share", () => share(s)),
-    s.lat != null ? item("Directions", "walk", () => window.open(directionsUrl(s), "_blank", "noopener")) : null,
-  );
-  document.body.append(menu);
-  const r = anchor.getBoundingClientRect();
-  const mw = menu.offsetWidth;
-  const mh = menu.offsetHeight;
-  const below = r.bottom + 8 + mh < innerHeight - 90;
-  menu.style.left = Math.max(12, Math.min(innerWidth - mw - 12, r.right - mw)) + "px";
-  menu.style.top = (below ? r.bottom + 6 : r.top - mh - 6) + "px";
-  setTimeout(() => document.addEventListener("click", closeMenu, { once: true }), 0);
-}
-function closeMenu() {
-  document.getElementById("menu")?.remove();
-}
-
-function renderToday() {
-  const v = $("#today");
+function renderNearby() {
+  const v = $("#nearby");
   if (!state.place) {
-    v.replaceChildren(el("div", { class: "start" }, el("h1", {}, "Discover the history under your feet."), startControls()));
+    setBg("#cfe3d8");
+    v.replaceChildren(
+      el(
+        "div",
+        { class: "start" },
+        picture({ key: "start", era: "early", icon: "ship" }, "start-pic"),
+        el("h1", { class: "display" }, "Discover the history under your feet."),
+        startControls(),
+      ),
+    );
     return;
   }
   const list = stories();
-  const kids = [
-    el("div", { class: "sechead" }, el("h2", {}, state.era ? ERAS.find((e) => e.id === state.era)?.label : "Right Here"), el("p", {}, state.cell?.place || state.place.label)),
-  ];
-  if (state.busy) kids.push(el("div", { class: "progress", id: "progress" }, el("span", { class: "spin" }), el("span", {}, state.progress)));
-  if (state.error && !state.busy) kids.push(el("p", { class: "err" }, state.error));
+  const cards = list.map((s, i) => storyCard(s, i));
+  if (state.busy) cards.push(loadingCard());
+  else cards.push(moreCard(list.length));
+  const strip = el("div", { class: "strip" }, cards);
+  v.replaceChildren(strip);
+  if (state.error && !state.busy) v.append(el("p", { class: "err floaterr" }, state.error));
 
-  if (!list.length && state.busy) {
-    kids.push(el("div", { class: "card" }, el("div", { class: "skel hero" }), el("div", { class: "pad" }, el("div", { class: "skel line s" }), el("div", { class: "skel line" }), el("div", { class: "skel line" }))));
-    kids.push(el("div", { class: "card" }, [0, 1, 2].map(() => el("div", { class: "pad", style: "display:grid;grid-template-columns:1fr 84px;gap:12px" }, el("div", {}, el("div", { class: "skel line s" }), el("div", { class: "skel line" })), el("div", { class: "skel", style: "height:84px" })))));
-  }
-  if (!list.length && !state.busy) {
-    kids.push(el("button", { class: "primary wide", style: "margin-top:12px", onclick: () => hunt() }, state.era ? `Find stories from ${ERAS.find((e) => e.id === state.era)?.label}` : "Find stories here"));
-  }
-  if (list.length) {
-    const [top, ...rest] = list;
-    kids.push(
-      el(
-        "div",
-        { class: "card feature" },
-        el("button", { class: "open", onclick: () => openStory(top) }, thumb(top, "hero"), el("div", { class: "pad" }, el("p", { class: "kicker" }, kicker(top)), el("h3", {}, top.title), top.dek ? el("p", { class: "dek" }, top.dek) : null)),
-        el("div", { class: "foot" }, el("span", {}, metaLine(top)), moreBtn(top)),
-      ),
-    );
-    if (rest.length) kids.push(el("div", { class: "card" }, rest.map(row)));
-    if (!state.busy) kids.push(el("button", { class: "secondary wide", style: "margin-top:16px", onclick: () => hunt() }, "More Stories"));
-  }
-  v.replaceChildren(...kids);
+  // Track which card is showing; tint the page to match.
+  const sync = () => {
+    const i = Math.round(strip.scrollLeft / strip.clientWidth);
+    state.index = Math.min(i, list.length);
+    const s = list[state.index];
+    setBg(s ? tint(s) : "#f4eee4");
+    syncSave();
+  };
+  strip.addEventListener("scroll", () => requestAnimationFrame(sync), { passive: true });
+  requestAnimationFrame(() => {
+    strip.scrollLeft = Math.min(state.index, cards.length - 1) * strip.clientWidth;
+    sync();
+  });
 }
 
-function row(s) {
+function storyCard(s) {
+  const open = () => openStory(s);
+  const go = el("button", { class: "go", "aria-label": "Read the story", onclick: open });
+  go.append(ui("arrow"));
   return el(
-    "div",
-    { class: `row${store.isRead(s.key) ? " read" : ""}` },
-    el("button", { class: "open", onclick: () => openStory(s) }, el("div", {}, el("p", { class: "kicker" }, kicker(s)), el("h3", {}, s.title)), thumb(s)),
-    el("div", { class: "foot" }, el("span", {}, metaLine(s)), moreBtn(s)),
+    "article",
+    { class: "card", style: `--tint:${tint(s)}` },
+    el("button", { class: "card-pic", onclick: open, "aria-label": s.title }, picture(s)),
+    timeline(s.year),
+    el("button", { class: "card-title display", onclick: open }, s.title),
+    el(
+      "div",
+      { class: "card-meta" },
+      el("span", { class: "m" }, ui("pin"), formatDistance(s.distance_m) + (s.distance_m >= 20 ? " away" : "")),
+      el("span", { class: "sep" }),
+      el("span", { class: "m" }, `${readMins()} min read`),
+      go,
+    ),
+  );
+}
+
+function loadingCard() {
+  return el(
+    "article",
+    { class: "card loading", style: "--tint:#f4eee4" },
+    el("div", { class: "card-pic" }, el("div", { class: "dig" }, [0, 1, 2, 3].map((i) => el("i", { style: `animation-delay:${i * 0.25}s` })))),
+    el("p", { class: "card-title display" }, state.cell.stories.length ? "Finding more…" : "Reading the ground…"),
+    el("p", { class: "progress", "data-progress": "" }, state.progress),
+  );
+}
+
+function moreCard(n) {
+  return el(
+    "article",
+    { class: "card more", style: "--tint:#f4eee4" },
+    el("div", { class: "card-pic" }, el("img", { src: svgSrc(iconSVG("rock", INK)), alt: "", class: "moreicon" })),
+    el("p", { class: "card-title display" }, n ? "There's more down there." : "Nothing yet."),
+    el("button", { class: "pill dark", onclick: () => hunt() }, n ? "Dig deeper" : "Find stories here"),
   );
 }
 
 function startControls() {
-  const wrap = el("div", {});
-  const gps = el("button", { class: "primary wide", type: "button", onclick: () => locate(false) });
-  gps.append(icon("pin"), document.createTextNode("Use my location"));
+  const gps = el("button", { class: "pill dark wide", type: "button", onclick: () => locate(true) });
+  gps.append(ui("nav"), document.createTextNode("Use my location"));
   const input = el("input", { type: "text", placeholder: "Or type an address", autocomplete: "street-address", "aria-label": "Address" });
-  const err = el("p", { class: "err", hidden: true });
-  const form = el("form", { class: "placeform" }, input, el("button", { type: "submit" }, "Go"));
+  const err = el("p", { class: "err", hidden: true, id: "startErr" });
+  const btn = el("button", { type: "submit", class: "pill" }, "Go");
+  const form = el("form", { class: "addr" }, input, btn);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
-    goTo(input.value, err, form.querySelector("button"));
+    goTo(input.value, err, btn);
   });
-  wrap.append(gps, form, err);
-  return wrap;
+  return el("div", { class: "startctl" }, gps, form, err);
 }
 
 async function goTo(text, errEl, btn) {
@@ -351,193 +381,206 @@ async function goTo(text, errEl, btn) {
   try {
     const p = await geocode(v);
     if (!p) throw new Error("Couldn't find that place. Try adding the town.");
-    closeSheet();
+    closeSheets();
     setPlace(p);
   } catch (x) {
-    errEl.textContent = x?.code ? llm.describeError(x) : x.message;
-    errEl.hidden = false;
+    showErr(errEl, x?.code ? llm.describeError(x) : x.message);
   } finally {
     btn.disabled = false;
     btn.textContent = label;
   }
 }
-
-// ---------- eras ----------
-
-function renderEras() {
-  const nav = $("#eras");
-  const all = [{ id: null, label: "All eras" }, ...ERAS];
-  nav.replaceChildren(
-    ...all.map((e) =>
-      el("button", { "aria-pressed": String(state.era === e.id), onclick: () => chooseEra(e.id) }, e.label),
-    ),
-  );
+function showErr(n, msg) {
+  n.textContent = msg;
+  n.hidden = false;
 }
 
-function chooseEra(id) {
-  state.era = id;
-  state.error = "";
-  [...$("#eras").children].forEach((b, i) => b.setAttribute("aria-pressed", String((i === 0 ? null : ERAS[i - 1].id) === id)));
-  if (bigMap) bigMap.setEra(id || "recent");
-  render();
-  if (state.place && id && !stories(id).length && !state.busy) hunt(id);
+// ---------- top bar ----------
+
+function currentStory() {
+  if (state.open) return state.open;
+  if (state.tab === "nearby") return stories()[state.index];
+  return null;
+}
+function syncSave() {
+  const s = currentStory();
+  const b = $("#topAction");
+  if (state.tab === "map") return;
+  b.classList.toggle("on", !!s && store.isSaved(s.key));
+  b.disabled = !s;
+}
+function topAction() {
+  if (state.tab === "map") return renderMap();
+  const s = currentStory();
+  if (!s) return;
+  const on = store.toggleSaved({ ...pick(s), art: artFor(s) });
+  toast(on ? "Saved" : "Removed from Saved");
+  syncSave();
 }
 
 // ---------- tabs ----------
 
 function setTab(tab) {
   state.tab = tab;
-  document.querySelectorAll(".tabbar button").forEach((b) => (b.dataset.tab === tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
-  for (const id of ["today", "mapView", "saved"]) $("#" + id).hidden = id !== tab;
-  if (tab === "today") renderToday();
-  if (tab === "mapView") renderMap();
-  if (tab === "saved") renderSaved();
+  render();
   window.scrollTo(0, 0);
 }
 
 // ---------- map ----------
 
 function renderMap() {
+  setBg("#f4eee4");
   const host = $("#bigMap");
-  $("#mapCard").hidden = true;
   if (!state.place) {
-    host.replaceChildren(el("p", { class: "muted", style: "padding:20px" }, "Choose a place first."));
+    host.replaceChildren(el("p", { class: "muted pad" }, "Choose a place first."));
+    $("#mapSheet").hidden = true;
     return;
   }
   bigMap?.destroy();
-  bigMap = drawMap(host, {
-    here: state.place,
-    stories: stories(),
-    features: state.cell.map?.features || [],
-    era: state.era || "recent",
-    onPick: showMapCard,
-  });
-  // The map runs full-bleed under the glass era bar; keep its label clear of it.
-  const hud = host.querySelector(".map-hud");
-  if (hud) hud.style.top = Math.round($("#eras").getBoundingClientRect().bottom + 6) + "px";
+  const list = stories();
+  bigMap = drawMap(host, { here: state.place, stories: list, features: state.cell.map?.features || [], era: state.era || "recent", onPick: (s) => showSheet(s || list[0]) });
+  showSheet(list[0]);
 }
 
-function refreshMaps() {
-  if (state.tab === "mapView") renderMap();
-  if (state.tab === "today") renderToday();
-  if (state.open) drawMini(state.open);
-}
-
-function showMapCard(s) {
-  const card = $("#mapCard");
+function showSheet(s) {
+  const sh = $("#mapSheet");
+  if (!s) return (sh.hidden = true);
   bigMap?.select(s);
-  if (!s) return (card.hidden = true);
-  const dir = el("a", { class: "secondary", href: directionsUrl(s), target: "_blank", rel: "noopener" });
-  dir.append(icon("walk"), document.createTextNode("Directions"));
-  card.replaceChildren(
-    thumb(s),
-    el(
-      "div",
-      {},
-      el("p", { class: "kicker" }, kicker(s)),
-      el("h3", {}, s.title),
-      el("div", { class: "btns" }, el("button", { class: "primary", onclick: () => openStory(s) }, "Read"), s.lat != null ? dir : null),
-    ),
+  const go = el("button", { class: "go", "aria-label": "Read the story", onclick: () => openStory(s) });
+  go.append(ui("arrow"));
+  const icon = el("img", { class: "sheet-icon", src: svgSrc(iconSVG(iconFor(s), INK)), alt: "" });
+  sh.replaceChildren(
+    el("div", { class: "handle" }),
+    el("p", { class: "kicker" }, [s.when ? String(s.year && s.year > 0 ? s.year : s.when) : null, formatDistance(s.distance_m) + (s.distance_m >= 20 ? " away" : "")].filter(Boolean).join("  •  ")),
+    el("div", { class: "sheet-row" }, icon, el("button", { class: "sheet-title display", onclick: () => openStory(s) }, s.title), go),
   );
-  card.hidden = false;
+  sh.hidden = false;
 }
 
 // ---------- reader ----------
 
 function pick(s) {
-  const { key, title, dek, fact, kind, era, when, where, lat, lon, radius_m, distance_m, power, notes, sources } = s;
-  return { key, title, dek, fact, kind, era, when, where, lat, lon, radius_m, distance_m, power, notes, sources, place: state.cell?.place || s.place };
+  const { key, title, dek, fact, kind, era, when, year, icon, where, lat, lon, radius_m, distance_m, power, notes, sources } = s;
+  return { key, title, dek, fact, kind, era, when, year, icon, where, lat, lon, radius_m, distance_m, power, notes, sources, place: state.cell?.place || s.place };
 }
 
 let writeCtl = null;
 let chatCtl = null;
 let miniMap = null;
+let currentText = "";
+let spokenUpTo = 0;
+let listening = false;
 
 function openStory(s) {
   speaker.stop();
   writeCtl?.abort();
   chatCtl?.abort();
+  setListening(false);
   state.open = s;
   const prev = store.entry(s.key);
-  store.record({ ...pick(s), place: prev?.place || state.cell?.place, openedAt: Date.now() });
+  store.record({ ...pick(s), art: artFor(s), place: prev?.place || state.cell?.place, openedAt: Date.now() });
 
   const r = $("#reader");
-  const back = el("button", { class: "circle glass", "aria-label": "Back", onclick: closeReader });
-  back.append(icon("back"));
-  const shareB = el("button", { class: "circle glass", "aria-label": "Share", onclick: () => share(s) });
-  shareB.append(icon("share"));
-  const saveB = el("button", { class: "circle glass", "aria-label": "Save", "aria-pressed": String(store.isSaved(s.key)) });
-  saveB.append(icon("save"));
-  saveB.addEventListener("click", () => {
-    const on = store.toggleSaved(pick(s));
-    saveB.setAttribute("aria-pressed", String(on));
+  const back = el("button", { class: "iconbtn", "aria-label": "Back", onclick: closeReader });
+  back.append(ui("back"));
+  const save = el("button", { class: `iconbtn${store.isSaved(s.key) ? " on" : ""}`, "aria-label": "Save" });
+  save.append(ui("save"));
+  save.addEventListener("click", () => {
+    const on = store.toggleSaved({ ...pick(s), art: artFor(s) });
+    save.classList.toggle("on", on);
     toast(on ? "Saved" : "Removed from Saved");
   });
-  const listen = el("button", { class: "primary", id: "listenBtn" });
-  listen.append(icon("play"), document.createTextNode("Listen"));
-  listen.addEventListener("click", () => toggleListen(s));
-  const dir = s.lat != null ? el("a", { class: "secondary", href: directionsUrl(s), target: "_blank", rel: "noopener" }) : null;
-  dir?.append(icon("walk"), document.createTextNode("Take me there"));
+  const play = el("button", { class: "play", id: "playBtn", "aria-label": "Listen", onclick: () => toggleListen(s) });
+  play.append(ui("play"));
+  const words = (prev?.text || "").split(/\s+/).length || LENGTH_WORDS[store.settings.length];
+  const secs = Math.round((words / 155) * 60);
 
-  const body = el("div", { class: "body", id: "body" });
-  const chatBox = el("section", { class: "chat", id: "chat" });
   r.replaceChildren(
-    el("div", { class: "bar" }, back, el("div", { class: "barright" }, saveB, shareB)),
+    el("header", { class: "top" }, back, el("p", { class: "wordmark display" }, "Deep Time"), save),
     el(
       "div",
-      { class: "inner" },
-      el("div", { class: "minimap", id: "minimap" }),
-      el("p", { class: "kicker" }, [kicker(s), metaLine(s)].filter(Boolean).join(" · ")),
-      el("h1", {}, s.title),
-      el("p", { class: "dek" }, s.dek),
-      el("div", { class: "actions" }, listen, dir),
-      body,
-      s.sources?.length
-        ? el("details", { class: "sources" }, el("summary", {}, `Sources (${s.sources.length})`), el("ul", {}, s.sources.map((x) => el("li", {}, el("a", { href: x.url, target: "_blank", rel: "noopener" }, x.title || x.url)))))
-        : null,
-      chatBox,
+      { class: "read" },
+      el("div", { class: "hero", style: `--tint:${tint(s)}` }, picture(s)),
+      el(
+        "div",
+        { class: "inner" },
+        el("p", { class: "kicker" }, [s.year && s.year > 0 ? s.year : s.when, s.where].filter(Boolean).map(String).join("  •  ").toUpperCase()),
+        el("h1", { class: "display" }, s.title),
+        el("div", { class: "listen" }, play, el("span", { class: "lbl" }, "Listen"), el("span", { class: "dur", id: "dur" }, `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`), wave(s.key)),
+        el("div", { class: "body", id: "body" }),
+        el(
+          "div",
+          { class: "there" },
+          el("div", { class: "minimap", id: "minimap" }),
+          el(
+            "div",
+            { class: "row" },
+            s.lat != null ? el("a", { class: "pill dark", href: directionsUrl(s), target: "_blank", rel: "noopener" }, ui("walk"), `Walk there · ${formatDistance(s.distance_m)}`) : null,
+            el("button", { class: "pill", onclick: () => share(s) }, ui("share"), "Share"),
+          ),
+        ),
+        el("section", { class: "chat", id: "chat" }),
+        s.sources?.length ? el("details", { class: "sources" }, el("summary", {}, "Sources"), el("ul", {}, s.sources.map((x) => el("li", {}, el("a", { href: x.url, target: "_blank", rel: "noopener" }, x.title || x.url))))) : null,
+      ),
     ),
   );
   r.hidden = false;
   r.scrollTop = 0;
-  document.body.style.overflow = "hidden";
+  document.body.classList.add("reading");
   drawMini(s);
   renderChat(s);
-
-  const text = prev?.text;
-  if (text) renderBody(text, false);
+  if (prev?.text) renderBody(prev.text, false);
   else writeStory(s);
 }
 
 function closeReader() {
   speaker.stop();
+  setListening(false);
   writeCtl?.abort();
   chatCtl?.abort();
   miniMap?.destroy();
   state.open = null;
   $("#reader").hidden = true;
-  document.body.style.overflow = "";
+  document.body.classList.remove("reading");
   render();
+}
+
+function wave(key) {
+  let h = [...key].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
+  const bars = [];
+  for (let i = 0; i < 34; i++) {
+    h = (h * 1103515245 + 12345) >>> 0;
+    const v = 0.2 + ((h >>> 16) % 100) / 125;
+    bars.push(el("i", { style: `height:${Math.round(v * 100)}%;animation-delay:${(i % 7) * 0.09}s` }));
+  }
+  return el("span", { class: "wave", id: "wave" }, bars);
 }
 
 function drawMini(s) {
   const host = $("#minimap");
-  if (!host || s.lat == null) return host && (host.hidden = true);
+  if (!host) return;
+  if (s.lat == null) return (host.hidden = true);
   miniMap?.destroy();
-  miniMap = drawMap(host, { here: state.place, stories: [s], features: state.cell?.map?.features || [], era: s.era, focus: s, compact: true });
+  miniMap = drawMap(host, { here: state.place, stories: [s], features: state.cell?.map?.features || [], era: "recent", focus: s, compact: true });
 }
 
+// Quick version first, then "## " sections.
 function renderBody(text, writing) {
   const body = $("#body");
   if (!body) return;
-  const paras = text.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
-  body.replaceChildren(...paras.map((p, i) => el("p", { class: writing && i === paras.length - 1 ? "writing" : null }, p)));
-  if (writing && !paras.length) body.replaceChildren(el("p", { class: "writing muted" }, ""));
+  const parts = text.split(/\n(?=##\s)/);
+  const kids = [];
+  const paras = (t) => t.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
+  paras(parts[0]).forEach((p) => kids.push(el("p", { class: "quick" }, p)));
+  for (const sec of parts.slice(1)) {
+    const [head, ...rest] = sec.split("\n");
+    kids.push(el("h2", { class: "display" }, head.replace(/^##\s*/, "")));
+    paras(rest.join("\n")).forEach((p) => kids.push(el("p", {}, p)));
+  }
+  if (writing) kids.push(el("span", { class: "writing" }));
+  body.replaceChildren(...kids);
 }
-
-let spokenUpTo = 0;
-let listening = false;
-let currentText = "";
+const plain = (t) => t.replace(/^##\s*/gm, "");
 
 async function writeStory(s) {
   writeCtl = new AbortController();
@@ -559,31 +602,31 @@ async function writeStory(s) {
     currentText = text.trim();
     renderBody(currentText, false);
     store.record({ ...pick(s), text: currentText });
+    const secs = Math.round((currentText.split(/\s+/).length / 155) * 60);
+    const d = $("#dur");
+    if (d) d.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
     if (listening) speakNew(true);
   } catch (err) {
     if (err?.code === "cancelled" || ctl.signal.aborted) return;
-    const body = $("#body");
-    body?.append(el("p", { class: "err" }, llm.describeError(err)), el("button", { class: "secondary", onclick: () => writeStory(s) }, "Try again"));
+    $("#body")?.append(el("p", { class: "err" }, llm.describeError(err)), el("button", { class: "pill", onclick: () => writeStory(s) }, "Try again"));
   }
 }
 
 function speakNew(final) {
-  const t = currentText;
-  const cut = final ? t.length : Math.max(t.lastIndexOf(". ", t.length), t.lastIndexOf(".\n"), t.lastIndexOf("” "));
+  const t = plain(currentText);
+  const cut = final ? t.length : Math.max(t.lastIndexOf(". "), t.lastIndexOf(".\n"), t.lastIndexOf("” "));
   if (cut > spokenUpTo) {
     speaker.queue(t.slice(spokenUpTo, cut + 1));
     spokenUpTo = cut + 1;
   }
   if (final) speaker.onDone(() => setListening(false));
 }
-
 function setListening(on) {
   listening = on;
-  const b = $("#listenBtn");
-  if (!b) return;
-  b.replaceChildren(icon(on ? "stop" : "play"), document.createTextNode(on ? "Stop" : "Listen"));
+  const b = $("#playBtn");
+  if (b) b.replaceChildren(ui(on ? "pause" : "play"));
+  $("#wave")?.classList.toggle("on", on);
 }
-
 function toggleListen(s) {
   if (listening) {
     speaker.stop();
@@ -601,41 +644,37 @@ function toggleListen(s) {
 
 // ---------- chat ----------
 
-const SUGGEST = ["What happened next?", "Who were these people?", "What can I still see here?", "Why did it matter?"];
+const SUGGEST = ["What happened next?", "Who were they?", "What can I still see here?"];
 
 function renderChat(s) {
   const box = $("#chat");
   const turns = store.entry(s.key)?.chat || [];
-  const log = el("div", { id: "chatlog" }, turns.map((t) => el("div", { class: `msg ${t.role === "user" ? "me" : "ai"}` }, t.content)));
-  const input = el("input", { type: "text", placeholder: "Ask anything about this story", "aria-label": "Ask a question" });
-  const send = el("button", { type: "submit", "aria-label": "Send" }, "Ask");
-  const form = el("form", { class: "placeform" }, input, send);
+  const log = el("div", { id: "chatlog" }, turns.map((t) => el("p", { class: `msg ${t.role === "user" ? "me" : "ai"}` }, t.content)));
+  const input = el("input", { type: "text", placeholder: "Ask anything about this", "aria-label": "Ask a question" });
+  const send = el("button", { type: "submit", class: "go", "aria-label": "Ask" });
+  send.append(ui("arrow"));
+  const form = el("form", { class: "addr ask" }, input, send);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     ask(s, input.value, input, send);
   });
   const chips = el("div", { class: "chips" }, SUGGEST.map((q) => el("button", { type: "button", onclick: () => ask(s, q, input, send) }, q)));
-  box.replaceChildren(el("h2", {}, "Ask about this story"), log, turns.length ? null : chips, form);
+  box.replaceChildren(el("h2", { class: "display" }, "Curious?"), log, turns.length ? null : chips, form);
 }
 
 async function ask(s, q, input, send) {
   q = String(q || "").trim();
   if (!q) return;
   const prev = store.entry(s.key)?.chat || [];
-  const log = $("#chatlog");
   $("#chat .chips")?.remove();
-  log.append(el("div", { class: "msg me" }, q));
-  const out = el("div", { class: "msg ai muted" }, "Thinking…");
+  const log = $("#chatlog");
+  log.append(el("p", { class: "msg me" }, q));
+  const out = el("p", { class: "msg ai muted" }, "Thinking…");
   log.append(out);
   input.value = "";
   send.disabled = true;
   chatCtl = new AbortController();
-  const turns = [
-    { role: "user", content: chatIntro(s, store.entry(s.key)?.text || currentText) },
-    { role: "assistant", content: "Ask me anything about it." },
-    ...prev.slice(-10),
-    { role: "user", content: q },
-  ];
+  const turns = [{ role: "user", content: chatIntro(s, store.entry(s.key)?.text || currentText) }, { role: "assistant", content: "Ask me anything about it." }, ...prev.slice(-10), { role: "user", content: q }];
   try {
     const a = await llm.chat(turns, {
       signal: chatCtl.signal,
@@ -657,55 +696,84 @@ async function ask(s, q, input, send) {
 // ---------- saved ----------
 
 function renderSaved() {
+  setBg("#f4eee4");
   const v = $("#saved");
   const j = store.journal;
   const saved = j.filter((e) => e.saved).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
-  const read = j.filter((e) => e.text && !e.saved).slice(0, 20);
-  const places = new Set(j.map((e) => e.place).filter(Boolean));
+  const read = j.filter((e) => e.text && !e.saved).slice(0, 12);
   const s = store.settings;
-
-  const seg = (opts, val, onPick) =>
-    el("div", { class: "seg" }, opts.map(([v2, label]) => el("button", { "aria-pressed": String(v2 === val), onclick: (e) => {
-      onPick(v2);
-      [...e.currentTarget.parentNode.children].forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
-    } }, label)));
-  v.replaceChildren(
-    el("div", { class: "sechead" }, el("h2", {}, "Saved Stories"), el("p", {}, j.length ? `${j.length} stories discovered in ${places.size || 1} place${places.size === 1 ? "" : "s"}` : "Stories you save appear here.")),
-    saved.length ? el("div", { class: "card" }, saved.map(row)) : el("p", { class: "muted" }, "Tap ••• on any story and choose Save Story."),
-    read.length ? el("div", { class: "sechead" }, el("h2", {}, "Recently Read")) : null,
-    read.length ? el("div", { class: "card" }, read.map(row)) : null,
+  const item = (e) =>
     el(
-      "div",
-      { class: "settings" },
-      el("label", {}, "Story length", seg([["short", "Short"], ["standard", "Medium"], ["long", "Long"]], s.length, (x) => store.saveSettings({ length: x }))),
+      "button",
+      { class: "item", onclick: () => openStory(e) },
+      el("div", { class: "thumb", style: `--tint:${tint(e)}` }, picture(e)),
+      el("div", {}, el("p", { class: "kicker" }, [e.year && e.year > 0 ? e.year : e.when, formatDistance(e.distance_m)].filter(Boolean).map(String).join("  •  ").toUpperCase()), el("p", { class: "item-title display" }, e.title)),
+    );
+  const seg = el(
+    "div",
+    { class: "seg" },
+    [["short", "Short"], ["standard", "Medium"], ["long", "Long"]].map(([k, label]) =>
+      el("button", { "aria-pressed": String(k === s.length), onclick: (e) => {
+        store.saveSettings({ length: k });
+        [...seg.children].forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
+      } }, label),
     ),
   );
+  v.replaceChildren(...[
+    el("h2", { class: "display sec" }, "Saved"),
+    saved.length ? el("div", { class: "items" }, saved.map(item)) : el("p", { class: "muted" }, "Tap the bookmark on any story to keep it here."),
+    read.length ? el("h2", { class: "display sec" }, "Recently read") : null,
+    read.length ? el("div", { class: "items" }, read.map(item)) : null,
+    el("div", { class: "setting" }, el("span", {}, "Story length"), seg),
+  ].filter(Boolean));
 }
 
-// ---------- place sheet ----------
+// ---------- sheets ----------
 
 function openPlaceSheet() {
   $("#placeErr").hidden = true;
   $("#placeInput").value = "";
-  const cells = Object.values(JSON.parse(localStorage.getItem("deeptime.v2.cells") || "{}"));
-  const recent = $("#recentPlaces");
-  recent.replaceChildren(
+  const cells = Object.values(store.allCells());
+  $("#recentPlaces").replaceChildren(
     ...(cells.length
       ? [el("div", { class: "recent" }, cells.slice(-6).reverse().map((c) => el("button", { onclick: () => {
-          closeSheet();
+          closeSheets();
           setPlace({ lat: c.lat, lon: c.lon, label: c.place });
-        } }, c.place)))]
+        } }, ui("pin"), c.place)))]
       : []),
   );
-  $("#sheet").hidden = false;
+  $("#placeSheet").hidden = false;
 }
-function closeSheet() {
-  $("#sheet").hidden = true;
+
+function openEraSheet() {
+  const list = $("#eraList");
+  const all = [{ id: null, label: "All of time", hint: "the best stories, from any era" }, ...ERAS];
+  list.replaceChildren(
+    ...all.map((e) =>
+      el("button", { class: `era${state.era === e.id ? " on" : ""}`, style: `--tint:${ERA_TINT[e.id] || "#f4eee4"}`, onclick: () => {
+        closeSheets();
+        chooseEra(e.id);
+      } }, el("span", { class: "dot" }), el("span", {}, el("b", {}, e.label), el("small", {}, e.hint))),
+    ),
+  );
+  $("#eraSheet").hidden = false;
 }
-function wirePlaceSheet() {
-  $("#sheet").addEventListener("click", (e) => e.target.id === "sheet" && closeSheet());
-  $("[data-close-sheet]").addEventListener("click", closeSheet);
-  $("#useGps").addEventListener("click", () => locate(false));
+
+function chooseEra(id) {
+  state.era = id;
+  state.index = 0;
+  state.error = "";
+  render();
+  if (state.place && id && !stories(id).length && !state.busy) hunt(id);
+}
+
+function closeSheets() {
+  document.querySelectorAll(".sheet").forEach((s) => (s.hidden = true));
+}
+function wireSheets() {
+  document.querySelectorAll(".sheet").forEach((sh) => sh.addEventListener("click", (e) => e.target === sh && closeSheets()));
+  document.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", closeSheets));
+  $("#useGps").addEventListener("click", () => locate(true));
   $("#placeForm").addEventListener("submit", (e) => {
     e.preventDefault();
     goTo($("#placeInput").value, $("#placeErr"), $("#placeForm button"));
@@ -716,8 +784,7 @@ function wirePlaceSheet() {
 
 async function share(s) {
   const entry = store.entry(s.key);
-  const lines = [s.title, "", s.dek, "", [s.when, s.where].filter(Boolean).join(" · "), "", "Found with Deep Time"];
-  const text = lines.join("\n");
+  const text = [s.title, "", s.dek, "", [s.when, s.where].filter(Boolean).join(" · "), "", "Found with Deep Time"].join("\n");
   if (navigator.share) {
     try {
       return await navigator.share({ title: s.title, text });
@@ -726,7 +793,7 @@ async function share(s) {
     }
   }
   try {
-    await navigator.clipboard.writeText(entry?.text ? `${text}\n\n${entry.text}` : text);
+    await navigator.clipboard.writeText(entry?.text ? `${text}\n\n${plain(entry.text)}` : text);
     toast("Copied. Paste it anywhere.");
   } catch {
     toast("Couldn't copy here");
@@ -739,7 +806,7 @@ function toast(msg) {
   t.textContent = msg;
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), 2200);
+  toastTimer = setTimeout(() => (t.hidden = true), 2000);
 }
 
 boot();
