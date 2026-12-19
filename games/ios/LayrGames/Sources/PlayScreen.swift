@@ -15,7 +15,8 @@ struct PlayScreen: View {
 
     var body: some View {
         ZStack {
-            WorldMap(model: model)
+            WorldMap(model: model, tick: model.camTick, zoom: model.zoom, paused: model.scanning)
+                .equatable()
                 .ignoresSafeArea()
                 .opacity(model.scanning ? 0 : 1)
             if model.scanning {
@@ -113,7 +114,7 @@ struct PlayScreen: View {
                     HStack(spacing: 4) {
                         Diamond().fill(Pal.team(k)).frame(width: 10, height: 10)
                             .overlay(Diamond().stroke(k == v.me.team ? Pal.bone : .clear, lineWidth: 1.5))
-                        Text("\(n)").font(.display(17)).foregroundStyle(Pal.bone)
+                        Text("\(n)").font(.number(17)).foregroundStyle(Pal.bone)
                     }
                 }
                 Text("of \(Int(setup.rules.capsToWin ?? 3))").font(.label(10)).foregroundStyle(Pal.dim)
@@ -146,13 +147,17 @@ struct PlayScreen: View {
             if !h.detail.isEmpty {
                 Text(h.detail).font(.text(15)).foregroundStyle(Pal.bone).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
-            if let c = h.countdown { Text(HUD.time(c)).font(.display(34)).monospacedDigit().foregroundStyle(Pal.bone) }
+            if let c = h.countdown { Text(HUD.time(c)).font(.number(34)).foregroundStyle(Pal.bone) }
             if wander, !model.scanning, let v { quests(v) }
         }
         .shadow(color: .black, radius: 4)
         .shadow(color: .black.opacity(0.8), radius: 1, y: 1)
+        .padding(.horizontal, 26).padding(.vertical, 10)
         .frame(maxWidth: .infinity)
-        .padding(.top, 2)
+        .background(
+            Ellipse().fill(RadialGradient(colors: [Color.black.opacity(0.62), Color.black.opacity(0)], center: .center, startRadius: 10, endRadius: 190))
+                .scaleEffect(x: 1, y: 0.9)
+        )
     }
 
     private func quests(_ v: GameView) -> some View {
@@ -206,7 +211,7 @@ struct PlayScreen: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.bottom, 8)
+        .padding(.bottom, 24)       // leaves the map's credit line showing underneath
     }
 
     private var messages: some View {
@@ -271,7 +276,7 @@ struct PlayScreen: View {
                     Text("Face where it should land. The ring on the ground shows the blast.").font(.text(14)).foregroundStyle(Pal.bone).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
                         RoundKey(symbol: "minus", size: 36) { model.aim(by: -5) }
-                        Text("\(Int(r)) m").font(.display(18)).monospacedDigit().foregroundStyle(Pal.bone).frame(minWidth: 58)
+                        Text("\(Int(r)) m").font(.number(18)).foregroundStyle(Pal.bone).frame(minWidth: 58)
                         RoundKey(symbol: "plus", size: 36) { model.aim(by: 5) }
                         Button("Throw") { model.throwBomb() }.buttonStyle(KeyStyle.danger.asWide())
                     }
@@ -379,22 +384,31 @@ struct Atmosphere: View {
 }
 
 /// The scene: the real ground from above and behind, with the game drawn onto it.
-struct WorldMap: View {
-    @ObservedObject var model: PlayModel
+/// It is redrawn only when the model says the scene has moved (about three times a second),
+/// not on every tick, which keeps the map light.
+struct WorldMap: View, Equatable {
+    let model: PlayModel
+    let tick: Int
+    let zoom: Int
+    let paused: Bool                         // hidden behind the scanner: leave the camera alone
     @State private var camera: MapCameraPosition = .automatic
+
+    static func == (a: WorldMap, b: WorldMap) -> Bool { a.tick == b.tick && a.zoom == b.zoom && a.paused == b.paused }
+
 
     var body: some View {
         Map(position: $camera, interactionModes: []) {
             ground
             marks
         }
-        .mapStyle(.imagery(elevation: .realistic))
+        .mapStyle(.scene)
         .mapControlVisibility(.hidden)
         .saturation(0.7)
         .contrast(1.08)
         .onAppear { camera = model.cameraPosition }
-        .onChange(of: model.camTick) { _, _ in withAnimation(.linear(duration: 0.32)) { camera = model.cameraPosition } }
-        .onChange(of: model.zoom) { _, _ in withAnimation(.easeInOut(duration: 0.7)) { camera = model.cameraPosition } }
+        .onChange(of: tick) { _, _ in if !paused { withAnimation(.linear(duration: 0.32)) { camera = model.cameraPosition } } }
+        .onChange(of: zoom) { _, _ in withAnimation(.easeInOut(duration: 0.7)) { camera = model.cameraPosition } }
+        .onChange(of: paused) { _, on in if !on { camera = model.cameraPosition } }
     }
 
     @MapContentBuilder private var ground: some MapContent {
@@ -414,7 +428,7 @@ struct WorldMap: View {
 
     @MapContentBuilder private var marks: some MapContent {
         ForEach(model.pins) { p in
-            Annotation("", coordinate: p.at, anchor: .center) {
+            Annotation("", coordinate: p.at, anchor: p.kind == .slot || p.kind == .mate ? .bottom : .center) {
                 PinView(pin: p, turn: model.arrowTurn)
             }
         }
@@ -687,7 +701,7 @@ struct ResultsCard: View {
             HStack {
                 Text("EXPERIENCE").font(.label(12)).tracking(2.5).foregroundStyle(Pal.dim)
                 Spacer()
-                Text("+\(Int(r.total) + 75 * r.done.count)").font(.display(24)).monospacedDigit().foregroundStyle(Pal.goldBright)
+                Text("+\(Int(r.total) + 75 * r.done.count)").font(.number(24)).foregroundStyle(Pal.goldBright)
             }
             if r.levelUp > 0 {
                 Text(app.level.rank.uppercased()).font(.display(15)).tracking(3).foregroundStyle(Pal.gold).frame(maxWidth: .infinity)

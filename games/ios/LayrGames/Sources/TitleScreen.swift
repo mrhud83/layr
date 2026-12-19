@@ -90,17 +90,30 @@ struct TitleScreen: View {
 }
 
 /// The real world from above, tilted and darkened: the ground every game is played on.
+extension MapStyle {
+    /// The ground as the game shows it. On a phone it has height (hills, buildings, trees).
+    /// The simulator on a build machine has no graphics card to draw that with, so it gets
+    /// the flat picture.
+    static var scene: MapStyle {
+        #if targetEnvironment(simulator)
+        return .imagery(elevation: .flat)
+        #else
+        return .imagery(elevation: .realistic)
+        #endif
+    }
+}
+
 struct WorldBackdrop: View {
     let centre: LatLng
     var body: some View {
         ZStack {
             Map(initialPosition: .camera(MapCamera(centerCoordinate: CLLocationCoordinate2D(latitude: centre.lat, longitude: centre.lng), distance: 1100, heading: 24, pitch: 62)), interactionModes: [])
-                .mapStyle(.imagery(elevation: .realistic))
+                .mapStyle(.scene)
                 .mapControlVisibility(.hidden)
                 .saturation(0.55)
                 .allowsHitTesting(false)
-            Color.black.opacity(0.55)
-            LinearGradient(colors: [Pal.ink.opacity(0.9), Pal.ink.opacity(0.15), Pal.ink.opacity(0.95)], startPoint: .top, endPoint: .bottom)
+            Color.black.opacity(0.32)
+            LinearGradient(colors: [Pal.ink.opacity(0.9), Pal.ink.opacity(0.1), Pal.ink.opacity(0.92)], startPoint: .top, endPoint: .bottom)
             RadialGradient(colors: [.clear, .black.opacity(0.8)], center: .center, startRadius: 120, endRadius: 520)
             Embers()
         }

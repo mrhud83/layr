@@ -40,6 +40,8 @@ extension Font {
     static func text(_ size: CGFloat) -> Font { .system(size: size) }
     /// Small labels and numbers.
     static func label(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold) }
+    /// Numbers. The display face draws 0 and 1 like the letters O and I, so figures use this instead.
+    static func number(_ size: CGFloat) -> Font { .system(size: size, weight: .medium, design: .serif).monospacedDigit() }
 }
 
 // MARK: - Shapes
@@ -309,7 +311,7 @@ struct Dial: View {
             Text(label).font(.text(16)).foregroundStyle(Pal.bone)
             Spacer(minLength: 4)
             RoundKey(symbol: "minus", size: 34) { value = max(range.lowerBound, value - step) }
-            Text("\(value)\(unit)").font(.display(18)).monospacedDigit().foregroundStyle(Pal.goldBright).frame(minWidth: 52)
+            Text("\(value)\(unit)").font(.number(18)).foregroundStyle(Pal.goldBright).frame(minWidth: 52)
             RoundKey(symbol: "plus", size: 34) { value = min(range.upperBound, value + step) }
         }
     }
@@ -470,7 +472,7 @@ struct Burst: View {
             Circle().strokeBorder(color.opacity(0.4), lineWidth: 1).padding(size * 0.15)
             VStack(spacing: 2) {
                 if !title.isEmpty { Text(title.uppercased()).font(.display(size * 0.085)).tracking(3).foregroundStyle(Pal.goldBright) }
-                Text(number).font(.display(size * 0.36)).foregroundStyle(Pal.bone).shadow(color: color, radius: 12)
+                Text(number).font(number.allSatisfy(\.isNumber) ? .number(size * 0.36) : .display(size * 0.3)).foregroundStyle(Pal.bone).shadow(color: color, radius: 12)
             }
         }
         .frame(width: size, height: size)

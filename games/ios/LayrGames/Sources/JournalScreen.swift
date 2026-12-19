@@ -29,7 +29,7 @@ struct JournalScreen: View {
                 Crest(look: p.look, cls: p.cls, size: 76)
                 VStack(alignment: .leading, spacing: 7) {
                     Text(p.name.uppercased()).font(.display(20)).foregroundStyle(Pal.bone).lineLimit(1).minimumScaleFactor(0.5)
-                    Text("LEVEL \(lv.lv)  \(lv.rank.uppercased())").font(.display(12)).foregroundStyle(Pal.gold)
+                    Text("LEVEL \(lv.lv)  ·  \(lv.rank.uppercased())").font(.label(11)).tracking(1.5).foregroundStyle(Pal.gold)
                     Meter(value: lv.need > 0 ? lv.into / lv.need : 0)
                     Text("\(Int(lv.into)) of \(Int(lv.need)) to the next level").font(.text(14)).foregroundStyle(Pal.dim)
                     Text("\(total("games")) games, \(total("wins")) won. \(total("caps")) flags, \(total("tags")) caught. \(String(format: "%.1f", (p.totals["dist"] ?? 0) / 1000)) km on foot.")
@@ -53,7 +53,7 @@ struct JournalScreen: View {
                             Text(c.text).font(.text(14)).foregroundStyle(Pal.dim)
                         }
                         Spacer(minLength: 4)
-                        Text("\(Int(have))/\(Int(c.goal))").font(.display(12)).foregroundStyle(Pal.dim)
+                        Text("\(Int(have))/\(Int(c.goal))").font(.number(12)).foregroundStyle(Pal.dim)
                     }
                 }
             }

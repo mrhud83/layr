@@ -115,6 +115,8 @@ jobs:
           mkdir -p screens
           shoot() { # name, seconds to wait, launch arguments...
             name=$1; wait=$2; shift 2
+            # The simulator sometimes gives up on a slow machine: bring it back before each shot.
+            xcrun simctl list devices | grep "$DEV" | grep -q Booted || { xcrun simctl boot "$DEV" || true; xcrun simctl bootstatus "$DEV" -b; }
             xcrun simctl launch "$DEV" app.layr.games "$@" || echo "LAUNCH FAILED $name"
             sleep "$wait"
             xcrun simctl io "$DEV" screenshot "screens/$name.png" || true
