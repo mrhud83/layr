@@ -45,17 +45,17 @@ struct FieldScreen: View {
             Map(position: $camera) {
                 if let f {
                     MapPolygon(coordinates: f.boundary.map(coord))
-                        .foregroundStyle(Color.white.opacity(0.12))
-                        .stroke(Color.white, lineWidth: 3)
+                        .foregroundStyle(Pal.gold.opacity(0.10))
+                        .stroke(Pal.goldBright, lineWidth: 2)
                     if f.teams >= 2 {
                         ForEach(0..<f.bases.count, id: \.self) { k in
                             Annotation(theme.teams.indices.contains(k) ? theme.teams[k] : "", coordinate: coord(f.bases[k])) {
-                                PixelImage(bitmap: Art.shared.sprite("flag", team: k), scale: 2)
+                                Slot(symbol: "flag.fill", tint: Pal.team(k), size: 40)
                             }
                         }
                     }
                     Annotation((theme.words["jail"] ?? "jail").capitalized, coordinate: coord(f.jail.pt)) {
-                        PixelImage(bitmap: Art.shared.sprite("jail"), scale: 2)
+                        Slot(symbol: "lock.fill", tint: Pal.bone, size: 36)
                     }
                 }
                 UserAnnotation()
@@ -72,8 +72,9 @@ struct FieldScreen: View {
 
     private var crosshair: some View {
         ZStack {
-            Rectangle().fill(Pal.bone).frame(width: 2, height: 18)
-            Rectangle().fill(Pal.bone).frame(width: 18, height: 2)
+            Diamond().stroke(Pal.goldBright, lineWidth: 1.5).frame(width: 16, height: 16)
+            Rectangle().fill(Pal.goldBright).frame(width: 1, height: 34)
+            Rectangle().fill(Pal.goldBright).frame(width: 34, height: 1)
         }
         .allowsHitTesting(false)
     }
@@ -98,7 +99,7 @@ struct FieldScreen: View {
     private var controls: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Text(hint).font(.pix(16)).foregroundStyle(note.isEmpty ? Pal.bone : Pal.gold).fixedSize(horizontal: false, vertical: true)
+                Text(hint).font(.text(15)).foregroundStyle(note.isEmpty ? Pal.bone : Pal.gold).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8) {
                     Button("MOVE FIELD TO THE CROSS") {
                         if let c = centre { app.origin = LatLng(lat: c.latitude, lng: c.longitude); note = "" }
@@ -118,7 +119,7 @@ struct FieldScreen: View {
                     HStack(spacing: 6) {
                         ForEach(0..<app.config.teams, id: \.self) { k in
                             Button("BASE \(k + 1)") { placing = placing == .base(k) ? .none : .base(k) }
-                                .buttonStyle(placing == .base(k) ? KeyStyle.gold.asWide() : KeyStyle(face: Pal.team(k), lip: Pal.ink, text: Pal.ink).asWide())
+                                .buttonStyle(placing == .base(k) ? KeyStyle.gold.asWide().sized(13) : KeyStyle.team(k).asWide().sized(13))
                         }
                         Button("JAIL") { placing = placing == .jail ? .none : .jail }
                             .buttonStyle(placing == .jail ? KeyStyle.gold.asWide() : KeyStyle.quiet.asWide())
@@ -132,8 +133,8 @@ struct FieldScreen: View {
             .padding(12)
         }
         .frame(maxHeight: 330)
-        .background(Pal.night)
-        .overlay(alignment: .top) { Rectangle().fill(Pal.bone).frame(height: 3) }
+        .background(Pal.ink)
+        .overlay(alignment: .top) { Rectangle().fill(Pal.goldLine).frame(height: 1) }
     }
 
     private func clearSpots() { app.config.bases = nil; app.config.jail = nil; placing = .none }

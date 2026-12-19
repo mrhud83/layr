@@ -29,7 +29,7 @@ struct RootView: View {
     @EnvironmentObject var app: AppModel
     var body: some View {
         ZStack {
-            Pal.ink.ignoresSafeArea()
+            Backdrop()
             switch app.screen {
             case .title: TitleScreen()
             case .creator: CreatorScreen(profile: app.profile)
@@ -41,6 +41,7 @@ struct RootView: View {
                 if let p = app.play { PlayScreen(model: p) }
             }
         }
+        .animation(.easeInOut(duration: 0.25), value: app.screen)
         .preferredColorScheme(.dark)
         .statusBarHidden(app.screen == .play)
     }
@@ -58,13 +59,14 @@ struct SafetyScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("BEFORE YOU PLAY").font(.arcade(15)).foregroundStyle(Pal.bone).padding(.top, 8)
+                Text("BEFORE YOU PLAY").font(.display(24)).tracking(3).foregroundStyle(Pal.bone).padding(.top, 10)
+                Rule()
                 Panel {
                     VStack(alignment: .leading, spacing: 14) {
                         ForEach(Array(points.enumerated()), id: \.offset) { _, p in
                             VStack(alignment: .leading, spacing: 5) {
                                 Caption(p.0)
-                                Text(p.1).font(.pix(17)).foregroundStyle(Pal.bone).fixedSize(horizontal: false, vertical: true)
+                                Text(p.1).font(.text(16)).foregroundStyle(Pal.bone).fixedSize(horizontal: false, vertical: true)
                             }
                         }
                     }

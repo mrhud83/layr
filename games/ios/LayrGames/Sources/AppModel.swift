@@ -62,7 +62,6 @@ final class AppModel: ObservableObject {
     var level: Level {
         (try? rules.call("level", ["xp": profile.xp])) ?? Level(lv: 1, into: 0, need: 100, rank: "")
     }
-    var sprite: Bitmap { Art.shared.character(look: profile.look, cls: profile.cls, team: nil) }
 
     // MARK: moving between screens
 
@@ -165,7 +164,7 @@ enum Demo {
         case "setup-zombie": app.config.mode = "zombie"; app.config.theme = "waste"; app.screen = .setup
         case "field": app.config.mode = "ctf"; app.origin = AppModel.practiceGround; app.screen = .field
         case "journal": app.screen = .journal
-        case "play-ctf", "scan-ctf", "over-ctf":
+        case "play-ctf", "scan-ctf", "over-ctf", "item-ctf":
             app.config.mode = "ctf"; app.config.depth = "deep"; app.config.diff = "training"; app.config.allies = 1
             if what == "over-ctf" { app.config.capsToWin = 1 }
             app.start()

@@ -34,7 +34,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UILaunchScreen:
           UIColorName: Ink
-        UIAppFonts: [PressStart2P-Regular.ttf, PixelifySans.ttf]
+        UIAppFonts: [Marcellus-Regular.ttf]
         UIRequiredDeviceCapabilities: [location-services]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [location, audio]

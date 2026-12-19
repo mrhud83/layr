@@ -75,6 +75,27 @@ public struct Field: Codable, Equatable {
         }
         return best
     }
+    /// How far the field stretches from its middle along a compass bearing.
+    public func reach(bearing: Double) -> Double {
+        var lo = 0.0, hi = radius + 1
+        for _ in 0..<18 {
+            let m = (lo + hi) / 2
+            if contains(Geo.move(.zero, bearing, m)) { lo = m } else { hi = m }
+        }
+        return lo
+    }
+    /// The outline of one team's land, for shading it on a map.
+    public func land(_ k: Int, step: Double = 2) -> [Pt] {
+        guard teams >= 2 else { return boundary }
+        let span = 360.0 / Double(teams), from = rot + (Double(k) - 0.5) * span
+        var pts = [Pt.zero]
+        var a = 0.0
+        while a <= span + 1e-9 {
+            pts.append(Geo.move(.zero, from + a, reach(bearing: from + a)))
+            a += step
+        }
+        return pts
+    }
     /// Radius of a circle that holds the whole field.
     public var radius: Double { shape == "round" ? w / 2 : hypot(w, h) / 2 }
 }

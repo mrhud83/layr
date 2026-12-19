@@ -47,6 +47,15 @@ final class ModelTests: XCTestCase {
         XCTAssertLessThan(f.borderDist(f.jail.pt), 1)
         let f3: Field = try fixture("field3")
         for (k, b) in f3.bases.enumerated() { XCTAssertEqual(f3.territory(b), k) }
+        // Each team's land, as an outline: it holds that team's base and none of the others, and stays inside the field.
+        for fld in [f, f3] {
+            for k in 0..<fld.teams {
+                let land = fld.land(k)
+                for (j, b) in fld.bases.enumerated() { XCTAssertEqual(Geo.inPoly(b, land), j == k) }
+                for p in land.dropFirst() { XCTAssertLessThan(fld.edgeDist(p), 0.5) }
+            }
+        }
+        XCTAssertEqual(f.reach(bearing: f.rot), f.h > f.w ? f.h / 2 : f.w / 2, accuracy: 0.5)
     }
 
     func testGeo() {
@@ -169,6 +178,10 @@ final class RenderTests: XCTestCase {
         let (img, reading) = sc.draw(heading: strongest.brg, scan: v.scan, now: 3.2)
         PNG.save(img, "scanner_wander")
         XCTAssertEqual(reading.mid?.id, strongest.id)
+        let plain = ScannerRenderer.read(heading: strongest.brg, scan: v.scan)
+        XCTAssertEqual(plain.mid?.id, reading.mid?.id)
+        XCTAssertEqual(plain.left, reading.left)
+        XCTAssertEqual(plain.right, reading.right)
         let (_, away) = sc.draw(heading: strongest.brg + 180, scan: v.scan, now: 3.2)
         XCTAssertNotEqual(away.mid?.id, strongest.id)
         XCTAssertEqual(away.left + away.right + v.scan.filter { abs(Geo.angDiff(strongest.brg + 180, $0.brg)) <= ScannerRenderer.fov / 2 }.count, v.scan.count)
