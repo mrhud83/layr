@@ -1,8 +1,9 @@
-// Deep Time: the most mind-blowing true stories about the ground under your feet.
+// Deep Time: an engine that finds the few true facts about the exact spot you are
+// standing on that change how you see it.
 import { store, storyKey } from "./store.js";
 import * as llm from "./llm.js";
-import { getGPS, labelFor, geocode, distanceM, formatDistance, directionsUrl } from "./place.js";
-import { ERAS, ERA_TINT, LENGTH_WORDS, huntPrompt, writePrompt, chatIntro, illustratePrompt, mapPrompt, parseHunt } from "./prompts.js";
+import { getGPS, labelFor, geocode, distanceM, formatDistance } from "./place.js";
+import { ERA_TINT, TIER_LABEL, huntPrompt, verifyPrompt, chatIntro, illustratePrompt, mapPrompt, parseHunt, parseVerify, applyVerdicts, finalize, order } from "./prompts.js";
 import { ICONS, iconFor, iconSVG, cleanSVG, riso, svgSrc, INK } from "./art.js";
 import { drawMap } from "./map.js";
 import { speaker } from "./speech.js";
@@ -62,7 +63,6 @@ const state = {
   place: null,
   cellId: null,
   cell: null, // {place, lat, lon, stories, art, map}
-  era: null,
   tab: "nearby",
   busy: false,
   progress: "",
@@ -79,7 +79,6 @@ function boot() {
   $("#logo").innerHTML = LOGO;
   document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => setTab(b.dataset.tab)));
   $("#placeBtn").addEventListener("click", openPlaceSheet);
-  $("#eraBtn").addEventListener("click", openEraSheet);
   $("#topAction").addEventListener("click", topAction);
   wireSheets();
   const known = store.place;
@@ -114,31 +113,48 @@ function setPlace(place) {
 
 // ---------- stories ----------
 
-function stories(era = state.era) {
-  return (state.cell?.stories || [])
-    .filter((s) => !era || s.era === era)
-    .sort((a, b) => b.power - a.power || (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9));
+// What the engine found here, in screen order: the strongest close fact first,
+// then outward. Three at most until "More" is asked for; five is the ceiling.
+function stories() {
+  return order(state.cell?.stories || [], 3).slice(0, state.cell?.showAll ? 5 : 3);
 }
 
-async function hunt(era = state.era) {
+// The engine: hunt (web search) → verify (independent web search) → finalize
+// (voice, bar, precision tier from geometry). Nothing unverified is shown.
+async function hunt() {
   if (state.busy || !state.place) return;
+  const more = state.cell.stories.length > 0;
   state.busy = true;
   state.error = "";
-  const steps = ["Looking under your feet…", "Searching old maps and archives…", "Digging further back…", "Checking the facts…", "Picking the best ones…"];
-  let i = 0;
-  state.progress = steps[0];
+  state.progress = "Reading the ground…";
   render();
-  const timer = setInterval(() => setProgress(steps[Math.min(++i, steps.length - 1)]), 11000);
+  const steps = ["Reading the ground…", "Searching maps, digs and surveys…", "Looking at the rock…", "Throwing out the ordinary…"];
+  let i = 0;
+  const timer = setInterval(() => setProgress(steps[Math.min(++i, steps.length - 1)]), 9000);
   try {
-    const text = await llm.text(huntPrompt({ point: state.place, label: state.place.label, era, exclude: state.cell.stories.map((s) => s.title) }), { webSearch: true });
-    const found = parseHunt(text);
+    const point = state.place;
+    const label = point.label;
+    const found = parseHunt(await llm.text(huntPrompt({ point, label, exclude: state.cell.stories.map((s) => s.title) }), { webSearch: true }));
+    clearInterval(timer);
+    let kept = [];
+    if (found.facts.length) {
+      setProgress("Checking every claim…");
+      kept = applyVerdicts(found.facts, parseVerify(await llm.text(verifyPrompt({ point, label, facts: found.facts }), { webSearch: true })));
+    }
     const known = new Set(state.cell.stories.map((s) => s.key));
-    const fresh = found.stories
-      .map((s) => ({ ...s, key: storyKey(s), distance_m: s.lat != null ? Math.round(distanceM(state.place, s)) : s.distance_m }))
+    const fresh = finalize(kept, (f) => (f.lat != null && f.lon != null ? Math.round(distanceM(point, f)) : null))
+      .map((s) => ({ ...s, key: storyKey(s) }))
       .filter((s) => s.key && !known.has(s.key));
-    state.cell = { ...state.cell, place: state.cell.place || found.place || state.place.label, stories: [...state.cell.stories, ...fresh], ts: Date.now() };
+    state.cell = {
+      ...state.cell,
+      place: state.cell.place || found.place || label,
+      stories: [...state.cell.stories, ...fresh],
+      nearest: found.nearest || state.cell.nearest || null,
+      showAll: more || state.cell.showAll,
+      exhausted: !fresh.length,
+      ts: Date.now(),
+    };
     store.putCell(state.cellId, state.cell);
-    if (!fresh.length) state.error = era ? "Nothing from this era cleared the bar here." : "No new stories cleared the bar this time.";
   } catch (err) {
     state.error = llm.describeError(err);
   } finally {
@@ -225,9 +241,6 @@ function findStory(key) {
   return state.cell?.stories.find((s) => s.key === key) || store.entry(key);
 }
 const tint = (s) => ERA_TINT[s?.era] || "#f4eee4";
-function readMins() {
-  return Math.max(1, Math.round((LENGTH_WORDS[store.settings.length] || 380) / 200));
-}
 
 // ---------- timeline ----------
 
@@ -262,7 +275,7 @@ function timeline(year) {
 
 function render() {
   $("#placeName").textContent = state.cell?.place || state.place?.label || "Where are you?";
-  $("#eraName").textContent = state.era ? ERAS.find((e) => e.id === state.era)?.label : "All of time";
+  $("#eraBtn").hidden = true; // the engine has no browsing by era
   for (const id of ["nearby", "map", "saved"]) $("#" + id).hidden = id !== state.tab;
   document.querySelectorAll(".tabs button").forEach((b) => (b.dataset.tab === state.tab ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
   document.body.dataset.tab = state.tab;
@@ -296,7 +309,10 @@ function renderNearby() {
   const list = stories();
   const cards = list.map((s, i) => storyCard(s, i));
   if (state.busy) cards.push(loadingCard());
-  else cards.push(moreCard(list.length));
+  else {
+    const m = moreCard(list.length);
+    if (m) cards.push(m);
+  }
   const strip = el("div", { class: "strip" }, cards);
   v.replaceChildren(strip);
   if (state.error && !state.busy) v.append(el("p", { class: "err floaterr" }, state.error));
@@ -326,12 +342,13 @@ function storyCard(s) {
     el("button", { class: "card-pic", onclick: open, "aria-label": s.title }, picture(s)),
     timeline(s.year),
     el("button", { class: "card-title display", onclick: open }, s.title),
+    el("p", { class: "card-fact" }, s.fact),
     el(
       "div",
       { class: "card-meta" },
       el("span", { class: "m" }, ui("pin"), formatDistance(s.distance_m) + (s.distance_m >= 20 ? " away" : "")),
       el("span", { class: "sep" }),
-      el("span", { class: "m" }, `${readMins()} min read`),
+      el("span", { class: "m" }, TIER_LABEL[s.precision] || "This region"),
       go,
     ),
   );
@@ -342,19 +359,32 @@ function loadingCard() {
     "article",
     { class: "card loading", style: "--tint:#f4eee4" },
     el("div", { class: "card-pic" }, el("div", { class: "dig" }, [0, 1, 2, 3].map((i) => el("i", { style: `animation-delay:${i * 0.25}s` })))),
-    el("p", { class: "card-title display" }, state.cell.stories.length ? "Finding more…" : "Reading the ground…"),
+    el("p", { class: "card-title display" }, state.cell.stories.length ? "Digging further…" : "Reading the ground…"),
     el("p", { class: "progress", "data-progress": "" }, state.progress),
   );
 }
 
+// "More" only while the engine might still find something that clears the bar.
+// Zero is an honest answer: say so, and give the nearest thing that does.
 function moreCard(n) {
+  const c = state.cell;
+  const hidden = c.stories.length - n;
+  if (n && c.exhausted && hidden <= 0) return null;
+  const zero = !n;
   return el(
     "article",
     { class: "card more", style: "--tint:#f4eee4" },
     el("div", { class: "card-pic" }, el("img", { src: svgSrc(iconSVG("rock", INK)), alt: "", class: "moreicon" })),
-    el("p", { class: "card-title display" }, n ? "There's more down there." : "Nothing yet."),
-    el("button", { class: "pill dark", onclick: () => hunt() }, n ? "Dig deeper" : "Find stories here"),
+    el("p", { class: "card-title display" }, zero ? (c.ts ? "Nothing here clears the bar." : "Nothing yet.") : "There may be more."),
+    zero && c.nearest ? el("p", { class: "card-fact" }, c.nearest) : null,
+    c.exhausted && zero ? null : el("button", { class: "pill dark", onclick: () => (hidden > 0 ? showMore() : hunt()) }, zero ? "Search here" : "More"),
   );
+}
+
+function showMore() {
+  state.cell = { ...state.cell, showAll: true };
+  store.putCell(state.cellId, state.cell);
+  render();
 }
 
 function startControls() {
@@ -438,7 +468,7 @@ function renderMap() {
   }
   bigMap?.destroy();
   const list = stories();
-  bigMap = drawMap(host, { here: state.place, stories: list, features: state.cell.map?.features || [], era: state.era || "recent", onPick: (s) => showSheet(s || list[0]) });
+  bigMap = drawMap(host, { here: state.place, stories: list, features: state.cell.map?.features || [], era: "recent", onPick: (s) => showSheet(s || list[0]) });
   showSheet(list[0]);
 }
 
@@ -460,11 +490,10 @@ function showSheet(s) {
 // ---------- reader ----------
 
 function pick(s) {
-  const { key, title, dek, fact, kind, era, when, year, icon, where, lat, lon, radius_m, distance_m, power, notes, sources } = s;
-  return { key, title, dek, fact, kind, era, when, year, icon, where, lat, lon, radius_m, distance_m, power, notes, sources, place: state.cell?.place || s.place };
+  const { key, title, dek, fact, more, evidence, kind, era, when, year, icon, where, lat, lon, radius_m, distance_m, precision, power, claims, sources } = s;
+  return { key, title, dek, fact, more, evidence, kind, era, when, year, icon, where, lat, lon, radius_m, distance_m, precision, power, claims, sources, place: state.cell?.place || s.place };
 }
 
-let writeCtl = null;
 let chatCtl = null;
 let miniMap = null;
 let currentText = "";
@@ -473,7 +502,6 @@ let listening = false;
 
 function openStory(s) {
   speaker.stop();
-  writeCtl?.abort();
   chatCtl?.abort();
   setListening(false);
   state.open = s;
@@ -492,7 +520,8 @@ function openStory(s) {
   });
   const play = el("button", { class: "play", id: "playBtn", "aria-label": "Listen", onclick: () => toggleListen(s) });
   play.append(ui("play"));
-  const words = (prev?.text || "").split(/\s+/).length || LENGTH_WORDS[store.settings.length];
+  currentText = readingText(s);
+  const words = currentText.split(/\s+/).length;
   const secs = Math.round((words / 155) * 60);
 
   r.replaceChildren(
@@ -515,7 +544,7 @@ function openStory(s) {
           el(
             "div",
             { class: "row" },
-            s.lat != null ? el("a", { class: "pill dark", href: directionsUrl(s), target: "_blank", rel: "noopener" }, ui("walk"), `Walk there · ${formatDistance(s.distance_m)}`) : null,
+            el("span", { class: "pill" }, ui("pin"), `${TIER_LABEL[s.precision] || "This region"} · ${formatDistance(s.distance_m)}`),
             el("button", { class: "pill", onclick: () => share(s) }, ui("share"), "Share"),
           ),
         ),
@@ -529,14 +558,12 @@ function openStory(s) {
   document.body.classList.add("reading");
   drawMini(s);
   renderChat(s);
-  if (prev?.text) renderBody(prev.text, false);
-  else writeStory(s);
+  renderBody(s);
 }
 
 function closeReader() {
   speaker.stop();
   setListening(false);
-  writeCtl?.abort();
   chatCtl?.abort();
   miniMap?.destroy();
   state.open = null;
@@ -564,56 +591,24 @@ function drawMini(s) {
   miniMap = drawMap(host, { here: state.place, stories: [s], features: state.cell?.map?.features || [], era: "recent", focus: s, compact: true });
 }
 
-// Quick version first, then "## " sections.
-function renderBody(text, writing) {
+// The engine's output, nothing more: the fact, a little more, how we know.
+// No second writing pass: what was verified is what is shown.
+function readingText(s) {
+  return [s.fact, s.more].filter(Boolean).join("\n\n");
+}
+function renderBody(s) {
   const body = $("#body");
   if (!body) return;
-  const parts = text.split(/\n(?=##\s)/);
-  const kids = [];
-  const paras = (t) => t.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean);
-  paras(parts[0]).forEach((p) => kids.push(el("p", { class: "quick" }, p)));
-  for (const sec of parts.slice(1)) {
-    const [head, ...rest] = sec.split("\n");
-    kids.push(el("h2", { class: "display" }, head.replace(/^##\s*/, "")));
-    paras(rest.join("\n")).forEach((p) => kids.push(el("p", {}, p)));
-  }
-  if (writing) kids.push(el("span", { class: "writing" }));
-  body.replaceChildren(...kids);
-}
-const plain = (t) => t.replace(/^##\s*/gm, "");
-
-async function writeStory(s) {
-  writeCtl = new AbortController();
-  const ctl = writeCtl;
-  currentText = "";
-  spokenUpTo = 0;
-  renderBody("", true);
-  try {
-    const text = await llm.text(writePrompt({ story: s, placeLabel: state.cell?.place || state.place?.label, length: store.settings.length }), {
-      signal: ctl.signal,
-      onText: (t) => {
-        if (ctl.signal.aborted || state.open !== s) return;
-        currentText = t;
-        renderBody(t, true);
-        if (listening) speakNew(false);
-      },
-    });
-    if (state.open !== s) return;
-    currentText = text.trim();
-    renderBody(currentText, false);
-    store.record({ ...pick(s), text: currentText });
-    const secs = Math.round((currentText.split(/\s+/).length / 155) * 60);
-    const d = $("#dur");
-    if (d) d.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
-    if (listening) speakNew(true);
-  } catch (err) {
-    if (err?.code === "cancelled" || ctl.signal.aborted) return;
-    $("#body")?.append(el("p", { class: "err" }, llm.describeError(err)), el("button", { class: "pill", onclick: () => writeStory(s) }, "Try again"));
-  }
+  body.replaceChildren(
+    el("p", { class: "quick" }, s.fact),
+    s.more ? el("p", {}, s.more) : null,
+    s.evidence ? el("h2", { class: "display" }, "How we know") : null,
+    s.evidence ? el("p", {}, s.evidence) : null,
+  );
 }
 
 function speakNew(final) {
-  const t = plain(currentText);
+  const t = currentText;
   const cut = final ? t.length : Math.max(t.lastIndexOf(". "), t.lastIndexOf(".\n"), t.lastIndexOf("” "));
   if (cut > spokenUpTo) {
     speaker.queue(t.slice(spokenUpTo, cut + 1));
@@ -634,17 +629,14 @@ function toggleListen(s) {
   }
   speaker.unlock();
   setListening(true);
-  const done = store.entry(s.key)?.text;
-  if (done) {
-    currentText = done;
-    spokenUpTo = 0;
-    speakNew(true);
-  } else speakNew(false);
+  currentText = readingText(s);
+  spokenUpTo = 0;
+  speakNew(true);
 }
 
 // ---------- chat ----------
 
-const SUGGEST = ["What happened next?", "Who were they?", "What can I still see here?"];
+const SUGGEST = ["How exact is this?", "What's left of it today?", "What else is under here?"];
 
 function renderChat(s) {
   const box = $("#chat");
@@ -674,7 +666,7 @@ async function ask(s, q, input, send) {
   input.value = "";
   send.disabled = true;
   chatCtl = new AbortController();
-  const turns = [{ role: "user", content: chatIntro(s, store.entry(s.key)?.text || currentText) }, { role: "assistant", content: "Ask me anything about it." }, ...prev.slice(-10), { role: "user", content: q }];
+  const turns = [{ role: "user", content: chatIntro(s) }, { role: "assistant", content: "Ask me anything about it." }, ...prev.slice(-10), { role: "user", content: q }];
   try {
     const a = await llm.chat(turns, {
       signal: chatCtl.signal,
@@ -745,28 +737,6 @@ function openPlaceSheet() {
   $("#placeSheet").hidden = false;
 }
 
-function openEraSheet() {
-  const list = $("#eraList");
-  const all = [{ id: null, label: "All of time", hint: "the best stories, from any era" }, ...ERAS];
-  list.replaceChildren(
-    ...all.map((e) =>
-      el("button", { class: `era${state.era === e.id ? " on" : ""}`, style: `--tint:${ERA_TINT[e.id] || "#f4eee4"}`, onclick: () => {
-        closeSheets();
-        chooseEra(e.id);
-      } }, el("span", { class: "dot" }), el("span", {}, el("b", {}, e.label), el("small", {}, e.hint))),
-    ),
-  );
-  $("#eraSheet").hidden = false;
-}
-
-function chooseEra(id) {
-  state.era = id;
-  state.index = 0;
-  state.error = "";
-  render();
-  if (state.place && id && !stories(id).length && !state.busy) hunt(id);
-}
-
 function closeSheets() {
   document.querySelectorAll(".sheet").forEach((s) => (s.hidden = true));
 }
@@ -783,8 +753,7 @@ function wireSheets() {
 // ---------- share, toast ----------
 
 async function share(s) {
-  const entry = store.entry(s.key);
-  const text = [s.title, "", s.dek, "", [s.when, s.where].filter(Boolean).join(" · "), "", "Found with Deep Time"].join("\n");
+  const text = [s.title, "", s.fact, "", [s.when, s.where].filter(Boolean).join(" · "), "", "Found with Deep Time"].join("\n");
   if (navigator.share) {
     try {
       return await navigator.share({ title: s.title, text });
@@ -793,7 +762,7 @@ async function share(s) {
     }
   }
   try {
-    await navigator.clipboard.writeText(entry?.text ? `${text}\n\n${plain(entry.text)}` : text);
+    await navigator.clipboard.writeText(text);
     toast("Copied. Paste it anywhere.");
   } catch {
     toast("Couldn't copy here");

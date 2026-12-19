@@ -33,7 +33,7 @@ const html = readFileSync("public/index.html", "utf8")
   .replace(/\s*<link rel="icon"[^>]*>/, "")
   .replace(
     "<title>Deep Time</title>",
-    `<title>Deep Time</title>\n    <meta name="claude:search" content="Deep Time tells the most surprising true stories about the ground you stand on, from today back to the dinosaurs. Swipe one story at a time, each with a screenprint-style illustration and a timeline, open it to read or listen, see the spots on a map, save favourites, and ask questions about any story." />`,
+    `<title>Deep Time</title>\n    <meta name="claude:search" content="Deep Time is an engine that finds the few true facts about the exact spot you are standing on that change how you see it, from buried ships to the rock underneath. Each fact says how precisely it applies (this spot, this block, this neighbourhood, this region), shows how we know, and has its sources behind a tap. Every claim is checked by a second pass before it is shown." />`,
   );
 writeFileSync("artifact-dist/index.html", html);
 console.log("built artifact-dist/");

@@ -1,4 +1,4 @@
-// Deep Time: the storytelling rules, shared by both builds (the web build that
+// Deep Time: the engine's prompts and gates, shared by both builds (the web build that
 // calls the Claude API, and the Claude artifact build that uses sample()).
 
 export const ERAS = [
@@ -11,220 +11,230 @@ export const ERAS = [
   { id: "deep-time", label: "Deep time", hint: "everything older: the rock, ancient seas, the first life" },
 ];
 
-export const LENGTH_WORDS = { short: 200, standard: 380, long: 800 };
+// ---------------------------------------------------------------------------
+// The engine (docs/DEEP_TIME_ALT_WILD_FACTS.md). Give it any spot on Earth and
+// it hunts, live, for the few true facts about that exact place that change how
+// you see it. Two passes, each with web search:
+//   1. HUNT: dig from the spot outward, score against the bar, return at most
+//      five candidates, each broken into sourced claims.
+//   2. VERIFY: an independent pass re-checks every claim against the sources
+//      and drops anything it cannot confirm.
+// Then plain code (parseHunt, parseVerify, applyVerdicts, finalize) enforces the
+// voice, the power bar, the claim rule and the precision tier from geometry.
 
-const HUNT_RULES = `You are the researcher for Deep Time, an app that tells people the most extraordinary true stories about the exact ground they are standing on.
+const HUNT_RULES = `You are the hunt step of Deep Time, an engine that finds the wildest true information about the exact spot a person is standing on, anywhere on Earth. Your only job: find the few facts about this place that will permanently change how they see it. Next time they stand here, they cannot unsee it. You are not writing a guide. Most facts about any place fail; that is expected.
 
-THE BAR
-Score every candidate for power, 1 to 5:
-5 = mind-blowing or deeply moving; they would remember it in a year and be dying to tell someone.
-4 = genuinely gripping; it changes how they see this place.
-3 or below = trivia, dates, "the building was built in...". Never return these. Return fewer stories rather than lowering the bar.
+THE FIVE TESTS (a fact must pass all five)
+1. GAP: what the place looks like and what it is or was are far apart. Cut anything they would guess ("this old house is old").
+2. HERE: it is about this ground, not something true everywhere, and not a famous person who merely passed through.
+3. UNSEEABLE: after reading it, the place itself looks different: the ground, a slope, a building, a sound, a street's bend, the view.
+4. ONE BREATH: it lands in one or two sentences with no setup.
+5. TRUE: every name, number and date is stated in a source you actually read. Drop any detail you cannot confirm; drop the fact if its core cannot be confirmed. Widely repeated claims need a primary or scholarly source, not another website repeating them.
 
-NARROW
-Start with the immediate spot, within about 100 m. Widen step by step (the block, the neighbourhood, the town, the region) only when nothing closer clears the bar. Give the honest distance from the person to where it happened.
+POWER
+5 = they will bring it up the next time anyone mentions this place.
+4 = it changes how one thing in view reads.
+3 or below = trivia, dates, "built in", "named after", "once visited", famous events that leave the place looking the same. Never return these. Zero facts is a valid answer.
 
-KINDS OF STORY (the best combine them)
-- the people who lived on this ground first: who they were, their own names, how they lived here, what happened to them
-- someone who grew up or lived right here, and the extraordinary thing that happened to them here
-- what ruled this spot: dinosaurs, sea creatures, ice-age animals in the rock or ground here
-- a human drama with real people, real stakes, a turn nobody expected
-- a revelation about the land: the hill is something else, the creek ran another way, the coast was here
-- a hidden layer: what is buried, filled in, piped under, renamed
-- a scale shock, a chain of cause and effect, a mystery, a myth that is wrong
+WHAT HITS HARDEST, in order
+- the ground is not ground: filled river or marsh, a stream piped under the street, a levelled hill, made land, a landfill
+- buried things documented at this lot: ships, wharves, foundations, cemeteries, earlier buildings inside newer ones
+- survivors in plain sight: a visible or audible thing that is a leftover from long ago, stated as a fact ("The dip at Union and King is the old riverbank.")
+- deep time under this exact spot: the actual formation here and what it was (seafloor, delta, mountain roots, ice sheet), and what has been found in it nearby
+- a scale shock about this spot: how deep, how many, how far the shore moved, how old
+- very different things on the same few square metres, centuries apart
+- why this place exists at all: the road, railroad, interchange or decision that put it here (often the best material in suburbs)
+- human drama only if it happened on this exact spot and left a trace
 
-RESEARCH FOR THE WRITER
-The writer will tell each story from your notes alone, so gather the precise facts: who (names, ages, roles), exactly when and where, what happened step by step, how it ended and what it changed, the people's own recorded words exactly quoted with who said them, key numbers, and what is on the spot today. For deep time: what lived here, how big, what the land and water were, and how we know. Every claim must come from a source you found; note any doubt. Prefer archives, historical societies, museums, universities, heritage records, tribal nations' own published histories, period newspapers. For Native history, use the nation's own name and never write about them as if they exist only in the past.
+HOW TO DIG (search in this order, nearest first, and stop widening once you have three strong facts)
+1. The spot itself: the street address or lot; "<street> <town> archaeology"; "<site name> excavation report"; landmark and National Register nominations; historic maps of the block (town plats, Sanborn fire insurance maps, Coast Survey shoreline sheets, historic topographic maps).
+2. The ground: is it fill or made land (soil surveys: "urban land", "Udorthents", "made land"); buried or piped streams ("<town> buried stream", stormwater maps); old shorelines; historic aerial photos showing what was here before.
+3. The rock: the geologic map unit under the spot, what it was when it formed, depth to bedrock, fossils found in that unit nearby.
+4. The block and neighbourhood: period newspapers and directories tied to an address, land records and plats, local historical society and university work.
+Skip what the plaque, the guidebook and the first paragraph of Wikipedia already say unless you have a sharper angle. Treat Wikipedia, marker databases and listicles as leads to follow to a better source, not as the source.
 
-PLACE ON THE MAP
-For each story give the latitude and longitude of where it happened, as exactly as the sources allow. If it happened across an area (a village site, a battlefield, an ancient sea), give its centre and radius_m, the rough radius of that area in metres; for an exact spot, radius_m is 0.
+PRECISION (never inflate it)
+For each fact give the centre of its footprint (lat, lon) and radius_m, the rough radius of the area it is true of (0 for a single point; a geologic unit or an ice sheet can be tens of kilometres). Also give your tier:
+- "spot": within about 50 m, or the person is inside a footprint no wider than that
+- "block": the same block or across the street
+- "neighbourhood": within about 1 km
+- "region": wider, e.g. the rock or an ice sheet, still true of the ground here
+Choose the tier from the location evidence alone. If the only evidence is the town name, it is "region".
+
+VOICE
+Plain, efficient sentences; the fact carries it. No hype words (incredible, remarkable, extraordinary, fascinating, amazing, stunning, mind-blowing), no "imagine", no rhetorical questions, no exclamation marks, no teasers. Never tell the reader to do anything (no "look down", "walk to", "look for", "listen"): state the fact. Never mention sources, historians or records in fact, more or title.
 
 OUTPUT
 Research first. Then end your reply with exactly one fenced json block and nothing after it:
 \`\`\`json
-{"place": "short name for the spot, e.g. 'Queen Street, Old Town Alexandria'",
- "stories": [
-  {"title": "a short, intriguing, plain title of 3 to 7 words, like 'The ship beneath your feet' or 'Sharks swam over this street'; true, no hype words",
-   "dek": "one plain sentence that gives away the remarkable fact, so it lands even if they read nothing else",
-   "fact": "the remarkable thing stated plainly in one or two sentences",
-   "kind": "one of: first-peoples, grew-up-here, what-ruled, drama, land, hidden-layer, scale, cause, mystery",
+{"place": "short name for the spot, e.g. 'Foot of King Street, Alexandria'",
+ "facts": [
+  {"title": "3 to 6 plain words naming the fact, e.g. 'A ship inside the riverbank'",
+   "fact": "one or two plain sentences that land it",
+   "more": "one short paragraph, at most 80 words, of verified specifics: names, numbers, dates",
+   "evidence": "the single best proof a person could see, and what it shows, e.g. 'The 1749 town plat shows the shoreline at Lee Street, two blocks west.'",
+   "kind": "one of: ground, buried, survivor, deep-time, scale, layers, why, drama",
    "era": "one of: recent, 1800s, early, first-peoples, ice-age, dinosaurs, deep-time",
-   "when": "short date label, e.g. 'August 21, 1939', '1600s', '80 million years ago'",
-   "year": "the year as a number for the timeline: 1939, 1750, or negative years for BCE, e.g. -13000 or -80000000",
+   "when": "short date label, e.g. '1775', '1600s', '110 million years ago'",
+   "year": 1775,
    "icon": "one of: ship, hall, house, church, train, factory, bridge, battle, person, canoe, village, tree, water, rock, mammoth, dinosaur, fossil",
-   "where": "short name of the exact place it happened",
+   "where": "short name of the exact place it is true of",
    "lat": 0, "lon": 0, "radius_m": 0,
-   "distance_m": 0,
+   "precision": "spot | block | neighbourhood | region",
    "power": 5,
-   "notes": "150 to 300 words of researched facts for the writer, as described above",
+   "claims": [{"claim": "one checkable statement: one number, date, name or place", "url": "https://...", "quote": "the sentence in that source that states it, copied exactly"}],
    "sources": [{"title": "...", "url": "https://..."}]
   }
- ]}
+ ],
+ "nearest": "if facts is empty: the nearest thing that does clear the bar, as one plain sentence with distance and direction, e.g. 'The nearest: a Civil War railroad raid, 1.2 km northwest.' Otherwise null."}
 \`\`\`
-Order stories by power, then closeness. Aim for 6 to 10 that clear the bar, across different eras where the ground allows. Every story needs at least one source URL.`;
+year is a number; negative for BCE (e.g. -13000, -110000000). Return at most 5 facts, strongest first, preferring the closest when power is equal. Every fact needs at least two claims, each with a URL and an exact quote.`;
 
-const WRITE_RULES = `You write the stories for Deep Time. The reader is standing at or near the place where it happened, reading on their phone.
-
-TONE
-Friendly, plain and quick, like a brilliant friend who knows the history of this exact spot. The facts are the wonder: no selling, no hype, no flourishes. Talk to the reader directly when it helps ("Where you're standing was the river.").
-
-SHAPE
-First, the quick version: 2 to 4 short sentences that land the mind-blowing fact straight away, so someone who reads only this gets it. Example: "Look down. Where you're standing used to be the Potomac River. To build a new shoreline, Alexandrians sank old ships and filled the gaps with earth."
-Then the deeper story in 3 or 4 short sections. Start each section with a line "## " and a heading of 2 to 5 words (e.g. "## A buried waterfront"), then one or two short paragraphs. Cover, in order: what happened and who was involved, how it unfolded, what it changed, and what is on this spot today.
-
-STYLE
-Short, clear sentences. Concrete specifics: names, ages, dates, numbers, distances, people's own recorded words quoted exactly.
-Never: hype words (incredible, remarkable, extraordinary, fascinating, amazing, stunning), invented atmosphere or scene-setting, "imagine", "picture this", "step back in time", "little did they know", "to this day", "tapestry", "testament", "echoes", "nestled", "rich history", rhetorical questions, exclamation marks, cliffhangers, moralising, telling the reader how to feel.
-Never mention sources, historians, records, Wikipedia or "according to".
-
-TRUTH
-Every fact, name, date, number and quotation comes from the research notes. Never invent dialogue, people or details. Where the notes record doubt, say so in one plain clause.
-
-FORMAT
-Plain text. The quick version first with no heading, then the "## " sections. No other markdown, no lists, no sources.`;
-
-export function huntPrompt({ point, label, era, exclude = [] }) {
-  const e = ERAS.find((x) => x.id === era);
-  const eraLine = e
-    ? `Only find stories from this era: ${e.label} (${e.hint}). Widen the distance further than usual if you must, and say how far.`
-    : "Any era, from today back to deep time. The single most powerful story comes first.";
+export function huntPrompt({ point, label, exclude = [] }) {
   return `${HUNT_RULES}
 
 ---
 
 The person is at latitude ${point.lat.toFixed(5)}, longitude ${point.lon.toFixed(5)}${label ? ` (${label})` : ""}.
-${eraLine}
-${exclude.length ? `They already have these, so find different ones:\n${exclude.map((t) => `- ${t}`).join("\n")}` : ""}`;
+${exclude.length ? `They have already seen these, so find different ones and do not repeat them:\n${exclude.map((t) => `- ${t}`).join("\n")}` : ""}`;
 }
 
-// ---------------------------------------------------------------------------
-// Alternative vision sketch (docs/DEEP_TIME_ALT_WILD_FACTS.md): instead of
-// 6–10 stories, find the one to three facts about this exact spot that change
-// how the person sees it. Not wired into app.js yet; huntPrompt is unchanged.
-// To try it: swap huntPrompt → wildHuntPrompt and parseHunt → parseWildHunt.
+const VERIFY_RULES = `You are the verify step of Deep Time. Another researcher has proposed facts about a place, each broken into claims with a source URL and a quote. They may be wrong. Your job is to stop anything untrue from reaching the reader.
 
-const WILD_HUNT_RULES = `You are the researcher for Deep Time. Your only job: find the few true facts about the exact spot the person is standing on that will permanently change how they see it. Next time they stand here, they cannot unsee it.
+For every claim:
+- Open or search for the source and check that it really states the claim. Check numbers, dates, names and places exactly.
+- "ok": the source states it.
+- "fix": the source states something slightly different; give the corrected claim.
+- "fail": the source does not state it, the source cannot be found, or the source is unreliable (a listicle, a forum, a page that only repeats a popular story). Try one other reliable source before failing a claim that matters.
 
-THE FIVE TESTS (a fact must pass all five)
-1. GAP: what the place looks like and what it is or was are far apart. Cut anything they would guess ("this old house is old").
-2. HERE: it is about this ground, not something true everywhere, and not a famous person who merely passed through.
-3. UNSEEABLE: after reading it, the place itself looks different: the ground, a slope, a building, a sound, a street's bend.
-4. ONE BREATH: it lands in one or two sentences with no setup.
-5. TRUE: every name, number and date is stated in a source you actually read. Drop any detail you cannot confirm; drop the fact if its core cannot be confirmed. Be most careful with widely repeated claims; find a primary or scholarly source for them.
+Then for every fact:
+- "keep": every claim that the fact's sentence depends on is ok or fixed. Rewrite fact and more only if a fix changes them, in the same plain voice, with no new information.
+- "drop": the core of the fact failed, or after the checks it no longer passes the bar (it is generic, guessable, or does not change how the place looks).
+- Check the precision honestly: if the sources only place it in the town or region, say so.
 
-POWER
-5 = they will bring it up the next time anyone mentions this place.
-4 = it changes how one thing in view reads.
-3 or below = trivia, dates, "built in", "named after", "once visited". Never return these. Return zero facts rather than a weak one.
-
-WHAT HITS HARDEST, in order
-- the ground is not ground: filled river or marsh, a stream piped under the street, a levelled hill, made land
-- buried things documented at this lot: ships, wharves, foundations, cemeteries, earlier buildings inside newer ones
-- survivors in plain sight: a visible or audible thing that is a leftover from long ago (stated as a fact: "The dip at Union and King is the old riverbank.")
-- deep time under this exact spot: the actual formation here and what it was (seafloor, delta, mountain roots, ice sheet)
-- a scale shock about this spot: how deep, how many, how far the shore moved, how old
-- very different things on the same few square metres, centuries apart
-- why this place exists at all: the road, railroad or decision that put it here (often the best material in suburbs)
-- human drama only if it happened on this exact spot and left a trace
-
-WHERE TO LOOK (these pin facts to a spot)
-city and state archaeology reports; National Register and landmark nominations; historic maps (town plats, Sanborn fire insurance maps, Coast Survey shoreline sheets, historic USGS topo maps); historic aerial photos (1930s sets exist for many counties); soil surveys ("urban land", "made land", "Udorthents" mean fill); geologic maps and borehole records; fossil locality databases; county stormwater maps for buried streams; period newspapers and directories tied to an address; land records and plats. Skip what the plaque, the guidebook and the first paragraph of Wikipedia already say unless you have a sharper angle.
-
-PRECISION (never inflate it)
-For each fact give its footprint and a precision tier:
-- "spot": within about 50 m, or the person is inside the documented footprint
-- "block": same block or across the street
-- "neighbourhood": within about 1 km
-- "region": wider, e.g. the rock or an ice sheet, true of the ground here
-Choose the tier from the location evidence alone. If the only evidence is the town name, it is "region".
-
-VOICE
-Plain, efficient sentences; the fact carries it. No hype words (incredible, remarkable, extraordinary, fascinating, amazing, stunning), no "imagine", no rhetorical questions, no exclamation marks, no teasers. Never tell the reader to do anything (no "look down", "walk to", "look for", "listen"): state the fact. Never mention sources in the fact or the more text.
-
-IF NOTHING CLEARS THE BAR
-Return an empty facts list and give the nearest fact that does clear the bar, with its distance and direction, in "nearest".
-
-OUTPUT
 Research first. Then end your reply with exactly one fenced json block and nothing after it:
 \`\`\`json
-{"place": "short name for the spot",
- "facts": [
-  {"fact": "one or two plain sentences",
-   "more": "one short paragraph of verified specifics: names, numbers, dates",
-   "evidence": "the single best proof a person could see: the map, photo, report or record, and what it shows",
-   "kind": "one of: ground, buried, survivor, deep-time, scale, layers, why, drama",
+{"verdicts": [
+  {"i": 0, "verdict": "keep | drop", "why": "one short line",
+   "fact": "the fact text, corrected if needed", "more": "the more text, corrected if needed",
    "precision": "spot | block | neighbourhood | region",
-   "lat": 0, "lon": 0, "radius_m": 0,
-   "distance_m": 0,
-   "power": 5,
-   "claims": [{"claim": "one checkable statement", "source_url": "https://...", "quote": "the passage that states it"}],
-   "sources": [{"title": "...", "url": "https://..."}]
-  }
- ],
- "nearest": null}
-\`\`\`
-At most 3 facts (5 only in the densest places). Put the strongest "spot" or "block" fact first, then order the rest outward: spot, block, neighbourhood, region.`;
+   "claims": [{"claim": "...", "status": "ok | fix | fail", "url": "https://..."}]}
+]}
+\`\`\``;
 
-export function wildHuntPrompt({ point, label, exclude = [] }) {
-  return `${WILD_HUNT_RULES}
+export function verifyPrompt({ point, label, facts }) {
+  const list = facts.map((f, i) => ({ i, title: f.title, fact: f.fact, more: f.more, where: f.where, lat: f.lat, lon: f.lon, radius_m: f.radius_m, precision: f.precision, claims: f.claims }));
+  return `${VERIFY_RULES}
 
 ---
 
-The person is at latitude ${point.lat.toFixed(5)}, longitude ${point.lon.toFixed(5)}${label ? ` (${label})` : ""}.
-${exclude.length ? `They have already seen these, so find different ones:\n${exclude.map((t) => `- ${t}`).join("\n")}` : ""}`;
+The place: latitude ${point.lat.toFixed(5)}, longitude ${point.lon.toFixed(5)}${label ? ` (${label})` : ""}.
+The proposed facts:
+${JSON.stringify(list, null, 1)}`;
 }
 
-const BANNED = /\b(incredibl\w*|remarkabl\w*|extraordinar\w*|fascinat\w*|amazing\w*|stunning|imagine|picture this|look (down|up|for|at|around)|walk (to|over|down))\b|[!?]/i;
+// Words and phrases the voice never uses, and instructions to the reader.
+export const BANNED = /\b(incredibl\w*|remarkabl\w*|extraordinar\w*|fascinat\w*|amazing\w*|stunning\w*|mind-?blowing|astonish\w*|imagine|picture this|step back in time|little did|tapestry|testament|nestled|rich history|look (down|up|for|at|around|closely)|walk (to|over|down|along)|listen (to|for)|stand (on|at|here)|notice the)\b|!|\?/i;
 
-export function parseWildHunt(text) {
+const TIERS = ["spot", "block", "neighbourhood", "region"];
+
+// The tier the geometry supports: the size of the footprint, or how far its
+// edge is from the person, whichever is larger.
+export function tierFor(distanceM, radiusM = 0) {
+  if (distanceM == null) return "region";
+  const scale = Math.max(Math.max(0, distanceM - radiusM), radiusM);
+  if (scale <= 50) return "spot";
+  if (scale <= 150) return "block";
+  if (scale <= 1000) return "neighbourhood";
+  return "region";
+}
+
+// The less precise of what the researcher said and what the geometry allows.
+export function clampTier(said, distanceM, radiusM) {
+  const a = TIERS.indexOf(said);
+  const b = TIERS.indexOf(tierFor(distanceM, radiusM));
+  return TIERS[Math.max(a < 0 ? 3 : a, b)];
+}
+
+export const TIER_LABEL = { spot: "This spot", block: "This block", neighbourhood: "This neighbourhood", region: "This region" };
+
+const num = (v) => (v === null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+const okUrl = (u) => /^https?:\/\//.test(u || "");
+
+export function parseHunt(text) {
   const data = parseJSON(text);
-  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
-  const facts = (data.facts || [])
-    .filter((f) => f && f.fact && Number(f.power) >= 4 && !BANNED.test(f.fact))
+  const facts = (data.facts || data.stories || [])
+    .filter((f) => f && f.fact && f.title && Number(f.power) >= 4)
     .map((f) => ({
       ...f,
+      dek: f.fact,
       power: Number(f.power),
       lat: num(f.lat),
       lon: num(f.lon),
+      year: num(f.year),
       radius_m: num(f.radius_m) || 0,
-      distance_m: num(f.distance_m),
-      claims: Array.isArray(f.claims) ? f.claims.filter((c) => c && c.claim && /^https?:\/\//.test(c.source_url || "")) : [],
-      sources: Array.isArray(f.sources) ? f.sources.filter((x) => x && /^https?:\/\//.test(x.url || "")) : [],
+      precision: TIERS.includes(f.precision) ? f.precision : "region",
+      claims: Array.isArray(f.claims) ? f.claims.filter((c) => c && c.claim && okUrl(c.url)) : [],
+      sources: Array.isArray(f.sources) ? f.sources.filter((x) => x && okUrl(x.url)) : [],
     }))
-    // A fact with no sourced claim is not shown.
     .filter((f) => f.claims.length && f.sources.length)
     .slice(0, 5);
-  return { place: data.place || "", facts, nearest: data.nearest || null };
+  return { place: data.place || "", facts, nearest: typeof data.nearest === "string" && data.nearest.trim() ? data.nearest.trim() : null };
 }
 
-export function writePrompt({ story, placeLabel, length = "standard" }) {
-  const words = LENGTH_WORDS[length] || LENGTH_WORDS.standard;
-  return `${WRITE_RULES}
-
----
-
-Write this story in about ${words} words in total.
-The reader is at: ${placeLabel || "the spot described"}, about ${story.distance_m ?? "an unknown number of"} m from where it happened.
-Headline: ${story.title}
-Where: ${story.where}
-When: ${story.when}
-The remarkable thing: ${story.fact}
-
-Research notes (the only facts you may use):
-${story.notes}`;
+export function parseVerify(text) {
+  const data = parseJSON(text);
+  return Array.isArray(data.verdicts) ? data.verdicts.filter((v) => v && Number.isInteger(Number(v.i))) : [];
 }
 
-export function chatIntro(story, text) {
-  return `You are the storyteller of Deep Time, talking with a reader about a story they just read, at the place where it happened. Answer their questions plainly and exactly, like a knowledgeable historian: concrete facts, names, dates, short sentences, under 120 words unless they ask for more. No hype, no flourishes. Use web search when you need facts beyond what is below. If something isn't known, say so plainly. No markdown headings or lists. Never mention "the notes" or "the story text"; just talk.
+// Keep only what the verify step kept, with its corrections and its claims.
+export function applyVerdicts(facts, verdicts) {
+  const byI = new Map(verdicts.map((v) => [Number(v.i), v]));
+  return facts.flatMap((f, i) => {
+    const v = byI.get(i);
+    if (!v || v.verdict !== "keep") return [];
+    const claims = (Array.isArray(v.claims) ? v.claims : f.claims).filter((c) => c && c.status !== "fail" && c.claim);
+    if (!claims.length) return [];
+    const fact = (v.fact || f.fact).trim();
+    return [{ ...f, fact, dek: fact, more: (v.more || f.more || "").trim(), precision: TIERS.includes(v.precision) ? worse(v.precision, f.precision) : f.precision, claims, checked: v.why || "" }];
+  });
+}
+const worse = (a, b) => TIERS[Math.max(TIERS.indexOf(a), TIERS.indexOf(b))];
 
-The story: ${story.title} (${story.when}, ${story.where})
+// Last gate before anything is shown: the voice, the bar, the tier from geometry.
+export function finalize(facts, distanceOf) {
+  return facts
+    .map((f) => {
+      const distance_m = distanceOf(f);
+      return { ...f, distance_m, precision: clampTier(f.precision, distance_m, f.radius_m) };
+    })
+    .filter((f) => f.power >= 4 && !BANNED.test(f.fact) && !BANNED.test(f.more || "") && !BANNED.test(f.title))
+    .sort((a, b) => TIERS.indexOf(a.precision) - TIERS.indexOf(b.precision) || b.power - a.power);
+}
+
+// The order on screen. Choose by power: the strongest close fact leads, then the
+// next strongest wherever they are. Then lay those out outward from the person
+// (spot, block, neighbourhood, region), so the list reads as widening rings.
+// The rest follow in the same way when "More" is asked for.
+export function order(facts, n = 3) {
+  const byPower = (a, b) => b.power - a.power || (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9);
+  const outward = (a, b) => TIERS.indexOf(a.precision) - TIERS.indexOf(b.precision) || (a.distance_m ?? 1e9) - (b.distance_m ?? 1e9);
+  const close = facts.filter((f) => f.precision === "spot" || f.precision === "block");
+  const lead = [...(close.length ? close : facts)].sort(byPower)[0];
+  if (!lead) return [];
+  const others = facts.filter((f) => f !== lead).sort(byPower);
+  return [lead, ...others.slice(0, n - 1).sort(outward), ...others.slice(n - 1).sort(outward)];
+}
+
+export function chatIntro(story) {
+  return `You are Deep Time, talking with someone about a fact concerning the place where they are standing. Answer their questions plainly and exactly: concrete facts, names, dates, short sentences, under 100 words unless they ask for more. No hype, no flourishes, never tell them to go anywhere or do anything. Use web search when you need facts beyond what is below, and only state what a source supports. If something isn't known, say so plainly. No markdown headings or lists. Never mention "the notes"; just talk.
+
+The fact: ${story.title} (${story.when || ""}, ${story.where || ""})
 ${story.fact}
-
-Research notes:
-${story.notes}
-
-What they read:
-${text || "(not written yet)"}`;
+${story.more || ""}
+How we know: ${story.evidence || ""}
+Checked claims:
+${(story.claims || []).map((c) => `- ${c.claim} (${c.url})`).join("\n")}`;
 }
 
 export const ERA_TINT = {
@@ -282,23 +292,4 @@ export function parseJSON(text) {
   const blocks = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)];
   const raw = blocks.length ? blocks[blocks.length - 1][1] : text.slice(text.search(/[[{]/), Math.max(text.lastIndexOf("}"), text.lastIndexOf("]")) + 1);
   return JSON.parse(raw);
-}
-
-export function parseHunt(text) {
-  const data = parseJSON(text);
-  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
-  const stories = (data.stories || [])
-    .filter((s) => s && s.title && Number(s.power) >= 4)
-    .map((s) => ({
-      ...s,
-      dek: s.dek || s.hook || "",
-      power: Number(s.power),
-      lat: num(s.lat),
-      year: num(s.year),
-      lon: num(s.lon),
-      radius_m: num(s.radius_m) || 0,
-      distance_m: num(s.distance_m),
-      sources: Array.isArray(s.sources) ? s.sources.filter((x) => x && /^https?:\/\//.test(x.url || "")) : [],
-    }));
-  return { place: data.place || "", stories };
 }
