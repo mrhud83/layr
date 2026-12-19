@@ -1,0 +1,8 @@
+// Shared build settings for the Layr app. Safe to commit: no secrets here.
+// Your own values go in Secrets.xcconfig (copy Secrets.example.xcconfig), which git ignores.
+
+LAYR_BUNDLE_ID = app.layr.Layr
+LAYR_DEVELOPMENT_TEAM =
+ARCORE_API_KEY =
+
+#include? "Secrets.xcconfig"
