@@ -732,6 +732,28 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       else if (verge && h < 0.93) prop(hash(k * 8.8) < 0.5 ? "barrel" : "crate", x, y, hash(k) * 6);
     }
   }
+  // the open ground round the church and along the lane: things big enough to read from the air
+  // (logs, plank stacks, kicked boards, stone piles, woodpiles, straw and dung heaps, a loaded cart),
+  // thick near the lane and the churchyard gate, thinning away; never on a house or in a lane
+  if (landmark) {
+    const cx = landmark.c[0], cy = landmark.c[1];
+    for (let k = 0; k < 900; k++) {
+      const a = hash(k * 3.17 + 0.5) * 6.283, rr = 8 + Math.pow(hash(k * 1.93 + 0.2), 0.8) * 62, x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+      if (onHouse(x, y, 1.2) || onRoad(x, y, 0.3)) continue;
+      const nearLane = onRoad(x, y, 6), h = hash(k * 4.7 + 1.1);
+      if (!nearLane && h > 0.55) continue;
+      const z = hAt(x, y), t2 = hash(k * 5.9) * 6.28, ex = [Math.cos(t2), Math.sin(t2)], ey = [-ex[1], ex[0]];
+      if (h < 0.22) { const sz = 0.12 + hash(k * 6.1) * 0.22; M.stone.obox([x, y, z + sz * 0.05], [ex[0] * sz * 1.2, ex[1] * sz * 1.2, sz * 0.1], [-ex[1] * sz * 0.9, ex[0] * sz * 0.9, 0], [0, 0, sz * 0.4], 1.0, stoneC(k)); }
+      else if (h < 0.34) M.oak.box(x, y, z + 0.03, 1.0 + hash(k) * 1.2, 0.13, 0.03, ex, ey, 1.2, oakC(k));                                  // a kicked board
+      else if (h < 0.42 && clear(x, y, 1.2)) { for (let q = 0; q < 2 + Math.floor(hash(k * 9.1) * 3); q++) { const P = [x + ey[0] * (q * 0.34 - 0.4), y + ey[1] * (q * 0.34 - 0.4)];
+          M.oak.obox([P[0], P[1], z + 0.16 + (q % 2) * 0.02], [ex[0] * (1.1 + hash(k + q) * 0.6), ex[1] * (1.1 + hash(k + q) * 0.6), 0], [ey[0] * 0.16, ey[1] * 0.16, 0], [0, 0, 0.16], 1.6, [0.48 + 0.1 * hash(q + k), 0.4, 0.32, 0.9]); } take(x, y, 1.2); }   // logs
+      else if (h < 0.47 && clear(x, y, 1.0)) { woodpile([x, y], ex, ey, k, 1.4 + hash(k) * 1.2); take(x, y, 1.0); }
+      else if (h < 0.53 && clear(x, y, 1.0)) { heap([x, y], 0.5 + hash(k * 7.7) * 0.5, k, M.thatch, hash(k * 2.2) < 0.6 ? [0.92, 0.8, 0.55, 0.6] : [0.45, 0.37, 0.26, 1]); take(x, y, 1.0); }
+      else if (h < 0.56 && clear(x, y, 0.9)) { for (let q = 0; q < 6; q++) { const sz = 0.18 + hash(k + q * 3) * 0.16, P = [x + (hash(k * 2 + q) - 0.5) * 1.0, y + (hash(k * 3 + q) - 0.5) * 1.0];
+          M.stone.box(P[0], P[1], z + sz * 0.6 + (q > 3 ? 0.25 : 0), sz * 1.3, sz, sz * 0.7, ex, ey, 1.0, stoneC(k + q)); } take(x, y, 0.9); }          // a stone pile
+      else if (h < 0.58 && nearLane && clear(x, y, 2.4)) { loadedCart([x, y], ex, k); take(x, y, 2.4); }
+    }
+  }
 
   // ---- the church on the landmark block: a tall nave of dark rubble under steep slate, lean-to
   // aisles, a lower chancel, stepped buttresses, a gabled porch, and a tower with louvred belfry

@@ -164,7 +164,7 @@ export class Post {
           float sunAmt = max(dot(rd, uSunW), 0.0);
           vec3 inscat = uFogC * (1.0 + 0.25 * rd.y) + uSunC * (pow(sunAmt, 2.0) * 0.35 + pow(sunAmt, 6.0) * 1.3 + pow(sunAmt, 48.0) * 1.6);
           // the first 45 m of air stay clear: haze gathers beyond, over the far town
-          float fog = hazeAlong(max(dist - max(32.0, uFocus * 1.15), 0.0), uCamPos.y, y1, uFogD, uFogH, uFogBase);
+          float fog = hazeAlong(max(dist - max(32.0, min(uFocus * 1.15, 150.0)), 0.0), uCamPos.y, y1, uFogD, uFogH, uFogBase);
           if (dz >= 1.0) fog *= 0.55;
           float mist = dz < 1.0 ? hazeAlong(max(dist - 30.0, 0.0), uCamPos.y, y1, 0.035 * uMist, 1.6, uFogBase + 0.3) * (1.0 - smoothstep(uFogBase - 0.5, uFogBase + 4.0, Wp.y)) : 0.0;
           c = mix(c, inscat, clamp(fog, 0.0, 1.0));
@@ -203,7 +203,7 @@ export class Post {
           // fanning from the sun (on or off the picture), as a lens sees looking into low light
           { vec2 d = (vUv - uSun.xy) * vec2(uAspect, 1.0); float toward = exp(-length(d) * 1.1), sunK = clamp(uRays * 2.0, 0.0, 1.0);
             vec3 haze = mix(vec3(0.62, 0.56, 0.48), vec3(1.0, 0.78, 0.5), sunK);
-            c += haze * (0.02 + 0.16 * toward * sunK) * smoothstep(uFocus * 1.25, uFocus * 2.2, dist) * uMood;
+            c += haze * (0.02 + 0.16 * toward * sunK) * smoothstep(min(uFocus * 1.25, 165.0), min(uFocus * 2.2, 320.0), dist) * uMood;
             vec2 sdir = normalize((uSun.xy - 0.5) * vec2(uAspect, 1.0) + 1e-4);
             float side = clamp(dot((vUv - 0.5) * vec2(uAspect, 1.0), sdir) * 1.4 + 0.15, 0.0, 1.0);
             float ang = atan(d.y, d.x), streak = 0.55 + 0.45 * sin(ang * 61.0 + sin(ang * 17.0) * 2.3) * sin(ang * 23.0 + 1.7);

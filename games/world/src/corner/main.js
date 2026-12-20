@@ -294,7 +294,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const home = { x: view0.target[0], y: view0.target[1], heading: view0.heading, pitch: view0.pitch, dist: view0.dist };
   const now = { ...home }, want = { ...home };
   for (const k of ["x", "y", "dist", "pitch", "heading"]) if (q.has(k)) now[k] = want[k] = +q.get(k);
-  const limits = { dist: [12, 250], pitch: [8, 89] };
+  const limits = { dist: [2.5, 420], pitch: [2, 89] };
   /// Keep the eye out of crowns and roofs: the lowest an eye may be at any spot (world.clear).
   function place(c) {
     c.dist = THREE.MathUtils.clamp(c.dist, ...limits.dist); c.pitch = THREE.MathUtils.clamp(c.pitch, ...limits.pitch);
@@ -302,15 +302,22 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     const h = THREE.MathUtils.degToRad(c.heading);
     const fx = Math.sin(h), fy = Math.cos(h);
     const gz = hAt(c.x, c.y);
-    for (let it = 0; it < 12; it++) {
-      const p = THREE.MathUtils.degToRad(c.pitch), back = c.dist * Math.cos(p), up = c.dist * Math.sin(p);
-      const ex = c.x - fx * back, ey = c.y - fy * back, ez = up + gz;
-      if (ez >= world.clear(ex, ey) || c.pitch >= limits.pitch[1]) { camera.position.set(ex, ez, -ey); break; }
-      c.pitch = Math.min(limits.pitch[1], c.pitch + 2.5);
-      if (it === 11) camera.position.set(ex, ez, -ey);
+    // zooming in from the sky ends at eye height on the street: below about 45 m the view eases
+    // down toward the horizon, continuously, so a pinch takes you from the air to the lane
+    const pe = c.dist < 45 ? Math.min(c.pitch, 4 + (c.pitch - 4) * Math.pow(c.dist / 45, 1.3)) : c.pitch;
+    let p0 = pe;
+    for (let it = 0; it < 24; it++) {
+      const p = THREE.MathUtils.degToRad(p0), back = c.dist * Math.cos(p), up = c.dist * Math.sin(p);
+      const ex = c.x - fx * back, ey = c.y - fy * back, ez = up + gz + 1.5;
+      if (ez >= world.clear(ex, ey) || p0 >= limits.pitch[1] || it === 23) { camera.position.set(ex, ez, -ey); break; }
+      p0 = Math.min(limits.pitch[1], p0 + 2.5);
     }
     camera.up.set(0, 1, 0);
     camera.lookAt(c.x, gz + 1.5, -c.y);
+    // near plane follows the eye's height over the ground: fine depth at the street, none wasted aloft
+    const above = camera.position.y - hAt(camera.position.x, -camera.position.z);
+    const nearP = THREE.MathUtils.clamp(above * 0.08, 0.08, 1.0);
+    if (Math.abs(camera.near - nearP) > 0.01) { camera.near = nearP; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld();
   }
 
@@ -480,6 +487,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     ready: true,
     set(v) { Object.assign(want, v); Object.assign(now, v); place(now); draw(); return { ...now, eye: camera.position.toArray().map((x) => +x.toFixed(1)) }; },
     draw() { draw(); return true; },
+    /// Re-trace the computed light round a spot after an edit (bake.js); returns its time and tiles.
+    rebake: (x, y, r) => (world.bake ? world.bake.rebake(x, y, r) : null),
     /// What is under a point of the picture (0..1 across and down): mesh name and the hit point.
     pick(fx, fy) { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(fx * 2 - 1, 1 - fy * 2), camera); const h = rc.intersectObjects(world.group.children, true).find((i) => i.object.visible && !i.object.isInstancedMesh); return h ? { name: h.object.name, p: [h.point.x, -h.point.z, h.point.y].map((v) => +v.toFixed(1)), n: h.face && h.face.normal.toArray().map((v) => +v.toFixed(2)) } : null; },
     stats: () => ({ ...stats, ...world.stats() }),

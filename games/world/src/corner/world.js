@@ -129,7 +129,7 @@ export function fullestView({ walls, lines, spots, landmark, R, aspect = 393 / 8
       const [nx, ny] = proj(landmark.c[0], landmark.c[1], 8), tx = landmark.c[0] + landmark.u[0] * sg * ta, ty = landmark.c[1] + landmark.u[1] * sg * ta;
       const [sx2, sy2] = proj(tx, ty, 52), [bx2, by2] = proj(tx, ty, 0);
       const inside = (a, b, m) => Math.abs(a) < 1 - m && Math.abs(b) < 1 - m;
-      if (inside(nx, ny, 0.1) && inside(sx2, sy2, 0.08) && inside(bx2, by2, 0.05)) lmS = 0.5 - Math.abs(nx) * 0.25 - Math.abs(ny - 0.1) * 0.4;
+      if (inside(nx, ny, 0.1) && inside(sx2, sy2, -0.04) && inside(bx2, by2, 0.05)) lmS = 0.6 - Math.abs(nx + 0.2) * 0.3 - Math.abs(ny - 0.2) * 0.6;
     }
     void lm;
     // full of roofs and crowns, both of them, with a lane through it and the landmark in it
@@ -142,8 +142,9 @@ export function fullestView({ walls, lines, spots, landmark, R, aspect = 393 / 8
   if (landmark) { const sg = landmark.c[0] * landmark.u[0] + landmark.c[1] * landmark.u[1] > 0 ? 1 : -1; axis = Math.atan2(landmark.u[0] * sg, landmark.u[1] * sg) * 180 / Math.PI; }
   let best = null;
   for (let y = -60; y <= 60; y += 4) for (let x = -60; x <= 60; x += 4) for (let hd = 0; hd < 360; hd += 5) {
-    if (axis !== null && Math.abs(((hd - axis + 540) % 360) - 180) > 40) continue;
-    const sc = score(x, y, hd) - Math.hypot(x, y) / 600;
+    if (axis !== null && Math.abs(((hd - axis + 540) % 360) - 180) > 25) continue;
+    // the church in the middle of the picture, not off to one side of the woods
+    const sc = score(x, y, hd) - Math.hypot(x, y) / 600 - (landmark ? Math.hypot(x - landmark.c[0], y - landmark.c[1]) / 15 : 0);
     if (!best || sc > best.sc) best = { sc, x, y, hd };
   }
   return best && { target: [best.x, best.y], heading: best.hd, pitch, dist, score: best.sc };
@@ -213,7 +214,7 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
   }
   for (const s of spots) s.z = hAt(s.x, s.y);
   const q = new URLSearchParams(location.search);
-  const view = (mode !== "trees" && fullestView({ walls, lines, spots: spots.slice(0, nearSpots), landmark, R, pitch: +(q.get("vp") || 47), dist: +(q.get("vd") || 140), fov: +(q.get("fov") || 38) })) || aerialView(scene) || firstView(scene);
+  const view = (mode !== "trees" && fullestView({ walls, lines, spots: spots.slice(0, nearSpots), landmark, R, pitch: +(q.get("vp") || 47), dist: +(q.get("vd") || 150), fov: +(q.get("fov") || 38) })) || aerialView(scene) || firstView(scene);
   const trees = buildTrees(treeArt, spots, U, { phone, renderer });
   group.add(trees.group);
 
@@ -270,13 +271,13 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
       const o = j * CN + i; clearMap[o] = Math.max(clearMap[o], top);
     }
   };
-  // the eye stays at least about 10 m from any crown
-  for (const s of spots.slice(0, nearSpots)) stamp(s.x, s.y, s.h * 0.45 + 10, s.z + s.h + 10);
-  for (const w of walls) { let cx = 0, cy = 0; for (const [x, y] of w.p) { cx += x; cy += y; } cx /= w.p.length; cy /= w.p.length; stamp(cx, cy, 14, hAt(cx, cy) + w.h + 7 + 6); }
+  // the eye stays out of crowns and houses, with a little room, and may walk the lanes between
+  for (const s of spots.slice(0, nearSpots)) stamp(s.x, s.y, s.h * 0.45 * (s.wide || 1) + 1.0, s.z + s.h + 1.5);
+  for (const b of houses.occBoxes || []) stamp(b.c[0], b.c[1], Math.hypot(b.a, b.b) * 0.8 + 1.0, b.ridge + 1.5);
   const clear = (x, y) => {
     const i = Math.floor((x + R + 60) / CS), j = Math.floor((y + R + 60) / CS);
     const c = i >= 0 && j >= 0 && i < CN && j < CN ? clearMap[j * CN + i] : 0;
-    return Math.max(c, hAt(x, y) + 12);
+    return Math.max(c, hAt(x, y) + 1.6);
   };
 
   // ---- where the sun is blocked: the top of the roofs and crowns over each metre ----
