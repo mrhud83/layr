@@ -55,12 +55,13 @@ Scanned and photographed assets used by the street-corner mode (`town.html?corne
 
 ## The corner's controls (`art/real/ui/`)
 
-The settings panel and sigil of the corner mode (`src/corner/sheet.js`). The sigil, icons and slider mark are original line drawings made for this project; nothing is taken from any show or game.
+The engraved metal panel and sigil of the corner mode (`src/corner/sheet.js`). The sigil, crest, corner scrolls, rail interlace, icons and slider mark are original drawings made for this project; nothing is taken from any show or game.
 
 | Files | What | Source | Licence |
 | --- | --- | --- | --- |
 | `real/ui/fonts/cinzel-600.woff2` | Cinzel SemiBold (Latin subset), titles and labels | The Cinzel Project Authors; Fontsource package `@fontsource/cinzel` 5.3.1 | SIL Open Font License 1.1 (`real/ui/fonts/OFL-Cinzel.txt`) |
 | `real/ui/fonts/eb-garamond-500.woff2` | EB Garamond Medium (Latin subset), values | The EB Garamond Project Authors; Fontsource package `@fontsource/eb-garamond` 5.3.1 | SIL Open Font License 1.1 (`real/ui/fonts/OFL-EBGaramond.txt`) |
-| `real/ui/thumb.svg` | Slider mark | Original drawing | Original to this project |
+| `real/ui/thumb.svg`, `real/ui/rail.svg` | Faceted slider mark, engraved rail interlace | Original drawings | Original to this project |
+| `real/ui/metal.webp` | Blackened brushed steel | Baked from seeded noise by `tools/real/ui-metal.mjs` | Original to this project |
 
 The font files are the unmodified Latin subsets as published in the Fontsource packages.
