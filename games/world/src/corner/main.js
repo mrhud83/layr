@@ -60,7 +60,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   // the lane in front of them is half in sun with shadows raking across it, and the haze glows
   // toward it at the right of the picture. The photographed sky is turned so its sun sits there too.
   const view0 = world.view;
-  let sunAz = THREE.MathUtils.degToRad(view0.heading + +(q.get("sunaz") || 50));
+  let sunAz = THREE.MathUtils.degToRad(view0.heading + +(q.get("sunaz") || -55));
   const sunDir = new THREE.Vector3();
   const hdrSunU = 0.612;   // where the photographed sun is across the picture
   const hdrAz = (hdrSunU - 0.5) * Math.PI * 2;   // its angle in three's equirect mapping
@@ -75,9 +75,10 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   }
   // the weather now (crossfading toward wxTo), how wet the ground is, how much snow lies
   const wx = { ...STATES.clear, wind: 1, windDir: 240, temp: 10 }, wxTo = { ...wx };
-  let wxState = "clear", wxSource = "clock", wet = 0, snowCover = 0, moon = { el: -10, az: 0, lit: 0 };
+  let wxState = "clear", wxSource = "clock", wet = q.has("wet") ? +q.get("wet") : 0.45,   // the composed day: after rain, the ground still wet
+   snowCover = 0, moon = { el: -10, az: 0, lit: 0 };
   const moonCol = new THREE.Color(0.55, 0.68, 1.0), moonDir = new THREE.Vector3();
-  const envI = +(q.get("envi") || 0.95), sunI = +(q.get("suni") || 7.5);
+  const envI = +(q.get("envi") || 0.5), sunI = +(q.get("suni") || 8.5);
   const sun = new THREE.DirectionalLight(0xffffff, sunI);
   sun.castShadow = true;
   const ss = phone ? 2048 : 4096;
@@ -100,21 +101,22 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     const k = THREE.MathUtils.smoothstep(el, 6, 45);
     sun.color.copy(warm).lerp(day, k).lerp(new THREE.Color(1.0, 0.78, 0.52), el > 14 && el < 30 ? 0.6 : 0);
     sun.intensity = sunI * (0.55 + 0.45 * THREE.MathUtils.smoothstep(el, 3, 22)) * (1 - 0.2 * k);
-    three.environmentIntensity = envI * (0.75 + 0.35 * k);
+    three.environmentIntensity = envI * (0.86 + 0.26 * k);
     U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
     U.uNight.value = 1 - THREE.MathUtils.smoothstep(el, 3, 14); U.uSunEl.value = el;
     bounce.position.set(-sunDir.x, 0.35, -sunDir.z); bounce.target.position.set(0, 0, 0);
-    bounce.intensity = sun.intensity * 0.16; bounce.color.copy(sun.color).lerp(new THREE.Color(0.9, 0.62, 0.4), 0.5);
+    bounce.intensity = sun.intensity * 0.1; bounce.color.copy(sun.color).lerp(new THREE.Color(0.9, 0.62, 0.4), 0.5);
     // the air: a cool blue haze lifted by the sun's colour, thicker and lower when the sun is low;
     // mist lies in the hollows near sundown
     if (post) {
       const A = post.air, low = 1 - THREE.MathUtils.smoothstep(el, 8, 40);
       A.uSunW.value.copy(sunDir);
       A.uSunC.value.copy(sun.color).multiplyScalar(0.55 + 0.6 * low);
-      A.uFogC.value.setRGB(0.36, 0.42, 0.52).lerp(new THREE.Color(0.62, 0.55, 0.5), 0.35 * low).multiplyScalar(0.8 + 0.5 * (1 - low));
-      A.uFogD.value = (0.0011 + 0.0013 * low) * +(q.get("fogk") || 1);
+      // a warm, dusty brown haze that swallows the distance
+      A.uFogC.value.setRGB(0.47, 0.41, 0.33).lerp(new THREE.Color(0.66, 0.52, 0.38), 0.4 * low).multiplyScalar(0.8 + 0.35 * (1 - low));
+      A.uFogD.value = (0.0021 + 0.0022 * low) * +(q.get("fogk") || 1);
       A.uFogH.value = 22 + 18 * (1 - low);
-      A.uMist.value = THREE.MathUtils.smoothstep(18 - el, 0, 12) * +(q.get("mist") || 1);
+      A.uMist.value = Math.max(0.35, THREE.MathUtils.smoothstep(18 - el, 0, 12)) * +(q.get("mist") || 1);
       skyFog.copy(A.uFogC.value);
     }
     // night: the moon if it is up (bright as it is full), else a dim blue light from the whole sky
@@ -159,7 +161,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     groundWeather.uFrost.value = look === "winter" ? 1 : (wx.temp < 0 ? 1 : 0);
     if (post) {
       const F = post.finalMat.uniforms;
-      F.uSnow.value = look === "winter" ? 1 : snowCover;
+      F.uMood.value = look === "raid" || look === "winter" ? 0 : 1 - night;
+      F.uSnow.value = look === "winter" ? 1 : snowCover; groundWeather.uSnowG.value = F.uSnow.value;
       F.uTorchK.value = look === "raid" ? 1 : night;
       if (look === "raid") { F.uRain.value = 0; F.uSnowFall.value = 0; F.uWet.value = 0; }
     }
@@ -191,7 +194,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
       }
     }
   }
-  let sunEl = +(q.get("sunel") || 18);
+  let sunEl = +(q.get("sunel") || 22);
   // the look (looks.js): from the address, else the last one chosen
   const lookIds = LOOKS.map((l) => l.id);
   let look = "true";
@@ -283,12 +286,12 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   }
 
   // ---- camera ----
-  const FOV = 42;
+  const FOV = 50;
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 6000);
   const home = { x: view0.target[0], y: view0.target[1], heading: view0.heading, pitch: view0.pitch, dist: view0.dist };
   const now = { ...home }, want = { ...home };
   for (const k of ["x", "y", "dist", "pitch", "heading"]) if (q.has(k)) now[k] = want[k] = +q.get(k);
-  const limits = { dist: [16, 95], pitch: [24, 78] };
+  const limits = { dist: [12, 250], pitch: [8, 89] };
   /// Keep the eye out of crowns and roofs: the lowest an eye may be at any spot (world.clear).
   function place(c) {
     c.dist = THREE.MathUtils.clamp(c.dist, ...limits.dist); c.pitch = THREE.MathUtils.clamp(c.pitch, ...limits.pitch);
@@ -321,7 +324,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   }
   post.setLook(look);
   setSun(sunEl);
-  post.finalMat.uniforms.uExposure.value = +(q.get("exp") || 1.0);
+  const baseExp = +(q.get("exp") || 0.82); let expo = baseExp, shadeLift = 0, frameN = 0;
+  post.finalMat.uniforms.uExposure.value = baseExp;
   const W = () => (shot ? +q.get("w") : innerWidth), H = () => (shot ? +q.get("h") : innerHeight);
   const ratio = shot ? 1 : Math.min(devicePixelRatio || 1, phone ? 2 : 2);
   function size() {
@@ -370,6 +374,13 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     renderer.info.reset();
     sunFar.copy(camera.position).addScaledVector(sunDir, 4000);
     post.focus = now.dist;
+    // a view mostly in shade by day is let up a little, as the eye would
+    if (++frameN % 12 === 1 || shot) {
+      const day = THREE.MathUtils.smoothstep(sunEl, 2, 8) * (1 - Math.min(1, wx.cloud * 1.2)) * (look === "raid" || look === "winter" ? 0 : 1);
+      shadeLift = day > 0.01 ? day * (1 - litFraction(now, now.heading)) : 0;
+    }
+    expo += ((baseExp * (1 + 0.3 * shadeLift)) - expo) * (shot ? 1 : 0.08);
+    post.finalMat.uniforms.uExposure.value = expo; post.finalMat.uniforms.uShade.value = shadeLift;
     post.render(three, camera, t, sunFar);
     stats = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries };
   }
@@ -421,9 +432,33 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     draw();
   }
 
+  /// How much of the ground in the lower half of the picture the sun reaches (0..1), for a view
+  /// centred on c looking along heading hd, with the sun where it is now.
+  function litFraction(c, hd, az = THREE.MathUtils.radToDeg(sunAz), el = sunEl) {
+    const h = THREE.MathUtils.degToRad(hd), fx = Math.sin(h), fy = Math.cos(h), k = (c.dist || 56) / 56; let lit = 0, n = 0;
+    for (let a = -4; a <= 34; a += 3) for (let sd = -1; sd <= 1; sd += 0.25) {
+      const w = (8 + a * 0.45) * k, x = c.x - fx * a * k + fy * sd * w, y = c.y - fy * a * k - fx * sd * w;
+      lit += world.sunlit(x, y, az, el); n++;
+    }
+    return lit / n;
+  }
+  /// The opening view for the live sun: the composed heading, or, when its foreground lies in
+  /// house shadow, the best-lit heading within 60 degrees of it (scored on the ground the lower
+  /// half of the picture shows). Night and cloud keep the composed one.
+  function liveHeading() {
+    if (!live || liveSun.el < 3 || wx.cloud > 0.75) return view0.heading;
+    const score = (hd) => litFraction(home, hd);
+    const s0 = score(view0.heading);
+    if (s0 > 0.55) return view0.heading;
+    let best = view0.heading, bs = s0;
+    for (let d = -60; d <= 60; d += 10) { const s = score(view0.heading + d) - Math.abs(d) / 60 * 0.12; if (s > bs + 0.08) { bs = s; best = view0.heading + d; } }
+    return best;
+  }
+  if (live && !q.has("heading")) { readSky(); home.heading = now.heading = want.heading = liveHeading(); }
+
   function goManual() { if (!live) return; live = false; S("corner.live", "0"); setAz(artAz); }
   const sheet = makeSheet({
-    onHome: () => Object.assign(want, home),
+    onHome: () => Object.assign(want, home, live ? { heading: liveHeading() } : {}),
     onTop: () => Object.assign(want, { pitch: limits.pitch[1], dist: 80 }),
     onTown: () => { const u = new URL(location.href); u.searchParams.delete("corner"); location.href = u.toString(); },
     onWind: (v) => { U.uWind.value = v; },

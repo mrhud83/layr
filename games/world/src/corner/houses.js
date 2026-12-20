@@ -156,7 +156,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const floors = []; for (let f = 1; f < storeys; f++) floors.push([floor1 + UF * (f - 1), f === storeys - 1 ? eave : floor1 + UF * f, f]);
     const roofK = kind === "cottage" && H(2) < 0.7 ? "thatch" : H(3) < 0.8 ? "clay" : "slate";
     const tint = [0.86 + 0.22 * H(4), 0.84 + 0.2 * H(5), 0.8 + 0.18 * H(6), H(7)];   // a = dirt / age
-    const limeTint = [[0.86, 0.82, 0.74], [0.8, 0.78, 0.74], [0.88, 0.8, 0.68], [0.76, 0.76, 0.74], [0.9, 0.86, 0.78]][Math.floor(H(8) * 5)];
+    const limeTint = [[0.74, 0.7, 0.62], [0.69, 0.67, 0.63], [0.76, 0.7, 0.6], [0.66, 0.65, 0.62], [0.72, 0.68, 0.6]][Math.floor(H(8) * 5)];   // dirty grey-buff lime
     const pt = [limeTint[0] * tint[0], limeTint[1] * tint[1], limeTint[2] * tint[2], tint[3]];
     const st = [tint[0], tint[1] * 0.98, tint[2] * 0.95, tint[3]];
     const ot = [0.8 + 0.25 * H(9), 0.75 + 0.2 * H(9), 0.7 + 0.2 * H(9), tint[3]];
@@ -355,7 +355,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     // verges overhang only at free gable ends; between houses the roofs butt
     const vgE = [nbr[1] >= 0 ? 0.02 : roofK === "thatch" ? 0.4 : 0.28, nbr[0] >= 0 ? 0.02 : roofK === "thatch" ? 0.4 : 0.28];   // at -a, +a
     const vg = Math.max(...vgE), sA = -r.a - vgE[0], sB = r.a + vgE[1], sMid = (sA + sB) / 2, sHalf = (sB - sA) / 2;
-    const rm = M[roofK], rt = roofK === "clay" ? [0.96 + 0.16 * H(20), 0.74 + 0.12 * H(21), 0.56 + 0.1 * H(21), tint[3]] : roofK === "slate" ? [0.4 + 0.1 * H(22), 0.4 + 0.08 * H(22), 0.42 + 0.07 * H(23), tint[3]] : [0.66, 0.58, 0.47, tint[3]];
+    const rm = M[roofK], rt = roofK === "clay" ? [0.96 + 0.16 * H(20), 0.74 + 0.12 * H(21), 0.56 + 0.1 * H(21), tint[3]] : roofK === "slate" ? [0.4 + 0.1 * H(22), 0.4 + 0.08 * H(22), 0.42 + 0.07 * H(23), tint[3]] : [0.44, 0.38, 0.29, tint[3]];   // old dark thatch
     const tileS = roofK === "clay" ? 4.0 : roofK === "slate" ? 6.0 : 2.5;   // so a clay tile is ~25 cm across, a slate ~23 cm
     const sag = 0.06 + 0.1 * H(24);   // old ridges sag a little in the middle
     for (const sd of [1, -1]) {
@@ -851,7 +851,10 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           // rain streaks down the walls, grime low down
           float wst = smoothstep(0.5, 0.9, n3(vec3(vWp.x * 3.1, vWp.y * 0.18, vWp.z * 3.1)));
           diffuseColor.rgb *= 1.0 - wst * (0.12 + 0.18 * age);
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.68, 0.6), smoothstep(0.55, 0.85, n3(vWp * 0.45 + 9.0)) * 0.5 * age);` : ""}`)
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.68, 0.6), smoothstep(0.55, 0.85, n3(vWp * 0.45 + 9.0)) * 0.5 * age);` : ""}
+          // aged and grimed: nothing clean or bright; colour dulled toward a dusty brown
+          { float gl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(gl) * vec3(1.06, 0.98, 0.86), ${name === "plaster" ? "0.45" : name === "clay" ? "0.32" : "0.2"}) * ${name === "plaster" ? "0.74" : name === "clay" ? "0.8" : name === "stone" ? "0.85" : "0.9"}; }`)
         .replace(/float damp = .*?\n/, "")
         // far off, the fine relief of the photo flattens out instead of shimmering; roofs undulate
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>

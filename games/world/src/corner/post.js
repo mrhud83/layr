@@ -92,10 +92,10 @@ export class Post {
     this.finalMat = new THREE.ShaderMaterial({
       uniforms: { ...common, ...this.air, tBloom: { value: this.bloomA.texture }, uBloom: { value: 0.22 }, uTimeA: { value: 0 },
         tScene: { value: this.main.texture }, tAO: { value: this.aoA.texture }, tRays: { value: this.rays.texture }, uExposure: { value: 1.0 }, uAO: { value: 0.6 }, uSun: { value: this.sunUV }, uAspect: { value: 1 }, uRays: { value: 0.5 }, uTime: { value: 0 },
-        uLookN: { value: 0 }, uTorch: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uTorchN: { value: 0 }, uMoonAmb: { value: 0.05 }, uSnow: { value: 0 }, uTorchK: { value: 0 }, uRain: { value: 0 }, uSnowFall: { value: 0 }, uWet: { value: 0 }, uFlash: { value: 0 }, uSlant: { value: 0.1 } },
+        uLookN: { value: 0 }, uTorch: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uTorchN: { value: 0 }, uMoonAmb: { value: 0.05 }, uSnow: { value: 0 }, uTorchK: { value: 0 }, uRain: { value: 0 }, uSnowFall: { value: 0 }, uWet: { value: 0 }, uFlash: { value: 0 }, uSlant: { value: 0.1 }, uShade: { value: 0 }, uMood: { value: 1 }, uFocus: { value: 60 } },
       vertexShader: FULL, depthTest: false, depthWrite: false,
       fragmentShader: `uniform sampler2D tScene, tAO, tRays, tBloom; uniform float uExposure, uAO, uAspect, uRays, uTime, uBloom, uTimeA; uniform vec3 uSun; varying vec2 vUv;
-        uniform float uLookN, uTorchN, uMoonAmb, uSnow, uTorchK, uRain, uSnowFall, uWet, uFlash, uSlant; uniform vec4 uTorch[8];
+        uniform float uLookN, uTorchN, uMoonAmb, uSnow, uTorchK, uRain, uSnowFall, uWet, uFlash, uSlant, uShade, uMood, uFocus; uniform vec4 uTorch[8];
         ${VIEWPOS}
         uniform mat4 uViewInv; uniform vec3 uCamPos, uSunW, uSunC, uFogC; uniform float uFogD, uFogH, uFogBase, uMist, uCloud; uniform vec2 uWindT;
         float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -131,7 +131,8 @@ export class Post {
             vec3 Pr = viewAt(vUv + vec2(uPx.x, 0.0)), Pl = viewAt(vUv - vec2(uPx.x, 0.0)), Pu = viewAt(vUv + vec2(0.0, uPx.y)), Pd = viewAt(vUv - vec2(0.0, uPx.y));
             vec3 ddx = abs(Pr.z - P.z) < abs(P.z - Pl.z) ? Pr - P : P - Pl, ddy = abs(Pu.z - P.z) < abs(P.z - Pd.z) ? Pu - P : P - Pd;
             vec3 Nw = normalize(mat3(uViewInv) * normalize(cross(ddx, ddy)));
-            if (uSnow > 0.001) {
+            // the ground draws its own snow, with tracks in it (it marks itself with alpha 0)
+            if (uSnow > 0.001 && texture2D(tScene, vUv).a > 0.25) {
               float up = smoothstep(0.35, 0.8, Nw.y);
               float brk = n2(Wp.xz * 1.3) * 0.55 + n2(Wp.xz * 5.0 + 7.0) * 0.3 + n2(Wp.xz * 17.0) * 0.15;
               // as snow builds up it closes over the breaks: thin and patchy first, whole later
@@ -163,15 +164,15 @@ export class Post {
           float sunAmt = max(dot(rd, uSunW), 0.0);
           vec3 inscat = uFogC * (1.0 + 0.25 * rd.y) + uSunC * (pow(sunAmt, 2.0) * 0.35 + pow(sunAmt, 6.0) * 1.3 + pow(sunAmt, 48.0) * 1.6);
           // the first 45 m of air stay clear: haze gathers beyond, over the far town
-          float fog = hazeAlong(max(dist - 45.0, 0.0), uCamPos.y, y1, uFogD, uFogH, uFogBase);
+          float fog = hazeAlong(max(dist - max(32.0, uFocus * 0.75), 0.0), uCamPos.y, y1, uFogD, uFogH, uFogBase);
           if (dz >= 1.0) fog *= 0.55;
           float mist = dz < 1.0 ? hazeAlong(max(dist - 30.0, 0.0), uCamPos.y, y1, 0.035 * uMist, 1.6, uFogBase + 0.3) * (1.0 - smoothstep(uFogBase - 0.5, uFogBase + 4.0, Wp.y)) : 0.0;
           c = mix(c, inscat, clamp(fog, 0.0, 1.0));
           // shafts of low sun through the haze, fanning out from the sun (on or off the picture):
           // stripes in angle round the sun's place on screen, as deep as the air is thick
           { vec2 sd = (vUv - uSun.xy) * vec2(uAspect, 1.0); float ang = atan(sd.y, sd.x);
-            float st = n2(vec2(ang * 34.0, uTimeA * 0.05)) * 0.6 + n2(vec2(ang * 91.0, 3.0)) * 0.4;
-            float shaft = smoothstep(0.42, 0.8, st) * smoothstep(-0.1, 0.5, sunAmt);
+            float st = n2(vec2(ang * 13.0, uTimeA * 0.05)) * 0.65 + n2(vec2(ang * 31.0, 3.0)) * 0.35;
+            float shaft = smoothstep(0.35, 0.85, st) * smoothstep(-0.1, 0.5, sunAmt);
             float deep = clamp(fog * 3.5 + 0.3 * smoothstep(15.0, 60.0, dist), 0.0, 1.0) * (dz >= 1.0 ? 0.4 : 1.0);
             c += uSunC * shaft * deep * uRays * 1.1; }
           c = mix(c, uFogC * 1.15 + uSunC * 0.35 * pow(sunAmt, 3.0), clamp(mist * 0.85, 0.0, 0.85));
@@ -198,14 +199,29 @@ export class Post {
           c += texture2D(tBloom, vUv).rgb * uBloom;
           c += texture2D(tRays, vUv).rgb * uRays * vec3(1.0, 0.82, 0.55) * uSun.z;
           c *= uExposure;
+          // the mood: warm golden air, thicker with distance and toward the sun, with soft rays
+          // fanning from the sun (on or off the picture), as a lens sees looking into low light
+          { vec2 d = (vUv - uSun.xy) * vec2(uAspect, 1.0); float toward = exp(-length(d) * 1.1), sunK = clamp(uRays * 2.0, 0.0, 1.0);
+            vec3 haze = mix(vec3(0.62, 0.56, 0.48), vec3(1.0, 0.78, 0.5), sunK);
+            c += haze * (0.02 + 0.16 * toward * sunK) * smoothstep(uFocus * 0.95, uFocus * 1.7, dist) * uMood;
+            vec2 sdir = normalize((uSun.xy - 0.5) * vec2(uAspect, 1.0) + 1e-4);
+            float side = clamp(dot((vUv - 0.5) * vec2(uAspect, 1.0), sdir) * 1.4 + 0.15, 0.0, 1.0);
+            float ang = atan(d.y, d.x), streak = 0.55 + 0.45 * sin(ang * 61.0 + sin(ang * 17.0) * 2.3) * sin(ang * 23.0 + 1.7);
+            c += haze * side * side * 0.3 * uMood * sunK * mix(1.0, streak * 1.5, 0.7); }
           // grade: warm light, cooler shade, a lifted floor so nothing is crushed to black
           float l = dot(c, vec3(0.3, 0.59, 0.11));
-          c = mix(c * vec3(0.9, 0.97, 1.1), c * vec3(1.12, 1.0, 0.82), smoothstep(0.04, 0.5, l));
-          c = aces(c * 0.92); c = mix(c, c * c * (3.0 - 2.0 * c), 0.5);   // a little more bite in the mid-tones
+          // (a scene mostly in shade keeps its shade less blue and gets more mid-tone bite)
+          c = mix(c * mix(vec3(0.9, 0.97, 1.1), vec3(0.97, 0.98, 1.02), uShade), c * vec3(1.12, 1.0, 0.82), smoothstep(0.04, 0.5, l));
+          c = aces(c * 0.92); c = mix(c, c * c * (3.0 - 2.0 * c), (0.5 + 0.35 * uShade) * (1.0 - uMood));   // a little more bite in the mid-tones
           c = c * 0.965 + 0.012;
-          float sat = 1.12; float g = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(g), c, sat);
-          vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0); c *= 1.0 - 0.28 * smoothstep(0.35, 0.95, length(q));
-          c = srgb(c) + (h(vUv * 911.0 + uTime) - 0.5) / 255.0;
+          float sat = mix(1.12, 1.0, uMood); float g = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(g), c, sat);
+          vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0); c *= mix(1.0 - 0.28 * smoothstep(0.35, 0.95, length(q)), mix(0.42, 1.0, smoothstep(0.85, 0.2, length(q) / max(uAspect, 1.0))), uMood);
+          c = srgb(c);
+          // the town's grade: warm highlights, brown lifted shadows, a little less colour, an S curve
+          { float l2 = dot(c, vec3(0.299, 0.587, 0.114)); vec3 g = mix(vec3(l2), c, 0.8);
+            g = pow(max(g, 0.0), vec3(1.08)) * vec3(1.05, 0.99, 0.9) + vec3(0.018, 0.012, 0.006) * (1.0 - l2);
+            g = mix(g, g * g * (3.0 - 2.0 * g), 0.45); c = mix(c, g, uMood); }
+          c += (h(vUv * 911.0 + uTime) - 0.5) * (1.0 + 2.0 * uMood) / 255.0;   // fine grain
           gl_FragColor = vec4(c, 1.0);
         }`,
     });
@@ -245,7 +261,7 @@ export class Post {
       this.sunUV.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, p.z < 1 ? 1 : 0); this.finalMat.uniforms.uTimeA.value = t;
       this.pass(this.raysMat, this.rays);
     }
-    this.finalMat.uniforms.uTime.value = t % 7;
+    this.finalMat.uniforms.uTime.value = t % 7; this.finalMat.uniforms.uFocus.value = this.focus;
     const lp = this.looks && this.looks.passes[this.look];
     this.pass(this.finalMat, lp ? this.ldr : null);
     if (lp) lp(this.ldr.texture, this.focus);

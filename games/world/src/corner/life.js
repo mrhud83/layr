@@ -47,7 +47,7 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
   const g0 = hAt(0, 0);
 
   // ---- birds ----
-  const ROOKS = 34, SWIFTS = 9, PIGEONS = 7, NB = ROOKS + SWIFTS + PIGEONS;
+  const ROOKS = 6, SWIFTS = 0, PIGEONS = 2, NB = ROOKS + SWIFTS + PIGEONS;
   const bg = birdGeometry();
   const flap = new Float32Array(NB * 2);   // phase, amplitude
   bg.setAttribute("aFlap", new THREE.InstancedBufferAttribute(flap, 2));
@@ -76,7 +76,7 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
   // in it, drifting, and the stragglers trail behind
   const flockAt = (t, out) => {
     const a = t * 0.05 + 3.3;
-    out.set(C0[0] + Math.sin(a) * 32 + Math.sin(a * 2.3 + 1) * 12, g0 + 13.5 + Math.sin(a * 1.7) * 1.5, -(C0[1] + Math.cos(a * 0.9) * 32 + Math.cos(a * 3.1) * 10));
+    out.set(C0[0] + 70 + Math.sin(a) * 40 + Math.sin(a * 2.3 + 1) * 12, g0 + 30 + Math.sin(a * 1.7) * 1.5, -(C0[1] + Math.cos(a * 0.9) * 32 + Math.cos(a * 3.1) * 10));
     return out;
   };
   const birdAt = (i, t, out) => {
@@ -123,10 +123,10 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
       const turn = new THREE.Vector3().subVectors(p2, p1).normalize().cross(fwd).y;
       qr.setFromAxisAngle(X, THREE.MathUtils.clamp(-turn * 9, -0.9, 0.9)); q.multiply(qr);
       // true sizes (span: rook about 0.9 m, pigeon 0.65 m, swift 0.43 m); none comes nearer the eye
-      // than about 16 m: closer ones shrink away and are dropped, so no bird fills the picture
+      // than about 40 m: closer ones shrink away and are dropped, so no bird fills the picture
       const dc = camera ? p0.distanceTo(camP) : 1e9;
-      if (dc < 12) continue;
-      const s = (swift ? 0.48 : pigeon ? 0.72 : 1.0 + sd.b * 0.15) * THREE.MathUtils.smoothstep(dc, 12, 18);
+      if (dc < 35) continue;
+      const s = (swift ? 0.48 : pigeon ? 0.72 : 1.0 + sd.b * 0.15) * THREE.MathUtils.smoothstep(dc, 35, 45);
       M.compose(p0, q, scl.set(s, s, s));
       birds.setMatrixAt(n, M); birds.setColorAt(n, birdCol[i]);
       // flap and glide: rooks beat for a few seconds then sail; swifts flicker; pigeons clap
@@ -179,7 +179,7 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
   if (NS) group.add(smoke);
 
   // ---- motes and seeds drifting in the light, round where the eye looks ----
-  const NM = 900, mp = new Float32Array(NM * 3);
+  const NM = 220, mp = new Float32Array(NM * 3);
   for (let i = 0; i < NM; i++) mp.set([hash(i * 1.1) , hash(i * 2.3), hash(i * 3.7)], i * 3);
   const mg = new THREE.BufferGeometry(); mg.setAttribute("position", new THREE.Float32BufferAttribute(mp, 3));
   const motesU = { uTime: U.uTime, uWind: U.uWind, uSunW: U.uSunW, uSunCol: U.uSunCol, uNight: U.uNight, uC: { value: new THREE.Vector3() }, uWindDir: smokeU.uWindDir };

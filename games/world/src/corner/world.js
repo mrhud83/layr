@@ -45,6 +45,42 @@ function firstView(scene) {
   return { target, heading: heading + 113, pitch: 34, dist: 56 };
 }
 
+/// The opening view: a high, steep aerial straight down a real lane of the map, aimed where the
+/// most house footprints crowd both sides of it, so the lane is the spine of the picture with roofs
+/// on either hand, no horizon and no sky.
+function aerialView(scene) {
+  const cs = scene.walls.map((w) => { let x = 0, y = 0; for (const [a, b] of w.p) { x += a; y += b; } return [x / w.p.length, y / w.p.length]; });
+  let best = null;
+  for (const l of scene.lines) {
+    if (l.k === "trail") continue;
+    for (let i = 1; i < l.p.length; i++) {
+      const [ax, ay] = l.p[i - 1], [bx, by] = l.p[i], L = Math.hypot(bx - ax, by - ay); if (L < 1) continue;
+      const ux = (bx - ax) / L, uy = (by - ay) / L;
+      for (let s = 0; s <= L; s += 6) {
+        const px = ax + ux * s, py = ay + uy * s, r = Math.hypot(px, py); if (r > 60) continue;
+        for (const sg of [1, -1]) {
+          const fx = ux * sg, fy = uy * sg; let n = 0, left = 0, right = 0;
+          for (const [cx, cy] of cs) {
+            const a = (cx - px) * fx + (cy - py) * fy, b = (cx - px) * fy - (cy - py) * fx;
+            if (a > -50 && a < 80 && Math.abs(b) < 45) { n++; if (b > 0) right++; else left++; }
+          }
+          // the lane should run on through the picture as its spine: its own length inside the frame
+          let run = 0;
+          for (let k = 1; k < l.p.length; k++) {
+            const mx = (l.p[k - 1][0] + l.p[k][0]) / 2 - px, my = (l.p[k - 1][1] + l.p[k][1]) / 2 - py;
+            const ma = mx * fx + my * fy, mb = mx * fy - my * fx;
+            if (ma > -50 && ma < 80 && Math.abs(mb) < 12) run += Math.hypot(l.p[k][0] - l.p[k - 1][0], l.p[k][1] - l.p[k - 1][1]);
+          }
+          const sc = n + 1.5 * Math.min(left, right) - r / 6 + (l.k === "main" ? 12 : 0) + run * 0.25;
+          if (!best || sc > best.sc) best = { sc, px, py, fx, fy };
+        }
+      }
+    }
+  }
+  if (!best) return null;
+  return { target: [best.px + best.fx * 14, best.py + best.fy * 14], heading: Math.atan2(best.fx, best.fy) * 180 / Math.PI, pitch: 60, dist: 125 };
+}
+
 export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeArt, mode, renderer }) {
   const group = new THREE.Group();
   const walls = scene.walls.filter((w) => near(w.p, R));
@@ -70,7 +106,20 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
       if (!garden && hv > 0.55) continue;            // deep woods thinned, as in the town
       // shade trees grown on a limb skeleton; small garden trees are orchard trees or young broadleaves
       const tall = h > 5.5, kind = tall ? (hv < 0.28 ? "broad2" : "broad") : hv < 0.45 ? "olive" : "birch";
-      spots.push({ x, y, h: tall ? Math.max(8, h * 1.3) : h * 0.95, kind });
+      spots.push({ x, y, h: tall ? Math.max(11, h * 1.6) : h * 1.1, kind });   // old, broad-crowned trees
+    }
+  }
+  // big old trees in clumps on the open ground (none on houses, lanes or near another crown), so
+  // the town is never a bare field from the air
+  if (mode !== "trees") for (let k = 0; k < 260 && spots.length < 300; k++) {
+    const a = hash(k * 3.7 + 0.3) * 6.283, r = Math.sqrt(hash(k * 5.1 + 0.7)) * R;
+    const x = Math.cos(a) * r, y = Math.sin(a) * r;
+    if (onHouse(x, y, 7) || onRoad(x, y, 5) || spots.some((s) => Math.hypot(s.x - x, s.y - y) < 9)) continue;
+    const n = 1 + Math.floor(hash(k * 7.3) * 3);
+    for (let m = 0; m < n; m++) {
+      const tx = x + (hash(k * 11.1 + m) - 0.5) * 12, ty = y + (hash(k * 13.3 + m) - 0.5) * 12;
+      if (onHouse(tx, ty, 6) || onRoad(tx, ty, 4.5) || spots.some((s) => Math.hypot(s.x - tx, s.y - ty) < 6.5)) continue;
+      spots.push({ x: tx, y: ty, h: 12 + hash(k * 17.7 + m) * 6, kind: hash(k + m * 2.3) < 0.35 ? "broad2" : "broad" });
     }
   }
   const nearSpots = spots.length;
@@ -114,10 +163,10 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
     props = buildProps({ art: propArt, doors: houses.doors, hAt, blocked, extra: houses.propSpots || [] });
     group.add(props.group);
     const inFront = houses.inFront;
-    const ps = plantSpots({ R: R + 10, walls, lines: [...lines, ...trackLine], doors: houses.doors, onHouse, hAt, mud: inFront, focus: firstView(scene).target, blockedProp: (x, y) => spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < 0.5) });
+    const ps = plantSpots({ R: R + 10, walls, lines: [...lines, ...trackLine], doors: houses.doors, onHouse, hAt, mud: inFront, focus: (aerialView(scene) || firstView(scene)).target, blockedProp: (x, y) => spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < 0.5) });
     plants = buildPlants({ art: plantArt, spots: ps, hAt, U });
     group.add(plants.group);
-    life = buildLife({ chimneys: houses.chimneys, hAt, U, glass: houses.glass, R, center: firstView(scene).target });
+    life = buildLife({ chimneys: houses.chimneys, hAt, U, glass: houses.glass, R, center: (aerialView(scene) || firstView(scene)).target });
     group.add(life.group);
   }
 
@@ -140,6 +189,32 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
     return Math.max(c, hAt(x, y) + 12);
   };
 
+  // ---- where the sun is blocked: the top of the roofs and crowns over each metre ----
+  const SR = R + 40, SN = Math.ceil(2 * SR), topMap = new Float32Array(SN * SN).fill(-1e9);
+  if (mode !== "trees") for (const w of walls) {
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, cx = 0, cy = 0;
+    for (const [x, y] of w.p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); cx += x; cy += y; }
+    const top = hAt(cx / w.p.length, cy / w.p.length) + (w.h || 6) + 3;
+    for (let j = Math.max(0, Math.floor(y0 + SR)); j <= Math.min(SN - 1, Math.ceil(y1 + SR)); j++) for (let i = Math.max(0, Math.floor(x0 + SR)); i <= Math.min(SN - 1, Math.ceil(x1 + SR)); i++)
+      if (insideRing(w.p, i - SR + 0.5, j - SR + 0.5)) topMap[j * SN + i] = Math.max(topMap[j * SN + i], top);
+  }
+  for (const t of spots.slice(0, nearSpots)) {
+    const r = t.h * 0.33;
+    for (let j = Math.max(0, Math.floor(t.y - r + SR)); j <= Math.min(SN - 1, Math.ceil(t.y + r + SR)); j++) for (let i = Math.max(0, Math.floor(t.x - r + SR)); i <= Math.min(SN - 1, Math.ceil(t.x + r + SR)); i++)
+      if (Math.hypot(i - SR + 0.5 - t.x, j - SR + 0.5 - t.y) < r) topMap[j * SN + i] = Math.max(topMap[j * SN + i], t.z + t.h * 0.8);
+  }
+  /// 1 if the sun (compass bearing and height in degrees) reaches the ground at x, y, else 0.
+  function sunlit(x, y, az, el) {
+    if (el < 1) return 0;
+    const a = az * Math.PI / 180, dx = Math.sin(a), dy = Math.cos(a), k = Math.tan(el * Math.PI / 180), z0 = hAt(x, y) + 0.3;
+    for (let s = 1; s < 70; s += 0.8) {
+      const i = Math.floor(x + dx * s + SR), j = Math.floor(y + dy * s + SR);
+      if (i < 0 || j < 0 || i >= SN || j >= SN) break;
+      if (topMap[j * SN + i] > z0 + s * k) return 0;
+    }
+    return 1;
+  }
+
   function update(camera, force, t = 0) {
     if (life) life.update(t, camera);
     let ch = trees.update(camera, force);
@@ -149,7 +224,7 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
     return ch;
   }
   return {
-    group, update, clear, view: firstView(scene), doors: houses.doors || [],
+    group, update, clear, sunlit, view: aerialView(scene) || firstView(scene), doors: houses.doors || [],
     stats: () => ({ trees: nearSpots, farTrees: spots.length - nearSpots, farHouses: farWalls.length, treeTris: trees.triangles(), houses: walls.length, ...houses.stats(), ...props.stats(), ...plants.stats(), ...(life ? life.stats() : {}) }),
   };
 }
