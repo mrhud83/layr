@@ -156,6 +156,7 @@ async function build(at) {
       three.environment = pmrem.fromEquirectangular(world.town.sky).texture;
       three.environmentIntensity = LIGHT.envPower;
       pmrem.dispose();
+      world.town.trees.bake(renderer);   // the far-tree impostors, drawn once
     } else three.environment = null;
     if (bloom) bloom.strength = world.theme.bloom;
     renderer.shadowMap.needsUpdate = true;

@@ -20,4 +20,6 @@ Small pictures of real and painted surfaces that the world lays over its ground,
 | `stained.jpg` | Wasteland walls | Poly Haven, `worn_plaster_wall` |
 | `rust.jpg` | Wasteland roofs | Poly Haven, `rusty_corrugated_iron` |
 
+Heights (only in `tools/terrain.py`, never shipped as pictures): Terrarium elevation tiles from the AWS Open Data terrain tiles (Mapzen), derived from USGS 3DEP/SRTM and other public sources. Aerial pictures used by `tools/terrain.py` to find tree canopy: USGS The National Map orthoimagery (public domain); only the derived tree points are kept, and only beside the scene.
+
 The Poly Haven pictures (polyhaven.com, CC0) and the ambientCG tiles (ambientcg.com, CC0) were taken from the copies kept at github.com/zuujis-cc0, and the Quaternius kit (quaternius.com, CC0) from the copy at github.com/J-Ponzo/gltf-medieval-village-megakit. Both are other people's copies of the originals, each stating the CC0 dedication; the originals' own sites could not be reached from the machine this was built on to compare.

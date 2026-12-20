@@ -10,11 +10,18 @@
 <body>
 <canvas id="town"></canvas>
 <div id="note">Loading</div>
+<div id="grip" aria-hidden="true"><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="15" fill="rgba(30,22,14,0.7)" stroke="#ffd890" stroke-width="2"/><path d="M14 22a8 8 0 0 1 14-5.3M30 22a8 8 0 0 1-14 5.3" fill="none" stroke="#ffd890" stroke-width="2"/><path d="M28 12v5h-5M16 32v-5h5" fill="none" stroke="#ffd890" stroke-width="2"/></svg></div>
+<div id="dock"></div>
+<div id="skypanel" class="panel"></div>
+<div id="tray" class="panel"></div>
 <div class="bar">
+  <button id="skybtn" aria-label="Time of day and weather"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg></button>
+  <button id="traybtn" aria-label="Add things"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg></button>
+  <button id="edit" aria-label="Change the town"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/></svg></button>
   <button id="top" aria-label="Look straight down"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/></svg></button>
   <button id="reset" aria-label="Back to the first view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></button>
 </div>
-<div class="credit">Map data © OpenStreetMap contributors</div>
+<div class="credit">Map data © OpenStreetMap contributors · Heights: Mapzen / USGS</div>
 <script>window.TOWN_ART_BASE = "/art/";</script>
 <script type="module" src="/src/viewer.js"></script>
 </body>

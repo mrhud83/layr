@@ -1,0 +1,131 @@
+// What moves in the old town: smoke from chimneys and the forge, birds wheeling over the roofs,
+// motes drifting in the low sun, and at night a soft halo round every lantern and window lamp.
+// All of it is a few point and instance draws whose motion is worked out on the graphics card
+// from the time, so the cost per frame is the same however long it runs.
+import * as THREE from "three";
+
+const smokeVS = `attribute float seed; attribute float dark; uniform float uTime, uWind, uScale; uniform vec2 uWindDir;
+  varying float vA; varying float vDark;
+  void main() {
+    float life = 9.0, t = mod(uTime + seed * life, life) / life;
+    vec3 p = position;
+    p.y += t * 22.0;
+    p.xz += uWindDir * (t * t * 14.0 * uWind) + vec2(sin(seed * 40.0 + uTime * 0.7), cos(seed * 31.0 + uTime * 0.5)) * t * 2.5;
+    vec4 mv = viewMatrix * vec4(p, 1.0);
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = uScale * (1.2 + t * 5.5) / -mv.z;
+    vA = (1.0 - t) * smoothstep(0.0, 0.08, t); vDark = dark;
+  }`;
+const smokeFS = `uniform vec3 uColor; uniform float uNight; varying float vA; varying float vDark;
+  void main() { vec2 d = gl_PointCoord - 0.5; float r = dot(d, d) * 4.0; if (r > 1.0) discard;
+    float a = (1.0 - r) * (1.0 - r) * vA * 0.15;
+    gl_FragColor = vec4(mix(uColor, uColor * 0.35, vDark) * (1.0 - uNight * 0.75), a); }`;
+
+const glowVS = `attribute vec3 tint; attribute float size; uniform float uScale, uNight, uTime; varying vec3 vC; varying float vA;
+  void main() { vec4 mv = viewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
+    float flick = 0.85 + 0.15 * sin(uTime * 9.0 + position.x * 3.0) * sin(uTime * 5.3 + position.z);
+    gl_PointSize = min(uScale * size * 1.4 / -mv.z, 90.0); vC = tint * flick; vA = uNight; }`;
+const glowFS = `varying vec3 vC; varying float vA;
+  void main() { vec2 d = gl_PointCoord - 0.5; float r = length(d) * 2.0; if (r > 1.0) discard;
+    float a = exp(-r * r * 6.0) * 0.9 + exp(-r * 18.0) * 0.6; gl_FragColor = vec4(vC * a * 2.5 * vA, 1.0); }`;
+
+export function buildLife(town, { phone }) {
+  const group = new THREE.Group(), U = town.U;
+  const shared = { uTime: U.uTime, uWind: U.uWind, uNight: U.uNight, uScale: { value: 600 }, uWindDir: { value: new THREE.Vector2(0.8, -0.3) } };
+
+  // Smoke: a column of puffs over every chimney, the forge darker.
+  const smoke = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+    uniforms: { ...shared, uColor: { value: new THREE.Color(0xcfc6ba) } }, vertexShader: smokeVS, fragmentShader: smokeFS,
+    transparent: true, depthWrite: false,
+  }));
+  smoke.frustumCulled = false;
+  function setSmoke() {
+    const list = town.smokeNow().slice(0, phone ? 120 : 400), per = phone ? 10 : 16, P = [], S = [], D = [];
+    for (const s of list) for (let i = 0; i < per; i++) { P.push(s.x, s.z + 0.5, -s.y); S.push(i / per + Math.random() * 0.02); D.push(s.dark ? 1 : 0); }
+    const g = smoke.geometry;
+    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute("seed", new THREE.Float32BufferAttribute(S, 1));
+    g.setAttribute("dark", new THREE.Float32BufferAttribute(D, 1));
+  }
+  setSmoke();
+  group.add(smoke);
+
+  // Night glows: a halo round every lamp, torch, forge and lit window lamp.
+  const glow = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+    uniforms: shared, vertexShader: glowVS, fragmentShader: glowFS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  }));
+  glow.frustumCulled = false;
+  function setGlows() {
+    const P = [], C = [], S = [];
+    for (const g of town.glowsNow()) { P.push(g.x, g.z, -g.y); C.push(...(g.c || [1, 0.6, 0.3])); S.push(g.s || 4); }
+    const geo = glow.geometry;
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+    geo.setAttribute("tint", new THREE.Float32BufferAttribute(C, 3));
+    geo.setAttribute("size", new THREE.Float32BufferAttribute(S, 1));
+  }
+  setGlows();
+  group.add(glow);
+
+  // Birds: a few flocks, each bird a flapping V, circling on slow loops.
+  const flocks = phone ? 3 : 6, per = phone ? 9 : 14;
+  const bg = new THREE.BufferGeometry();
+  bg.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, 0, -0.1, 0, 0, 0.12, 0, 0, -0.05, 0.5, 0, -0.1, 0, 0, 0.12, 0, 0, -0.05], 3));
+  bg.setAttribute("wing", new THREE.Float32BufferAttribute([1, 0, 0, 1, 0, 0], 1));
+  const birdMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: U.uTime, uNight: U.uNight }, side: THREE.DoubleSide,
+    vertexShader: `attribute float wing; attribute vec4 orbit; uniform float uTime; varying float vN;
+      void main() {
+        float a = uTime * orbit.w + orbit.z;
+        vec3 c = vec3(orbit.x + cos(a) * 60.0, 48.0 + sin(a * 2.3) * 6.0 + orbit.y * 0.0, -(orbit.y + sin(a) * 45.0));
+        vec3 fwd = normalize(vec3(-sin(a), 0.0, -cos(a)) * sign(orbit.w));
+        vec3 side = normalize(cross(vec3(0.0, 1.0, 0.0), fwd));
+        vec3 p = position; p.y += wing * sin(uTime * 9.0 + orbit.z * 13.0) * 0.35;
+        vec3 w = c + (side * p.x + vec3(0.0, p.y, 0.0) + fwd * p.z) * 1.4 + vec3(instanceMatrix[3]);
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+      }`,
+    fragmentShader: "void main() { gl_FragColor = vec4(0.06, 0.05, 0.05, 1.0); }",
+  });
+  const birds = new THREE.InstancedMesh(bg, birdMat, flocks * per);
+  const orbit = new Float32Array(flocks * per * 4), d = new THREE.Object3D();
+  const half = town.scene.half * 0.6;
+  for (let f = 0; f < flocks; f++) {
+    const cx = (Math.random() - 0.5) * half * 2, cy = (Math.random() - 0.5) * half * 2, sp = (0.12 + Math.random() * 0.1) * (Math.random() < 0.5 ? -1 : 1), ph = Math.random() * 6;
+    for (let i = 0; i < per; i++) {
+      const k = f * per + i;
+      orbit.set([cx, cy, ph + i * 0.05 * Math.sign(sp), sp], k * 4);
+      d.position.set((Math.random() - 0.5) * 14, town.hAt(cx, cy) + (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 14); d.updateMatrix();
+      birds.setMatrixAt(k, d.matrix);
+    }
+  }
+  bg.setAttribute("orbit", new THREE.InstancedBufferAttribute(orbit, 4));
+  birds.frustumCulled = false;
+  group.add(birds);
+
+  // Motes: specks in the air near the eye, lit when the sun is low behind them.
+  const motes = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+    uniforms: { uTime: U.uTime, uNight: U.uNight, uCam: { value: new THREE.Vector3() }, uScale: shared.uScale },
+    vertexShader: `uniform float uTime, uScale; uniform vec3 uCam; varying float vA;
+      void main() { vec3 p = position * 80.0; p += vec3(sin(uTime * 0.3 + position.y * 50.0), sin(uTime * 0.2 + position.x * 40.0) * 0.5, cos(uTime * 0.25 + position.z * 30.0)) * 4.0;
+        p = uCam + mod(p - uCam + 80.0, 160.0) - 80.0;
+        vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = min(uScale * 0.12 / -mv.z, 3.5); vA = smoothstep(120.0, 25.0, -mv.z) * smoothstep(2.0, 8.0, -mv.z); }`,
+    fragmentShader: `uniform float uNight; varying float vA; void main() { vec2 d = gl_PointCoord - 0.5; float f = exp(-dot(d, d) * 14.0); gl_FragColor = vec4(vec3(1.0, 0.88, 0.62) * f * vA * 0.22 * (1.0 - uNight), 1.0); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  }));
+  {
+    const n = phone ? 300 : 900, P = new Float32Array(n * 3);
+    for (let i = 0; i < P.length; i++) P[i] = Math.random() * 2 - 1;
+    motes.geometry.setAttribute("position", new THREE.BufferAttribute(P, 3));
+  }
+  motes.frustumCulled = false;
+  group.add(motes);
+
+  return {
+    group,
+    /// After an edit: smoke and glows follow their houses.
+    refresh() { setSmoke(); setGlows(); },
+    frame(camera, heightPx) {
+      shared.uScale.value = heightPx / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+      motes.material.uniforms.uCam.value.copy(camera.position);
+    },
+  };
+}

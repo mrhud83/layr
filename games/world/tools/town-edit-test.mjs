@@ -1,0 +1,131 @@
+// Check the old town's editing and game pieces in a real browser, with a mouse on a desktop-size
+// window and with a finger on a phone-size one: choose, move, turn, resize, add from the tray,
+// delete, reload (the changes must still be there), and pick up, carry and put down a piece.
+//   node tools/town-edit-test.mjs <scene.json> [folder for pictures]
+import { createRequire } from "node:module";
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const [data, out = "edit-test"] = process.argv.slice(2);
+const root = path.resolve(import.meta.dirname, "..");
+const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".jpg": "image/jpeg", ".css": "text/css" };
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, "http://x");
+  const file = url.pathname === "/data/scene.json" ? path.resolve(data) : path.join(root, url.pathname);
+  if (!file.startsWith(root) && url.pathname !== "/data/scene.json") { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream" }); res.end(buf); });
+}).listen(0);
+const port = server.address().port;
+fs.mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+let failures = 0;
+const check = (name, ok, detail = "") => { console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? "  " + detail : ""}`); if (!ok) failures++; };
+
+async function run(label, { width, height, touch }) {
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => console.log("page error:", e.message));
+  const url = `http://localhost:${port}/src/town.html?data=/data/scene.json${touch ? "&tier=phone" : ""}`;
+  const ready = () => page.waitForFunction(() => window.__town && (window.__town.ready || window.__town.failed), null, { timeout: 600000 });
+  await page.goto(url); await ready();
+  await page.evaluate(() => localStorage.clear());
+  await page.reload(); await ready();
+  const T = (fn, arg) => page.evaluate(fn, arg);
+  const cdp = touch ? await ctx.newCDPSession(page) : null;
+  // One finger or the mouse: press, move in steps, let go.
+  async function drag([x0, y0], [x1, y1], steps = 8) {
+    if (!touch) {
+      await page.mouse.move(x0, y0); await page.mouse.down();
+      for (let i = 1; i <= steps; i++) await page.mouse.move(x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps);
+      await page.mouse.up(); return;
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: x0, y: y0 }] });
+    for (let i = 1; i <= steps; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x0 + ((x1 - x0) * i) / steps, y: y0 + ((y1 - y0) * i) / steps }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+  async function tap(x, y) { if (touch) await page.touchscreen.tap(x, y); else await page.mouse.click(x, y); await page.waitForTimeout(60); }
+  const shot = (name) => page.screenshot({ path: path.join(out, `${label}-${name}.jpg`), quality: 80 });
+
+  // Choose a building: tap round the middle of the screen until one is chosen.
+  await T(() => window.__town.edit(true));
+  await T(() => window.__town.set({ dist: 110, pitch: 55 }));
+  let chosen = null;
+  for (const [fx, fy] of [[0.5, 0.5], [0.45, 0.55], [0.55, 0.45], [0.4, 0.4], [0.6, 0.6], [0.5, 0.35], [0.35, 0.6], [0.65, 0.4]]) {
+    await tap(width * fx, height * fy);
+    chosen = await T(() => window.__town.chosen());
+    if (chosen && chosen.id && chosen.type !== "tree") break;
+  }
+  check(`${label}: tap chooses something`, !!chosen?.id, JSON.stringify(chosen));
+  await shot("chosen");
+  // Move it.
+  const at = await T((id) => window.__town.screenOf(id), chosen.id);
+  await drag(at, [at[0] + 70, at[1] + 40]);
+  const moved = await T(() => window.__town.chosen());
+  check(`${label}: drag moves it`, moved && Math.hypot(moved.x - chosen.x, moved.y - chosen.y) > 2, `${chosen.x.toFixed(1)},${chosen.y.toFixed(1)} -> ${moved?.x.toFixed(1)},${moved?.y.toFixed(1)}`);
+  // Turn and resize it with the grip.
+  const g = await T(() => window.__town.gripScreen()), c = await T((id) => window.__town.screenOf(id), chosen.id);
+  const dx = g[0] - c[0], dy = g[1] - c[1], a = 0.6, k = 1.5;
+  await drag(g, [c[0] + (dx * Math.cos(a) - dy * Math.sin(a)) * k, c[1] + (dx * Math.sin(a) + dy * Math.cos(a)) * k], 10);
+  const turned = await T(() => window.__town.chosen());
+  check(`${label}: grip turns it`, Math.abs(turned.rot - moved.rot) > 0.2, `rot ${moved.rot.toFixed(2)} -> ${turned.rot.toFixed(2)}`);
+  check(`${label}: grip resizes it`, turned.s > 1.15, `size ${turned.s.toFixed(2)}`);
+  await shot("turned");
+  const keep = { id: chosen.id, x: turned.x, y: turned.y, rot: turned.rot, s: turned.s };
+  // Add a weapon rack from the tray.
+  const before = (await T(() => window.__town.pieces())).length;
+  await tap(...(await page.locator("#traybtn").boundingBox().then((b) => [b.x + b.width / 2, b.y + b.height / 2])));
+  await page.locator('[data-add="weaponRack"]').click();
+  const after = (await T(() => window.__town.pieces())).length;
+  check(`${label}: tray adds a weapon rack`, after === before + 1, `${before} -> ${after}`);
+  // And a jail; its zone is reported.
+  await page.locator("#traybtn").click(); await page.locator('[data-add="jail"]').click();
+  const jails = await T(() => window.__town.jails());
+  check(`${label}: jail zones reported`, jails.length >= 3 && jails.every((j) => j.polygon.length === 4 && j.radius > 2), `${jails.length} jails, r=${jails[0]?.radius.toFixed(2)}`);
+  // Delete the jail just added.
+  await page.locator('[data-act="delete"]').click();
+  check(`${label}: delete removes it`, (await T(() => window.__town.jails())).length === jails.length - 1);
+  await page.waitForTimeout(400);   // let the save land
+  // Reload: the moved, turned, resized building and the rack are still there.
+  await page.reload(); await ready();
+  const ed = await T(() => window.__town.edits());
+  const e = ed.objects[keep.id];
+  check(`${label}: edits survive a reload`, !!e && Math.abs((e.rot || 0) - keep.rot) < 0.01 && Math.abs((e.s || 1) - keep.s) < 0.01, JSON.stringify(e));
+  check(`${label}: added pieces survive a reload`, (await T(() => window.__town.pieces())).length === after);
+  // Delete the building: choose it again by tapping it, then Delete.
+  await T(() => window.__town.edit(true));
+  const bs = await T((id) => window.__town.screenOf(id), keep.id);
+  await tap(bs[0], bs[1]);
+  const again = await T(() => window.__town.chosen());
+  if (again?.id === keep.id) { await page.locator('[data-act="delete"]').click(); await page.waitForTimeout(400); }
+  check(`${label}: delete removes a building`, again?.id === keep.id && (await T(() => window.__town.edits())).objects[keep.id]?.del === true, JSON.stringify(again));
+  // Pick up a piece: press it (it comes up to look at), drag it (carried), let go (put down).
+  await T(() => window.__town.edit(false));
+  const piece = (await T(() => window.__town.pieces())).find((p) => p.kind === "sword") || (await T(() => window.__town.pieces()))[0];
+  await T((p) => window.__town.set({ x: p.x, y: p.y, dist: 26, pitch: 50 }), piece);
+  const ps = await T((id) => window.__town.screenOf(id), piece.id);
+  await tap(ps[0], ps[1]);
+  await page.waitForTimeout(500); await T(() => window.__town.draw());
+  const h1 = await T(() => window.__town.held());
+  check(`${label}: press lifts the piece up to look at`, h1?.mode === "inspect", JSON.stringify(h1));
+  await shot("inspect");
+  await drag([width * 0.5, height * 0.5], [width * 0.3, height * 0.7], 10);
+  const p2 = (await T(() => window.__town.pieces())).find((p) => p.id === piece.id);
+  check(`${label}: drag carries it and lets it down elsewhere`, !(await T(() => window.__town.held())) && Math.hypot(p2.x - piece.x, p2.y - piece.y) > 1, `${piece.x.toFixed(1)},${piece.y.toFixed(1)} -> ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`);
+  // Time and weather.
+  await T(() => window.__town.setWeather("rain", true)); await T(() => window.__town.setTime("night", true));
+  check(`${label}: time and weather set`, JSON.stringify(await T(() => window.__town.sky())) === JSON.stringify({ time: "night", weather: "rain" }));
+  await T(() => window.__town.draw()); await shot("night-rain");
+  await page.waitForTimeout(300);
+  await page.reload(); await ready();
+  check(`${label}: time and weather kept`, (await T(() => window.__town.sky())).weather === "rain");
+  await ctx.close();
+}
+
+await run("desktop", { width: 1280, height: 800, touch: false });
+await run("phone", { width: 393, height: 852, touch: true });
+await browser.close();
+server.close();
+console.log(failures ? `${failures} failed` : "all passed");
+process.exit(failures ? 1 : 0);
