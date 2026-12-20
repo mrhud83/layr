@@ -532,9 +532,9 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   // contact shadows: a soft dark patch on the ground under everything that stands on it
   const blobs = [];
   const blob = (x, y, rx, ry = rx, ang = 0, k = 0.75) => blobs.push([x, y, rx, ry, ang, k]);
-  /// a round log or billet: six-sided barked body and pale sawn end grain at both ends
+  /// a round log (six-sided) or split billet (four-sided): barked body and pale sawn end grain at both ends
   function log(C, ax, r, len, k) {
-    const n = 6, ref = Math.abs(ax[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], uq = nrm(crs(ax, ref)), wq = crs(ax, uq), t0 = hash(k) * 2;
+    const n = r < 0.1 ? 4 : 6, ref = Math.abs(ax[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], uq = nrm(crs(ax, ref)), wq = crs(ax, uq), t0 = hash(k) * 2;
     const bark = [0.62 + 0.14 * hash(k * 1.3), 0.5 + 0.1 * hash(k * 1.3), 0.38 + 0.06 * hash(k * 2.1), 0.7], cap = [0.98, 0.82, 0.6, 0.35 + 0.3 * hash(k * 3.1)];
     const rr = (i) => { const t = t0 + (i / n) * 6.2832, c = Math.cos(t), sn = Math.sin(t); return [uq[0] * c + wq[0] * sn, uq[1] * c + wq[1] * sn, uq[2] * c + wq[2] * sn]; };
     const at = (e, d) => [C[0] + ax[0] * e * len / 2 + d[0] * r, C[1] + ax[1] * e * len / 2 + d[1] * r, C[2] + ax[2] * e * len / 2 + d[2] * r];
