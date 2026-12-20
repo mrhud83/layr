@@ -45,14 +45,13 @@ function sceneKey(scene) {
 }
 
 async function main() {
-  // Corner mode (?corner): one street corner from real scanned assets, in place of the town.
+  // Your Territory (?corner): the ground round you from real scanned assets, in place of the town.
+  // It opens where the device is, or on the packed scene, ?data= or ?place= (corner/locate.js).
   if (q.has("corner") || window.TOWN_CORNER) {
-    const scene = window.TOWN_SCENE || (q.get("data") ? await (await fetch(q.get("data"))).json() : null);
-    if (!scene) { say("Corner mode needs a scene."); return; }
     for (const id of ["dock", "skypanel", "tray", "placepanel", "grip"]) $(id)?.remove();
     document.querySelector(".bar")?.remove();
-    const { runCorner } = await import("./corner/main.js");
-    return runCorner({ scene, q, base: window.TOWN_REAL_BASE || q.get("real") || "/art/real/", say, phoneTier: phone });
+    const { openTerritory } = await import("./corner/locate.js");
+    return openTerritory({ q, base: window.TOWN_REAL_BASE || q.get("real") || "/art/real/", say, phoneTier: phone });
   }
   const canvas = $("town");
   let renderer;

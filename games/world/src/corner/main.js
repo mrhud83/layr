@@ -4,9 +4,10 @@
 // origin, and draws it with real assets: scanned trees, photographed surfaces at true scale, a
 // photographed sky that lights the scene, one low sun.
 //
-// Looking: drag to move, pinch or scroll to zoom, twist with two fingers (or right-drag) to
-// turn, two fingers up or down to tilt. The one small control at the bottom opens the sheet with
-// the time of day, the way back to the first view and the full town.
+// Looking (gestures.js): as in a maps app. Drag to move, pinch or scroll to zoom from the sky down
+// to the street, twist with two fingers (or right-drag) to turn, two fingers up or down to tilt,
+// double tap to zoom in. The one small control at the bottom opens the sheet with the time of
+// day, the looks and the place (locate.js).
 import * as THREE from "three";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { terrain } from "../town.js";
@@ -18,10 +19,13 @@ import { LOOKS } from "./looks.js";
 import { sky, guessPlace, STATES, fetchWeather, fromOpenMeteo } from "./live.js";
 import { groundWeather } from "./ground.js";
 import { BAKE } from "./bake.js";
+import { attachGestures } from "./gestures.js";
+import { attachStreet } from "./street.js";
 
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-export async function runCorner({ scene, q, base = "/art/real/", say = () => {}, phoneTier }) {
+export async function runCorner({ scene, q, base = "/art/real/", say = () => {}, phoneTier, placeField = null }) {
+  let alive = true;   // false once dispose() has run (a new territory replaces this one)
   const shot = q.has("shot");
   const phone = phoneTier;
   const canvas = document.getElementById("town");
@@ -52,7 +56,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const env = pmrem.fromEquirectangular(hdr).texture; hdr.dispose(); pmrem.dispose();
   three.environment = env;
 
-  say("Building the corner");
+  say("Building your territory");
   await wait(16);
   const world = await buildCorner({ scene, R, hAt, U, phone, base, trees, mode: q.get("corner") || "", renderer });
   three.add(world.group);
@@ -296,7 +300,11 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   for (const k of ["x", "y", "dist", "pitch", "heading"]) if (q.has(k)) now[k] = want[k] = +q.get(k);
   const limits = { dist: [2.5, 420], pitch: [2, 89] };
   /// Keep the eye out of crowns and roofs: the lowest an eye may be at any spot (world.clear).
-  function place(c) {
+  // keeping the eye clear: aloft the view tilts up over what is in the way (lift, degrees); near the
+  // street the eye and what it looks at rise together instead (rise, metres), so a zoom that ends
+  // over a roof looks out across the roofs rather than straight down. Both eased when moving.
+  let lift = 0, rise = 0;
+  function place(c, smooth = false) {
     c.dist = THREE.MathUtils.clamp(c.dist, ...limits.dist); c.pitch = THREE.MathUtils.clamp(c.pitch, ...limits.pitch);
     const r = Math.hypot(c.x, c.y); if (r > R * 0.8) { c.x *= R * 0.8 / r; c.y *= R * 0.8 / r; }
     const h = THREE.MathUtils.degToRad(c.heading);
@@ -305,15 +313,19 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     // zooming in from the sky ends at eye height on the street: below about 45 m the view eases
     // down toward the horizon, continuously, so a pinch takes you from the air to the lane
     const pe = c.dist < 45 ? Math.min(c.pitch, 4 + (c.pitch - 4) * Math.pow(c.dist / 45, 1.3)) : c.pitch;
+    const eyeAt = (pd) => { const p = THREE.MathUtils.degToRad(pd), back = c.dist * Math.cos(p); return [c.x - fx * back, c.y - fy * back, c.dist * Math.sin(p) + gz + 1.5]; };
+    const clearAt = (pd) => { const [ex, ey, ez] = eyeAt(pd); return ez >= world.clear(ex, ey); };
     let p0 = pe;
-    for (let it = 0; it < 24; it++) {
-      const p = THREE.MathUtils.degToRad(p0), back = c.dist * Math.cos(p), up = c.dist * Math.sin(p);
-      const ex = c.x - fx * back, ey = c.y - fy * back, ez = up + gz + 1.5;
-      if (ez >= world.clear(ex, ey) || p0 >= limits.pitch[1] || it === 23) { camera.position.set(ex, ez, -ey); break; }
-      p0 = Math.min(limits.pitch[1], p0 + 2.5);
-    }
+    for (let it = 0; it < 23 && p0 < limits.pitch[1] && !clearAt(p0); it++) p0 = Math.min(limits.pitch[1], p0 + 2.5);
+    // the lowest clear pitch, found finely so the eye rises smoothly over a roof, not in steps
+    if (p0 > pe) { let lo = Math.max(pe, p0 - 2.5), hi = p0; for (let k = 0; k < 6; k++) { const m = (lo + hi) / 2; if (clearAt(m)) hi = m; else lo = m; } p0 = hi; }
+    const aloft = THREE.MathUtils.smoothstep(c.dist, 28, 45);
+    const needL = (p0 - pe) * aloft, [sx, sy, sz] = eyeAt(pe + needL), needR = Math.max(0, world.clear(sx, sy) - sz);
+    const ease = (v, to) => (smooth ? v + (to - v) * (to > v ? 0.22 : 0.1) : to);
+    lift = ease(lift, needL); rise = ease(rise, needR);
+    { const [ex, ey, ez] = eyeAt(Math.min(limits.pitch[1], pe + lift)); camera.position.set(ex, ez + rise, -ey); }
     camera.up.set(0, 1, 0);
-    camera.lookAt(c.x, gz + 1.5, -c.y);
+    camera.lookAt(c.x, gz + 1.5 + rise, -c.y);
     // near plane follows the eye's height over the ground: fine depth at the street, none wasted aloft
     const above = camera.position.y - hAt(camera.position.x, -camera.position.z);
     const nearP = THREE.MathUtils.clamp(above * 0.08, 0.08, 1.0);
@@ -351,8 +363,9 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
 
   const shadowAt = new THREE.Vector3(1e9, 0, 0);
   function fitShadow(force) {
-    const t = new THREE.Vector3(now.x, hAt(now.x, now.y), -now.y);
-    const span = THREE.MathUtils.clamp(now.dist * 1.25, 34, 110);
+    const f = street.focus() || now;   // on the street, round the eye
+    const t = new THREE.Vector3(f.x, hAt(f.x, f.y), -f.y);
+    const span = THREE.MathUtils.clamp(f.dist * 1.25, 34, 110);
     if (!force && t.distanceTo(shadowAt) < span * 0.12 && Math.abs(span - (sun.shadow.camera.right || 0)) < span * 0.15) return false;
     shadowAt.copy(t);
     const sc = sun.shadow.camera;
@@ -371,7 +384,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     U.uTime.value = t;
     post.air.uWindT.value.set(t * 0.012 * (0.4 + U.uWind.value), t * 0.007 * (0.4 + U.uWind.value));
     U.uSunW.value.copy(sunDir);
-    place(now);
+    place(now, !shot);
+    street.apply();
     if (liveTick(t)) {
       setSun(sunEl);
       if (shadowDir.angleTo(sunDir) > 0.005) { shadowDir.copy(sunDir); fitShadow(true); }
@@ -383,7 +397,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     skyMesh.position.copy(camera.position);
     renderer.info.reset();
     sunFar.copy(camera.position).addScaledVector(sunDir, 4000);
-    post.focus = now.dist;
+    post.focus = (street.focus() || now).dist;
     // a view mostly in shade by day is let up a little, as the eye would
     if (++frameN % 12 === 1 || shot) {
       const day = THREE.MathUtils.smoothstep(sunEl, 2, 8) * (1 - Math.min(1, wx.cloud * 1.2)) * (look === "raid" || look === "winter" ? 0 : 1);
@@ -395,9 +409,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     stats = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries };
   }
 
-  // ---- touch, mouse ----
-  const pointers = new Map();
-  let g0 = null;
+  // ---- touch, mouse (gestures.js) ----
   const ground0 = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), ray = new THREE.Raycaster(), hit = new THREE.Vector3();
   function groundAt(px, py) {
     const r = canvas.getBoundingClientRect();
@@ -405,39 +417,16 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     ground0.constant = -hAt(now.x, now.y);
     return ray.ray.intersectPlane(ground0, hit) ? [hit.x, -hit.z] : null;
   }
-  function gesture() {
-    const ps = [...pointers.values()];
-    if (ps.length === 1) return { n: 1, x: ps[0].x, y: ps[0].y, button: ps[0].button };
-    const [a, b] = ps;
-    return { n: 2, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x) };
-  }
-  canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button }); g0 = { g: gesture(), v: { ...want }, at: groundAt(e.clientX, e.clientY) }; });
-  canvas.addEventListener("pointermove", (e) => {
-    if (!pointers.has(e.pointerId) || !g0) return;
-    pointers.get(e.pointerId).x = e.clientX; pointers.get(e.pointerId).y = e.clientY;
-    const g = gesture(), s = g0.g;
-    if (g.n !== s.n) { g0 = { g, v: { ...want }, at: groundAt(g.x, g.y) }; return; }
-    if (g.n === 1 && (g.button === 2 || e.shiftKey)) {
-      want.heading = g0.v.heading - (g.x - s.x) * 0.3; want.pitch = THREE.MathUtils.clamp(g0.v.pitch + (g.y - s.y) * 0.25, ...limits.pitch);
-    } else if (g.n === 1) {
-      const h = THREE.MathUtils.degToRad(want.heading), k = want.dist / H() * 1.6;
-      const dx = g.x - s.x, dy = g.y - s.y;
-      want.x = g0.v.x - (Math.cos(h) * dx - Math.sin(h) * dy * 1.3) * k;
-      want.y = g0.v.y - (-Math.sin(h) * dx - Math.cos(h) * dy * 1.3) * k;
-    } else {
-      want.dist = THREE.MathUtils.clamp(g0.v.dist * s.d / g.d, ...limits.dist);
-      want.heading = g0.v.heading + THREE.MathUtils.radToDeg(g.ang - s.ang);
-      want.pitch = THREE.MathUtils.clamp(g0.v.pitch + (g.y - s.y) * 0.2, ...limits.pitch);
-    }
-  });
-  const up = (e) => { pointers.delete(e.pointerId); g0 = pointers.size ? { g: gesture(), v: { ...want } } : null; };
-  canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
-  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-  canvas.addEventListener("wheel", (e) => { e.preventDefault(); want.dist = THREE.MathUtils.clamp(want.dist * Math.exp(e.deltaY * 0.001), ...limits.dist); }, { passive: false });
+  // street view (street.js): its button flies down to a lane and back; while there it has the touches
+  const street = attachStreet({ canvas, camera, hAt, clear: world.clear, lines: scene.lines || [], bound: R * 0.8, groundAt, heading: () => now.heading, base, buttons: !shot });
+  const nav = attachGestures({ canvas, want, limits, bound: R * 0.8, groundAt, height: H, enabled: () => !street.active() });
 
+  let lastTick = performance.now();
   function tick() {
+    if (!alive) return;
     requestAnimationFrame(tick);
     if (shot) return;
+    const tNow = performance.now(); nav.step((tNow - lastTick) / 1000); lastTick = tNow;
     for (const k of ["x", "y", "heading", "pitch", "dist"]) { const d = want[k] - now[k]; now[k] = Math.abs(d) > 1e-3 ? now[k] + d * 0.2 : want[k]; }
     draw();
   }
@@ -468,12 +457,9 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
 
   function goManual() { if (!live) return; live = false; S("corner.live", "0"); setAz(artAz); }
   const sheet = makeSheet({
-    onHome: () => Object.assign(want, home, live ? { heading: liveHeading() } : {}),
-    onTop: () => Object.assign(want, { pitch: limits.pitch[1], dist: 80 }),
-    onTown: () => { const u = new URL(location.href); u.searchParams.delete("corner"); location.href = u.toString(); },
-    onWind: (v) => { U.uWind.value = v; },
+    place: placeField,
     onSun: (el) => { goManual(); sunEl = el; setSun(el); fitShadow(true); if (shot) draw(); },
-    sun: sunEl, wind: U.uWind.value,
+    sun: sunEl,
   });
 
   fitShadow(true);
@@ -492,8 +478,13 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     /// What is under a point of the picture (0..1 across and down): mesh name and the hit point.
     pick(fx, fy) { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(fx * 2 - 1, 1 - fy * 2), camera); const h = rc.intersectObjects(world.group.children, true).find((i) => i.object.visible && !i.object.isInstancedMesh); return h ? { name: h.object.name, p: [h.point.x, -h.point.z, h.point.y].map((v) => +v.toFixed(1)), n: h.face && h.face.normal.toArray().map((v) => +v.toFixed(2)) } : null; },
     stats: () => ({ ...stats, ...world.stats() }),
+    /// The lowest an eye may be at a spot (metres up), and the ground there: for checking the street view.
+    clear: (x, y) => ({ eye: +world.clear(x, y).toFixed(2), ground: +hAt(x, y).toFixed(2) }),
     sheet: (on) => sheet.open(on),
-    view: () => ({ ...now }),
+    /// Street view: toggle(sx, sy) flies down to the lane nearest that screen point (or the middle) or back up;
+    /// state(), motion(on) turns following the phone's turn on or off.
+    street: { toggle: (sx, sy) => street.toggle(sx, sy), state: () => street.state(), motion: (on) => street.motion(on) },
+    view: () => ({ ...now, want: { ...want }, eye: camera.position.toArray().map((x) => +x.toFixed(2)), ground: +hAt(camera.position.x, -camera.position.z).toFixed(2) }),
     sunAz(rel) { sunAz = THREE.MathUtils.degToRad(view0.heading + rel); wantAz = Math.atan2(-Math.cos(sunAz), Math.sin(sunAz)); three.environmentRotation.set(0, hdrAz - wantAz, 0); skyMat.uniforms.uRot.value = hdrAz - wantAz; setSun(sunEl); fitShadow(true); return true; },
     sun(el) { goManual(); sunEl = el; setSun(el); fitShadow(true); return true; },
     /// Live sky: live() reads the state, live(true|false) turns it on or off (kept for next time).
@@ -530,4 +521,17 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     },
   };
   window.__town = { ready: true, stats: () => window.__corner.stats(), draw: () => draw() };
+
+  /// Take this territory down so another can be built in its place (locate.js): stop drawing,
+  /// let go of the GPU, drop the listeners (with the canvas) and the sheet.
+  function dispose() {
+    alive = false;
+    removeEventListener("resize", size);
+    nav.detach(); street.detach(); sheet.destroy();
+    try { renderer.dispose(); renderer.forceContextLoss(); } catch { /* already gone */ }
+    canvas.replaceWith(canvas.cloneNode(false));
+    window.__corner = null; window.__town = null;
+    document.body.classList.remove("ready");
+  }
+  return { dispose };
 }
