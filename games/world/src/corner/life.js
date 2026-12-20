@@ -101,6 +101,7 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
       const sd = seeds[i], swift = i >= ROOKS && i < ROOKS + SWIFTS, pigeon = i >= ROOKS + SWIFTS;
       // roost at night; swifts only in the evening; fewer up in a strong wind
       if (night > 0.6 && !pigeon) continue;
+      if (U.uRain && U.uRain.value > 0.35 && sd.c < U.uRain.value) continue;   // most take shelter in rain
       if (swift && (night > 0.3 || U.uSunEl.value > 24)) continue;
       if (!pigeon && sd.c < (wind - 1.4) * 0.5) continue;
       const fly = birdAt(i, t, p0); birdAt(i, t + 0.15, p1); birdAt(i, t + 0.3, p2);
@@ -210,7 +211,7 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
     updateBirds(t);
     camera.getWorldDirection(look);
     motesU.uC.value.copy(camera.position).addScaledVector(look, 22);
-    const a = 0.6 + t * 0.002; smokeU.uWindDir.value.set(Math.cos(a), Math.sin(a));
+    if (U.uWindDir) smokeU.uWindDir.value.copy(U.uWindDir.value); else { const a = 0.6 + t * 0.002; smokeU.uWindDir.value.set(Math.cos(a), Math.sin(a)); }
   }
   if (/[?&]shot/.test(location.search)) window.__birdAt = (i, t) => { const o = new THREE.Vector3(); birdAt(i, t, o); return o.toArray(); };
   return { group, update, stats: () => ({ birds: birds.count, smokePuffs: NS, motes: NM }) };
