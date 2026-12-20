@@ -4,6 +4,7 @@
 // scene), and one last pass: that shade, shafts of low sun through the haze, a filmic tone
 // curve that keeps the shadows open, a warm/cool grade and soft corners.
 import * as THREE from "three";
+import { makeLooks } from "./looks.js";
 
 const FULL = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -17,6 +18,10 @@ export class Post {
     this.rays = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     this.bloomA = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     this.bloomB = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+    // for the looks (looks.js): the finished frame, and three half-size working pictures
+    const ldr = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false });
+    this.ldr = ldr(); this.hA = ldr(); this.hB = ldr(); this.hC = ldr();
+    this.look = "true"; this.focus = 60;
     // the air: haze thickening low down and toward the sun, morning/evening mist in the hollows,
     // slow cloud shadows on the land. Set from the hour and the wind (main.js).
     this.air = {
@@ -28,7 +33,7 @@ export class Post {
     this.flat = new THREE.Scene(); this.flat.add(this.quad);
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     this.sunUV = new THREE.Vector3(0.5, 1.2, 0);
-    const common = { tDepth: { value: depth }, uProjInv: { value: new THREE.Matrix4() }, uProj: { value: new THREE.Matrix4() }, uPx: { value: new THREE.Vector2() } };
+    const common = this.common = { tDepth: { value: depth }, uProjInv: { value: new THREE.Matrix4() }, uProj: { value: new THREE.Matrix4() }, uPx: { value: new THREE.Vector2() } };
     const VIEWPOS = `uniform sampler2D tDepth; uniform mat4 uProjInv, uProj; uniform vec2 uPx;
       vec3 viewAt(vec2 uv){ float d = texture2D(tDepth, uv).r; vec4 p = uProjInv * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return p.xyz / p.w; }`;
     // ambient occlusion: a ring of samples round each pixel, at a fixed size in metres
@@ -86,9 +91,11 @@ export class Post {
     });
     this.finalMat = new THREE.ShaderMaterial({
       uniforms: { ...common, ...this.air, tBloom: { value: this.bloomA.texture }, uBloom: { value: 0.22 }, uTimeA: { value: 0 },
-        tScene: { value: this.main.texture }, tAO: { value: this.aoA.texture }, tRays: { value: this.rays.texture }, uExposure: { value: 1.0 }, uAO: { value: 0.6 }, uSun: { value: this.sunUV }, uAspect: { value: 1 }, uRays: { value: 0.5 }, uTime: { value: 0 } },
+        tScene: { value: this.main.texture }, tAO: { value: this.aoA.texture }, tRays: { value: this.rays.texture }, uExposure: { value: 1.0 }, uAO: { value: 0.6 }, uSun: { value: this.sunUV }, uAspect: { value: 1 }, uRays: { value: 0.5 }, uTime: { value: 0 },
+        uLookN: { value: 0 }, uTorch: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uTorchN: { value: 0 }, uMoonAmb: { value: 0.05 }, uSnow: { value: 1 } },
       vertexShader: FULL, depthTest: false, depthWrite: false,
       fragmentShader: `uniform sampler2D tScene, tAO, tRays, tBloom; uniform float uExposure, uAO, uAspect, uRays, uTime, uBloom, uTimeA; uniform vec3 uSun; varying vec2 vUv;
+        uniform float uLookN, uTorchN, uMoonAmb, uSnow; uniform vec4 uTorch[8];
         ${VIEWPOS}
         uniform mat4 uViewInv; uniform vec3 uCamPos, uSunW, uSunC, uFogC; uniform float uFogD, uFogH, uFogBase, uMist, uCloud; uniform vec2 uWindT;
         float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -118,6 +125,38 @@ export class Post {
             // slow cloud shadows crossing the land
             float cl = n2(Wp.xz / 85.0 + uWindT) * 0.65 + n2(Wp.xz / 31.0 + uWindT * 1.6) * 0.35;
             c *= 1.0 - uCloud * 0.42 * smoothstep(0.48, 0.72, cl) * smoothstep(0.05, 0.6, lum);
+          }
+          // the weather and night looks: snow lying on what faces up; torches burning by doors
+          if (uLookN > 0.5 && dz < 1.0) {
+            vec3 Pr = viewAt(vUv + vec2(uPx.x, 0.0)), Pl = viewAt(vUv - vec2(uPx.x, 0.0)), Pu = viewAt(vUv + vec2(0.0, uPx.y)), Pd = viewAt(vUv - vec2(0.0, uPx.y));
+            vec3 ddx = abs(Pr.z - P.z) < abs(P.z - Pl.z) ? Pr - P : P - Pl, ddy = abs(Pu.z - P.z) < abs(P.z - Pd.z) ? Pu - P : P - Pd;
+            vec3 Nw = normalize(mat3(uViewInv) * normalize(cross(ddx, ddy)));
+            if (uLookN > 1.5) {
+              float up = smoothstep(0.35, 0.8, Nw.y);
+              float brk = n2(Wp.xz * 1.3) * 0.55 + n2(Wp.xz * 5.0 + 7.0) * 0.3 + n2(Wp.xz * 17.0) * 0.15;
+              float snow = smoothstep(0.3, 0.5, brk * 0.6 + up * 0.62) * up * smoothstep(0.3, 0.7, ao) * uSnow;
+              float lit = smoothstep(0.1, 0.55, lum);
+              vec3 sc = mix(vec3(0.3, 0.37, 0.52), vec3(0.98, 0.95, 0.9) * (0.45 + 0.55 * max(dot(Nw, uSunW), 0.0)), lit);
+              sc *= 0.86 + 0.14 * n2(Wp.xz * 3.0) * n2(Wp.xz * 11.0 + 4.0) + 0.06 * n2(Wp.xz * 40.0);
+              snow *= 0.82 + 0.18 * smoothstep(0.2, 0.6, n2(Wp.xz * 0.6));
+              c = mix(c, sc, snow);
+              // what is not under snow is frosted and dulled
+              c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(0.92, 0.96, 1.05), 0.45 * (1.0 - snow));
+            } else {
+              vec3 alb = clamp(c / uMoonAmb, 0.0, 1.2), add = vec3(0.0);
+              for (int i = 0; i < 8; i++) { if (float(i) >= uTorchN) break;
+                vec3 L = uTorch[i].xyz - Wp; float d2 = dot(L, L);
+                float fl = 0.85 + 0.15 * sin(uTimeA * 9.0 + float(i) * 2.1) * sin(uTimeA * 5.3 + float(i));
+                add += uTorch[i].w * fl / (d2 + 0.5) * smoothstep(400.0, 30.0, d2) * (max(dot(Nw, L * inversesqrt(d2)), 0.0) * 0.85 + 0.15); }
+              c += (alb * 0.75 + 0.03) * add * vec3(1.0, 0.55, 0.22);
+            }
+          }
+          if (uLookN > 0.5 && uLookN < 1.5) {
+            for (int i = 0; i < 8; i++) { if (float(i) >= uTorchN) break;
+              vec3 tp = uTorch[i].xyz - uCamPos; float tt = dot(tp, rd);
+              if (tt > 0.0 && tt < dist + 0.3) { float rr = length(tp - rd * tt); float fl = 0.8 + 0.2 * sin(uTimeA * 11.0 + float(i) * 3.0);
+                c += vec3(1.0, 0.6, 0.25) * fl * (exp(-rr * rr / 0.012) * 9.0 + exp(-rr / 0.9) * 0.5 + exp(-rr / 3.0) * 0.12); }
+            }
           }
           float sunAmt = max(dot(rd, uSunW), 0.0);
           vec3 inscat = uFogC * (1.0 + 0.25 * rd.y) + uSunC * (pow(sunAmt, 2.0) * 0.35 + pow(sunAmt, 6.0) * 0.9 + pow(sunAmt, 48.0) * 1.6);
@@ -149,6 +188,12 @@ export class Post {
         }`,
     });
   }
+  /// Switch the look (looks.js). The light presets ("raid", "winter") are set from main.js.
+  setLook(id) {
+    if (!this.looks) this.looks = makeLooks(this);
+    this.look = id;
+    this.finalMat.uniforms.uLookN.value = id === "raid" ? 1 : id === "winter" ? 2 : 0;
+  }
   setSize(w, h) {
     this.w = w; this.h = h;
     this.main.setSize(w, h);
@@ -157,6 +202,7 @@ export class Post {
     this.rays.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
     this.bloomA.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2)); this.bloomB.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
     this.bpx = [4 / w, 4 / h];
+    this.ldr.setSize(w, h); for (const t of [this.hA, this.hB, this.hC]) t.setSize(hw, hh);
     for (const m of [this.aoMat, this.blurMat]) m.uniforms.uPx.value.set(1 / hw, 1 / hh);
     this.finalMat.uniforms.uAspect.value = this.raysMat.uniforms.uAspect.value = w / h;
   }
@@ -178,6 +224,8 @@ export class Post {
       this.pass(this.raysMat, this.rays);
     }
     this.finalMat.uniforms.uTime.value = t % 7;
-    this.pass(this.finalMat, null);
+    const lp = this.looks && this.looks.passes[this.look];
+    this.pass(this.finalMat, lp ? this.ldr : null);
+    if (lp) lp(this.ldr.texture, this.focus);
   }
 }
