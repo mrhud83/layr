@@ -1,0 +1,101 @@
+// What stands on the street corner, laid out from the map: the ground, the houses on their real
+// outlines, the trees on their spots. Each part is built from real material (see trees.js,
+// houses.js, ground.js); this file only decides what goes where.
+import * as THREE from "three";
+import { buildTrees, KINDS } from "./trees.js";
+import { buildGround } from "./ground.js";
+import { buildHouses, loadHouseArt } from "./houses.js";
+
+const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+const near = (p, R) => p.some(([x, y]) => Math.hypot(x, y) < R);
+
+function insideRing(ring, x, y) {
+  let c = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+function segDist(px, py, ax, ay, bx, by) {
+  const vx = bx - ax, vy = by - ay, L = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / L));
+  return Math.hypot(px - ax - vx * t, py - ay - vy * t);
+}
+
+/// The first view: the origin in the middle, seen from along the nearest street.
+function firstView(scene) {
+  let best = null;
+  for (const l of scene.lines) {
+    if (l.k === "trail") continue;
+    for (let i = 1; i < l.p.length; i++) { const d = segDist(0, 0, ...l.p[i - 1], ...l.p[i]); if (!best || d < best.d) best = { d, l, i }; }
+  }
+  let heading = 0;
+  if (best) { const [ax, ay] = best.l.p[best.i - 1], [bx, by] = best.l.p[best.i]; heading = (Math.atan2(bx - ax, by - ay) * 180) / Math.PI; }
+  return { target: [0, 0], heading: heading + 25, pitch: 38, dist: 58 };
+}
+
+export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeArt, mode, renderer }) {
+  const group = new THREE.Group();
+  const walls = scene.walls.filter((w) => near(w.p, R));
+  const roofs = scene.roofs.filter((r) => Math.hypot(...r.c) < R + 20);
+  const lines = scene.lines.filter((l) => near(l.p, R + 30));
+  const onHouse = (x, y, pad = 0) => walls.some((w) => insideRing(w.p, x, y) || (pad && w.p.some((p, i) => i && segDist(x, y, ...w.p[i - 1], ...p) < pad)));
+  const onRoad = (x, y, pad = 0) => lines.some((l) => l.k !== "trail" && l.p.some((p, i) => i && segDist(x, y, ...l.p[i - 1], ...p) < l.w / 2 + pad));
+
+  // ---- trees: the map's spots, thinned as the town does near houses, by kind from height ----
+  let spots = [];
+  if (mode === "trees") {
+    const ks = ["jac", "olive", "birch"];
+    for (let i = 0; i < 6; i++) spots.push({ x: (i % 3) * 18 - 18 + (i > 2 ? 9 : 0), y: i > 2 ? 22 : 0, h: [9.5, 5.5, 6.5][i % 3], kind: ks[i % 3] });
+  } else {
+    for (const [x, y, h, garden] of scene.trees) {
+      if (Math.hypot(x, y) > R + 25) continue;
+      if (onHouse(x, y, 1.5) || onRoad(x, y, 1.2)) continue;
+      const hv = hash(x * 0.71 + y * 1.37);
+      if (!garden && hv > 0.55) continue;            // deep woods thinned, as in the town
+      const tall = h > 7.2, kind = tall ? "jac" : hv < 0.45 ? "olive" : "birch";
+      spots.push({ x, y, h: tall ? h * 1.05 : h * 0.95, kind });
+    }
+  }
+  for (const s of spots) s.z = hAt(s.x, s.y);
+  const trees = buildTrees(treeArt, spots, U, { phone, renderer });
+  group.add(trees.group);
+
+  // ---- ground and houses ----
+  const groundPart = await buildGround({ base, R: R + 40, hAt, lines, walls, trees: spots, phone, flat: mode === "trees" });
+  group.add(groundPart.group);
+  let houses = { group: new THREE.Group(), update: () => false, ridge: () => -1e9, stats: () => ({}) };
+  if (mode !== "trees") {
+    const art = await loadHouseArt(base);
+    houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad });
+    group.add(houses.group);
+  }
+
+  // ---- how low the eye may go: over roofs and crowns, with room to spare ----
+  const CS = 2, CN = Math.ceil((2 * (R + 60)) / CS), clearMap = new Float32Array(CN * CN).fill(0);
+  const stamp = (x, y, r, top) => {
+    const i0 = Math.max(0, Math.floor((x - r + R + 60) / CS)), i1 = Math.min(CN - 1, Math.floor((x + r + R + 60) / CS));
+    const j0 = Math.max(0, Math.floor((y - r + R + 60) / CS)), j1 = Math.min(CN - 1, Math.floor((y + r + R + 60) / CS));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const d = Math.hypot(i * CS - R - 60 - x, j * CS - R - 60 - y); if (d > r) continue;
+      const o = j * CN + i; clearMap[o] = Math.max(clearMap[o], top);
+    }
+  };
+  for (const s of spots) stamp(s.x, s.y, s.h * 0.55 + 6, s.z + s.h + 4);
+  for (const w of walls) { let cx = 0, cy = 0; for (const [x, y] of w.p) { cx += x; cy += y; } cx /= w.p.length; cy /= w.p.length; stamp(cx, cy, 14, hAt(cx, cy) + w.h + 7 + 6); }
+  const clear = (x, y) => {
+    const i = Math.floor((x + R + 60) / CS), j = Math.floor((y + R + 60) / CS);
+    const c = i >= 0 && j >= 0 && i < CN && j < CN ? clearMap[j * CN + i] : 0;
+    return Math.max(c, hAt(x, y) + 12);
+  };
+
+  function update(camera, force) {
+    let ch = trees.update(camera, force);
+    ch = houses.update(camera, force) || ch;
+    return ch;
+  }
+  return {
+    group, update, clear, view: firstView(scene),
+    stats: () => ({ trees: spots.length, treeTris: trees.triangles(), houses: walls.length, ...houses.stats() }),
+  };
+}

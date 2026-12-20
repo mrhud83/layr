@@ -23,3 +23,25 @@ Small pictures of real and painted surfaces that the world lays over its ground,
 Heights (only in `tools/terrain.py`, never shipped as pictures): Terrarium elevation tiles from the AWS Open Data terrain tiles (Mapzen), derived from USGS 3DEP/SRTM and other public sources. Aerial pictures used by `tools/terrain.py` to find tree canopy: USGS The National Map orthoimagery (public domain); only the derived tree points are kept, and only beside the scene.
 
 The Poly Haven pictures (polyhaven.com, CC0) and the ambientCG tiles (ambientcg.com, CC0) were taken from the copies kept at github.com/zuujis-cc0, and the Quaternius kit (quaternius.com, CC0) from the copy at github.com/J-Ponzo/gltf-medieval-village-megakit. Both are other people's copies of the originals, each stating the CC0 dedication; the originals' own sites could not be reached from the machine this was built on to compare.
+
+## Real assets for the corner mode (`art/real/`)
+
+Scanned and photographed assets used by the street-corner mode (`town.html?corner`, `src/corner/`). Every one is from Poly Haven (polyhaven.com), downloaded through its own API (api.polyhaven.com, dl.polyhaven.org), and dedicated to the public domain under CC0 1.0: free to use, change and ship in a game, no credit required. Credit is given here anyway. They were cut down for phones by the scripts in `tools/real/` (trees: `blender-tree.py`, `bake-tree.mjs`, `pack-tree.mjs`; surfaces: `pack-tex.mjs`). These files are not copied into the iPhone app's bundle.
+
+| Files | Asset | Authors | Source | Licence |
+| --- | --- | --- | --- | --- |
+| `real/trees/jac*` (shade tree: trunk and limbs cut down, leaves turned into cards) | Jacaranda Tree | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/jacaranda_tree | CC0 1.0 |
+| `real/trees/olive*` (gnarled garden tree) | Island Tree 01 | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/island_tree_01 | CC0 1.0 |
+| `real/trees/birch*` (young tree) | Tree Small 02 | Rico Cilliers | https://polyhaven.com/a/tree_small_02 | CC0 1.0 |
+| `real/tex/grass-*` | Sparse Grass | Amal Kumar | https://polyhaven.com/a/sparse_grass | CC0 1.0 |
+| `real/tex/mud-*` | Muddy Tracks | Amal Kumar | https://polyhaven.com/a/muddy_tracks | CC0 1.0 |
+| `real/tex/wetmud-*` | Brown Mud 02 | Rob Tuytel | https://polyhaven.com/a/brown_mud_02 | CC0 1.0 |
+| `real/tex/dirt-*` | Forest Ground 04 | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/forest_ground_04 | CC0 1.0 |
+| `real/tex/clay-*` | Clay Roof Tiles 02 | Amal Kumar | https://polyhaven.com/a/clay_roof_tiles_02 | CC0 1.0 |
+| `real/tex/slate-*` | Roof Slates 02 | Rob Tuytel | https://polyhaven.com/a/roof_slates_02 | CC0 1.0 |
+| `real/tex/plaster-*` | Medieval Wall 01 | Rob Tuytel | https://polyhaven.com/a/medieval_wall_01 | CC0 1.0 |
+| `real/tex/stone-*` | Medieval Wall 02 | Rob Tuytel | https://polyhaven.com/a/medieval_wall_02 | CC0 1.0 |
+| `real/tex/oak-*` | Weathered Planks | Dario Barresi, Dimitrios Savva | https://polyhaven.com/a/weathered_planks | CC0 1.0 |
+| `real/tex/thatch-*` | Reed Roof 04 | Rob Tuytel | https://polyhaven.com/a/reed_roof_04 | CC0 1.0 |
+| `real/tex/shutter-*` | Wood Shutter | Dimitrios Savva | https://polyhaven.com/a/wood_shutter | CC0 1.0 |
+| `real/sky/sky.hdr`, `real/sky/sky-dome.jpg` (sky and its light) | Kloppenheim 06 (Pure Sky) | Greg Zaal, Jarod Guest | https://polyhaven.com/a/kloppenheim_06_puresky | CC0 1.0 |
