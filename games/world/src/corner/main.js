@@ -296,7 +296,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const FOV = +(q.get("fov") || 50);
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 6000);
   const home = { x: view0.target[0], y: view0.target[1], heading: view0.heading, pitch: view0.pitch, dist: view0.dist };
-  const now = { ...home }, want = { ...home };
+  const now = { ...home }, want = { ...home }; let aimAt = null;
   for (const k of ["x", "y", "dist", "pitch", "heading"]) if (q.has(k)) now[k] = want[k] = +q.get(k);
   const limits = { dist: [2.5, 420], pitch: [2, 89] };
   /// Keep the eye out of crowns and roofs: the lowest an eye may be at any spot (world.clear).
@@ -386,6 +386,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     U.uSunW.value.copy(sunDir);
     place(now, !shot);
     street.apply();
+    if (aimAt) { camera.position.set(aimAt[0], aimAt[2], -aimAt[1]); camera.lookAt(aimAt[3], aimAt[5], -aimAt[4]); camera.updateMatrixWorld(); }
     if (liveTick(t)) {
       setSun(sunEl);
       if (shadowDir.angleTo(sunDir) > 0.005) { shadowDir.copy(sunDir); fitShadow(true); }
@@ -473,6 +474,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     ready: true,
     set(v) { Object.assign(want, v); Object.assign(now, v); place(now); draw(); return { ...now, eye: camera.position.toArray().map((x) => +x.toFixed(1)) }; },
     draw() { draw(); return true; },
+    /// For checking frames: aim([ex, ey, ez, tx, ty, tz]) puts the eye and its target (corner frame, z up) by hand; aim(null) lets go.
+    aim(a) { aimAt = a; draw(); return true; },
     /// Re-trace the computed light round a spot after an edit (bake.js); returns its time and tiles.
     rebake: (x, y, r) => (world.bake ? world.bake.rebake(x, y, r) : null),
     /// What is under a point of the picture (0..1 across and down): mesh name and the hit point.

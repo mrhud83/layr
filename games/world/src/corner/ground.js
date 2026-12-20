@@ -204,7 +204,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         yard *= 1.0 - smoothstep(0.66, 0.78, n2(vW / 4.5 + 20.0) * 0.75 + n2(vW / 1.3) * 0.25) * 0.85;
         trodden *= 1.0 - yard;
         // garden beds: dark dug soil in furrows, in patches behind the houses
-        float bedN = n2(vW / 7.0 + 13.0), bed = smoothstep(0.8, 0.84, bedN) * (1.0 - lane) * (1.0 - trodden) * step(mB.r, 0.25) * step(0.02, mB.r + mB.g * 0.3 + bedN - 0.7);
+        float bedN = n2(vW / 7.0 + 13.0), bed = smoothstep(0.7, 0.74, bedN) * (1.0 - lane) * (1.0 - trodden) * step(mB.r, 0.25) * step(0.02, mB.r + mB.g * 0.3 + bedN - 0.7);
         float fa = n2(floor(vW / 14.0)) * 3.14159; vec2 fd = vec2(cos(fa), sin(fa));
         float furrow = 0.5 + 0.5 * sin(dot(vW, fd) * 6.2832 / 0.55);
         float wLane = lane * (road ? 1.0 - 0.75 * crown : 0.4);   // footpaths only faintly worn
@@ -217,8 +217,10 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         hw3 = max(hw3 - hm, 0.0); hw3 /= (hw3.x + hw3.y + hw3.z + 1e-4);
         // the soil photo's harsh contrast pulled toward its own mean
         vec3 mudMean = textureLod(tMudC, vW / 40.0, 9.0).rgb;
-        vec3 soil = mix(gM.c, mudMean, 0.45) * vec3(1.25, 1.1, 0.95) * mix(1.0, 0.75 + 0.5 * furrow, bed);
-        vec3 dust = gP.c * vec3(1.24, 1.0, 0.8);   // warm ochre earth
+        vec3 soil = mix(gM.c, mudMean, 0.45) * vec3(1.12, 0.94, 0.78) * mix(1.0, 0.62 + 0.5 * furrow, bed);
+        // vegetable rows down the dug beds: green on the ridges, here and there a bed lying fallow
+        soil = mix(soil, vec3(0.17, 0.24, 0.07) * (0.7 + 0.6 * n2(vW * 4.3)), bed * smoothstep(0.62, 0.9, furrow) * step(0.35, n2(floor(vW / 14.0) + 3.0)) * smoothstep(0.3, 0.6, n2(vW * 2.7 + 8.0)) * 0.9);
+        vec3 dust = gP.c * vec3(1.14, 0.9, 0.7);   // warm brown earth
         dust = mix(dust, dust * vec3(0.7, 0.56, 0.42), road ? 0.55 * smoothstep(0.3, 0.8, n2(vW / 4.0)) : 0.0);   // churned, damp mud
         vec3 grassC = gG.c * vec3(0.78, 0.86, 0.6) * (0.75 + 0.3 * n2(vW / 5.0));   // dark rough grass
         grassC = mix(vec3(dot(grassC, vec3(0.3, 0.59, 0.11))), grassC, 0.68) * vec3(1.05, 1.0, 0.88);   // olive and khaki, not lawn green
@@ -230,7 +232,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         vec2 q1 = rot(vW, n2(floor(vW / 9.0)) * 3.14);
         float churn = n2(q1 * vec2(1.9, 0.45)) * 0.5 + n2(vW * 1.3) * 0.25 + n2(vW / 3.0) * 0.25;
         float wetY = smoothstep(0.45, 0.7, churn + pud * 0.5);
-        vec3 dryY = gP.c * vec3(1.26, 1.1, 0.92);
+        vec3 dryY = gP.c * vec3(1.14, 0.96, 0.78);
         vec3 wetYc = mix(gM.c, mudMean, 0.35) * vec3(1.12, 0.8, 0.56);   // dark umber where it is wet
         vec3 yc = mix(dryY, wetYc, wetY * 0.85);
         yc = mix(yc, dryY * vec3(1.22, 1.17, 1.06), smoothstep(0.6, 0.82, n2(vW / 2.2 + 3.0)) * (1.0 - wetY) * 0.75);   // dried pale crust
@@ -243,6 +245,13 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         // straw and dung on the road
         float fleck = n2(vW * 7.0) * n2(vW * 2.3 + 5.0);
         float worked = max(lane, yard);
+        // across the open plots: footpaths worn bare along the ways people cut through, and broad
+        // dark damp hollows where water stands after rain (no plot reads as one even colour)
+        { float open = (1.0 - lane) * (1.0 - yard);
+          float fpath = (1.0 - smoothstep(0.012, 0.045, abs(n2(vW / 13.0 + 51.0) - 0.5) + (n2(vW * 0.9) - 0.5) * 0.02)) * smoothstep(0.35, 0.6, n2(vW / 30.0 + 7.0));
+          col = mix(col, dust * (0.85 + 0.3 * n2(vW * 2.0)), fpath * open * 0.8);
+          float damp = smoothstep(0.55, 0.8, n2(vW / 9.0 + 61.0) * 0.7 + n2(vW / 2.5 + 4.0) * 0.3);
+          col = mix(col, col * vec3(0.58, 0.54, 0.46), damp * open * (1.0 - bed) * 0.75); }
         col = mix(col, vec3(0.62, 0.52, 0.3), smoothstep(0.55, 0.75, fleck) * worked * 0.55);
         col = mix(col, vec3(0.16, 0.12, 0.07), smoothstep(0.82, 0.9, n2(vW * 1.9 + 31.0)) * max(road ? lane * 0.7 : 0.0, yard * 0.6));
         // green weeds holding on in clumps across the plots and lane margins
@@ -409,7 +418,7 @@ function farGround({ R, farR, hAt, farLines, grass, path, phone }) {
       vec2 muv = (vW2 + uFarR) / (2.0 * uFarR); float road = 0.0;
       if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) road = texture2D(tFarM, muv).r;
       vec3 pc = hxTex(tPathC2, hxSetup(vW2 / 1.9, 1.0, vec2(0.0), 0.8)).rgb * vec3(0.72, 0.64, 0.52);
-      diffuseColor.rgb = mix(gc, pc, smoothstep(0.25, 0.7, road + (fn(vW2 / 2.0) - 0.5) * 0.3)) * 0.84;`);
+      diffuseColor.rgb = mix(gc, pc, smoothstep(0.25, 0.7, road + (fn(vW2 / 2.0) - 0.5) * 0.3)) * vec3(0.8, 0.74, 0.68);`);
   };
   mat.customProgramCacheKey = () => "corner-far-ground";
   const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; mesh.name = "far-ground";

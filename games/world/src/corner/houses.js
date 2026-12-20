@@ -394,9 +394,9 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const rsA = sA + hipD[0], rsB = sB - hipD[1];   // the ridge's ends
     // old clay mostly dark rust-brown, some weathered to grey-brown; few bright
     const rOld = H(24), rDk = 0.6 + 0.36 * H(25), rm = M[roofK];
-    const rt = roofK === "clay" ? (H(77) < 0.2 ? [0.6 * rDk + 0.12, 0.5 * rDk + 0.1, 0.43 * rDk + 0.09, Math.min(1, 0.5 + rOld * 0.5)]
+    const rt = roofK === "clay" ? (H(77) < 0.14 ? [0.52 * rDk + 0.08, 0.38 * rDk + 0.06, 0.3 * rDk + 0.05, Math.min(1, 0.5 + rOld * 0.5)]
       : [(0.72 + 0.14 * H(20)) * rDk, (0.48 + 0.07 * H(21) + 0.05 * rOld) * rDk, (0.38 + 0.05 * H(21) + 0.06 * rOld) * rDk, Math.min(1, tint[3] * 0.5 + rOld * 0.7)])
-      : roofK === "slate" ? [0.36 + 0.08 * H(22), 0.34 + 0.06 * H(22), 0.32 + 0.05 * H(23), Math.max(0.5, tint[3])] : [0.44, 0.38, 0.29, tint[3]];   // old dark thatch
+      : roofK === "slate" ? [0.26 + 0.06 * H(22), 0.25 + 0.05 * H(22), 0.24 + 0.04 * H(23), Math.max(0.5, tint[3])] : [0.44, 0.38, 0.29, tint[3]];   // old dark thatch
     const tileS = roofK === "clay" ? 4.0 : roofK === "slate" ? 6.0 : 2.5;   // so a clay tile is ~25 cm across, a slate ~23 cm
     const sag = 0.07 + 0.2 * H(24) * H(24) + 0.08 * rOld;   // old ridges sag in the middle
     const belly = 0.04 + 0.1 * H(76) + (roofK === "thatch" ? 0.08 : 0);   // and the slopes dip between ridge and eave
@@ -532,9 +532,9 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   // contact shadows: a soft dark patch on the ground under everything that stands on it
   const blobs = [];
   const blob = (x, y, rx, ry = rx, ang = 0, k = 0.75) => blobs.push([x, y, rx, ry, ang, k]);
-  /// a round log (six-sided) or split billet (four-sided): barked body and pale sawn end grain at both ends
+  /// a round log (eight-sided) or split billet (five-sided): barked body and pale sawn end grain at both ends
   function log(C, ax, r, len, k) {
-    const n = r < 0.1 ? 4 : 6, ref = Math.abs(ax[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], uq = nrm(crs(ax, ref)), wq = crs(ax, uq), t0 = hash(k) * 2;
+    const n = r < 0.1 ? 5 : 8, ref = Math.abs(ax[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], uq = nrm(crs(ax, ref)), wq = crs(ax, uq), t0 = hash(k) * 2;
     const bark = [0.62 + 0.14 * hash(k * 1.3), 0.5 + 0.1 * hash(k * 1.3), 0.38 + 0.06 * hash(k * 2.1), 0.7], cap = [0.98, 0.82, 0.6, 0.35 + 0.3 * hash(k * 3.1)];
     const rr = (i) => { const t = t0 + (i / n) * 6.2832, c = Math.cos(t), sn = Math.sin(t); return [uq[0] * c + wq[0] * sn, uq[1] * c + wq[1] * sn, uq[2] * c + wq[2] * sn]; };
     const at = (e, d) => [C[0] + ax[0] * e * len / 2 + d[0] * r, C[1] + ax[1] * e * len / 2 + d[1] * r, C[2] + ax[2] * e * len / 2 + d[2] * r];
@@ -785,12 +785,13 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     for (let i = 0; i < 8 + Math.floor(H(110) * 10); i++) {
       const a = (hash(hi * 7.3 + i) - 0.5) * 2 * (hw + 1), t = 0.8 + hash(hi * 2.9 + i * 1.7) * Math.max(0.5, D - 0.8), P = F(a, t);
       if (!free(P[0], P[1], 0.15)) continue;
-      const big = hash(i * 5.7 + hi) < 0.15, sz = big ? 0.14 + hash(i * 3.1 + hi) * 0.1 : 0.03 + hash(i * 3.1 + hi) * 0.06, t2 = hash(i + hi * 1.9) * 6.28, ex = [Math.cos(t2), Math.sin(t2)];
-      M.stone.obox([P[0], P[1], hAt(...P) + sz * 0.05], [ex[0] * sz * 1.25, ex[1] * sz * 1.25, sz * 0.12], [-ex[1] * sz * 0.9, ex[0] * sz * 0.9, -sz * 0.1], [0, 0, sz * 0.35], 1.0, stoneC(i + hi));
+      // small stones only, half sunk: big flat ones read as dark tiles lying on the mud
+      const sz = 0.03 + hash(i * 3.1 + hi) * 0.06, t2 = hash(i + hi * 1.9) * 6.28, ex = [Math.cos(t2), Math.sin(t2)];
+      M.stone.obox([P[0], P[1], hAt(...P) - sz * 0.1], [ex[0] * sz * 1.25, ex[1] * sz * 1.25, sz * 0.12], [-ex[1] * sz * 0.9, ex[0] * sz * 0.9, -sz * 0.1], [0, 0, sz * 0.35], 1.0, stoneC(i + hi));
     }
     if (H(111) < 0.5) { const P = F((H(112) - 0.5) * hw, 1.5 + H(113) * Math.max(0.5, D - 2)); if (free(P[0], P[1], 0.6)) heap(P, 0.35 + H(114) * 0.25, hi * 23, M.thatch, [0.55, 0.45, 0.3, 1]); }
   });
-  // the roads near the first view: stones worked up out of the mud, kicked boards and straw on the
+  // the roads near the first view: stones worked up out of the mud, straw on the
   // verges, the odd barrel or crate set down at the roadside
   {
     const fx = fronts.length ? fronts.reduce((a, f) => a + f.c[0], 0) / fronts.length : 0, fy = fronts.length ? fronts.reduce((a, f) => a + f.c[1], 0) / fronts.length : 0;
@@ -799,14 +800,13 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       if (!onRoad(x, y, 1.8) || onHouse(x, y, 0.5)) continue;
       const verge = !onRoad(x, y, 0), h = hash(k * 4.1);
       const z = hAt(x, y), t2 = hash(k * 5.3) * 6.28, ex = [Math.cos(t2), Math.sin(t2)];
-      if (h < 0.7) { const sz = 0.03 + hash(k * 6.1) * (verge ? 0.12 : 0.06); M.stone.obox([x, y, z + sz * 0.05], [ex[0] * sz * 1.2, ex[1] * sz * 1.2, sz * 0.1], [-ex[1] * sz * 0.9, ex[0] * sz * 0.9, 0], [0, 0, sz * 0.35], 1.0, stoneC(k)); }
-      else if (verge && h < 0.8) M.oak.box(x, y, z + 0.02, 0.7 + hash(k) * 0.6, 0.1, 0.02, ex, [-ex[1], ex[0]], 1.2, oakC(k));
+      if (h < 0.7) { const sz = 0.03 + hash(k * 6.1) * (verge ? 0.07 : 0.05); M.stone.obox([x, y, z - sz * 0.1], [ex[0] * sz * 1.2, ex[1] * sz * 1.2, sz * 0.1], [-ex[1] * sz * 0.9, ex[0] * sz * 0.9, 0], [0, 0, sz * 0.35], 1.0, stoneC(k)); }
       else if (verge && h < 0.9 && clear(x, y, 0.8)) heap([x, y], 0.3 + hash(k * 7.7) * 0.3, k, M.thatch, h < 0.85 ? [0.92, 0.8, 0.55, 0.6] : [0.55, 0.45, 0.3, 1]);
       else if (verge && h < 0.93) prop(hash(k * 8.8) < 0.5 ? "barrel" : "crate", x, y, hash(k) * 6);
     }
   }
   // the open ground round the church and along the lane: things big enough to read from the air
-  // (logs, plank stacks, kicked boards, stone piles, woodpiles, straw and dung heaps, a loaded cart),
+  // (logs, plank stacks, stone piles, woodpiles, straw and dung heaps, a loaded cart),
   // thick near the lane and the churchyard gate, thinning away; never on a house or in a lane
   if (landmark) {
     const cx = landmark.c[0], cy = landmark.c[1];
@@ -817,7 +817,6 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       if (!nearLane && h > 0.55) continue;
       const z = hAt(x, y), t2 = hash(k * 5.9) * 6.28, ex = [Math.cos(t2), Math.sin(t2)], ey = [-ex[1], ex[0]];
       if (h < 0.22) { const sz = 0.12 + hash(k * 6.1) * 0.22; blob(x, y, sz * 1.6, sz * 1.3, t2, 0.6); M.stone.obox([x, y, z + sz * 0.05], [ex[0] * sz * 1.2, ex[1] * sz * 1.2, sz * 0.1], [-ex[1] * sz * 0.9, ex[0] * sz * 0.9, 0], [0, 0, sz * 0.4], 1.0, stoneC(k)); }
-      else if (h < 0.34) { const bl = 1.0 + hash(k) * 1.2; M.oak.box(x, y, z + 0.012, bl, 0.13, 0.03, ex, ey, 1.2, oakC(k).map((q, i) => (i < 3 ? Math.min(1, q * 1.2) : q))); blob(x, y, bl + 0.15, 0.28, t2, 0.6); }   // a kicked board, pressed into the mud
       else if (h < 0.42 && clear(x, y, 1.2)) { for (let q = 0; q < 2 + Math.floor(hash(k * 9.1) * 3); q++) { const P = [x + ey[0] * (q * 0.34 - 0.4), y + ey[1] * (q * 0.34 - 0.4)];
           log([P[0], P[1], hAt(P[0], P[1]) + 0.12], [ex[0], ex[1], 0], 0.15 + 0.04 * hash(k + q * 5), 2.2 + hash(k + q) * 1.2, k * 13 + q); }
           blob(x, y, 2.0, 1.0, t2, 0.85); take(x, y, 1.2); }   // logs: round, barked, sawn ends pale
@@ -1081,7 +1080,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const pitch = Math.tan(((r.turned || r.b > 4.5) ? 30 + 10 * H(3) : 40 + 18 * H(3)) * Math.PI / 180), ridge = eave + r.b * pitch;
     // further off, walls and roofs a shade darker and cooler than the near houses
     const wm = H(4) < 0.4 ? M.stone : M.plaster, wc = wm === M.stone ? [0.62, 0.6, 0.56, 0.5 + 0.5 * H(5)] : [[0.6, 0.56, 0.5], [0.55, 0.53, 0.5], [0.62, 0.57, 0.49]][Math.floor(H(6) * 3)].concat(0.5 + 0.5 * H(5));
-    const rk = H(7) < 0.9 ? M.clay : M.slate, fd = 0.6 + 0.36 * H(12), rc = rk === M.clay ? (H(13) < 0.2 ? [0.6 * fd + 0.12, 0.5 * fd + 0.1, 0.43 * fd + 0.09, 0.5 + 0.5 * H(9)] : [(0.74 + 0.14 * H(8)) * fd, (0.48 + 0.08 * H(8)) * fd, (0.38 + 0.06 * H(8)) * fd, 0.4 + 0.6 * H(9)]) : [0.38, 0.36, 0.34, H(9)];
+    const rk = H(7) < 0.9 ? M.clay : M.slate, fd = 0.6 + 0.36 * H(12), rc = rk === M.clay ? (H(13) < 0.14 ? [0.52 * fd + 0.08, 0.38 * fd + 0.06, 0.3 * fd + 0.05, 0.5 + 0.5 * H(9)] : [(0.74 + 0.14 * H(8)) * fd, (0.48 + 0.08 * H(8)) * fd, (0.38 + 0.06 * H(8)) * fd, 0.4 + 0.6 * H(9)]) : [0.28, 0.27, 0.26, H(9)];
     const tl = wm === M.stone ? 3.5 : 2.0;
     const C = [L(-r.a, -r.b, 0), L(r.a, -r.b, 0), L(r.a, r.b, 0), L(-r.a, r.b, 0)];
     for (let k = 0; k < 4; k++) {

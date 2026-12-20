@@ -249,7 +249,10 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
   let art, propArt, plantArt;
   if (mode !== "trees") {
     [art, propArt, plantArt] = await Promise.all([loadHouseArt(base), loadProps(base), loadPlants(base)]);
-    houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse, far: farWalls, landmark });
+    // yard clutter keeps clear of the big trees' trunks and roots
+    const feet = spots.slice(0, nearSpots).filter((t) => t.h > 7);
+    const clutterHouse = (x, y, pad = 0) => onHouse(x, y, pad) || feet.some((t) => Math.hypot(t.x - x, t.y - y) < t.h * 0.12 + 0.6 + pad);
+    houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse: clutterHouse, far: farWalls, landmark });
   }
   // a cart track of worked mud sweeping in an S from the row's fronts out across the open ground
   // in front of the first view: ground only (no building, nothing on the map is moved)
