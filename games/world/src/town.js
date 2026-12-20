@@ -1591,11 +1591,14 @@ export function buildTown(scene0, opts = {}) {
   const claim = (o) => { for (const rg of o.rings) { occ.fill([rg.slice(0, -1)]); houses.fill([rg.slice(0, -1)]); } };
   const built = new Grid(half); scene.walls.forEach((w, i) => { if (keep[i]) built.stroke(w.p, 40, true); });
 
+  // Buildings stand only where the map has them, unless asked (opts.infill): the rule-placed
+  // landmarks, the frontage infill and the yard sheds below are all off by default.
+  const infill = opts.infill === true;
   // ---- landmarks by rule: one of each, where they belong ----
   {
     const q = rng(303), tries = (n, test) => { for (let i = 0; i < n; i++) { const x = (q() - 0.5) * 2 * half, y = (q() - 0.5) * 2 * half; if (test(x, y)) return [x, y]; } return null; };
     const place = (type, spot, ang = q() * Math.PI) => {
-      if (!spot) return;
+      if (!spot || (!infill && type !== "stones")) return;
       const [a, b] = sized(type, 0.5, 0.5), ux = Math.cos(ang), uy = Math.sin(ang);
       if (!fits(spot[0], spot[1], ux, uy, a, b, 1)) return;
       claim(building(`k${type}${objects.length}`, type, spot[0], spot[1], ang, a, b));
@@ -1642,7 +1645,7 @@ export function buildTown(scene0, opts = {}) {
     let made = 0;
     const FRONT = ["cottage", "cottage", "townhouse", "cottage", "smithy", "cottage", "townhouse", "tavern", "cottage", "hall"];
     for (const l of scene.lines) {
-      if (l.k === "trail" || made >= cap) continue;
+      if (!infill || l.k === "trail" || made >= cap) continue;
       for (const side of [1, -1]) {
         let carry = q() * 6;
         for (let i = 0; i < l.p.length - 1 && made < cap; i++) {
@@ -1688,6 +1691,7 @@ export function buildTown(scene0, opts = {}) {
         if (fits(x, y, ux, uy, a, b, 0.8)) { plots.push({ c: [x, y], u: [ux, uy], a, b }); const rg = [[-a, -b], [a, -b], [a, b], [-a, b]].map(([s, t]) => [x + ux * s - uy * t, y + uy * s + ux * t]); occ.fill([rg]); }
         continue;
       }
+      if (!infill) continue;
       const type = roll < 0.11 ? "barn" : roll < 0.14 ? "hall" : roll < 0.2 ? "cottage" : "shed", [a, b] = sized(type, q(), q());
       if (!fits(x, y, ux, uy, a, b, type === "shed" ? 0.7 : 1)) continue;
       claim(building(`s${made}`, type, x, y, ang, a, b));

@@ -135,7 +135,7 @@ async function main() {
     const t0 = performance.now();
     if (town) { three.remove(town.root); three.remove(life.group); }
     for (const g of [...ghosts.children]) { ghosts.remove(g); g.geometry.dispose(); }
-    town = buildTown(scene, { art, tier: TIER.name, landmark, sunAzimuth, edits, boundary: edits.boundary, exaggerate, home: homeMode ? [0, 0] : null, impostors: q.get("imp") !== "0" });
+    town = buildTown(scene, { art, tier: TIER.name, landmark, sunAzimuth, edits, boundary: edits.boundary, exaggerate, home: homeMode ? [0, 0] : null, impostors: q.get("imp") !== "0", infill: q.has("infill") });
     three.add(town.root);
     life = buildLife(town, { phone });
     if (sky) life.settle(sky.state);
