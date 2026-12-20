@@ -11,9 +11,8 @@ const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return
 
 /// The kinds, their real heights (metres, as baked) and what they are used for.
 export const KINDS = {
-  jac: { h: 10, use: "shade" },     // broad multi-stemmed shade tree
-  olive: { h: 5, use: "garden" },   // gnarled old garden tree
-  birch: { h: 4.6, use: "young" },  // slender young tree
+  olive: { h: 5, use: "garden", tint: [0.78, 0.98, 0.62] },   // gnarled old orchard tree, leaves pushed from grey-green to an apple's green
+  birch: { h: 4.6, use: "broadleaf", tint: [0.92, 1.0, 0.8] }, // broadleaf (lime/maple habit): young ones as they are, old ones scaled up as shade trees
 };
 
 function loadTex(url, srgb = true) {
@@ -44,11 +43,11 @@ export async function loadTrees(base, names = Object.keys(KINDS)) {
 /// crown's outside (so a crown reads as one soft mass, as real crowns do), the leaves' own
 /// directions on top, inner shade from the bake, light through the leaves when the sun is
 /// behind them, and wind.
-function leafMaterial(t, crown, U) {
+function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
   const m = new THREE.MeshStandardMaterial({ map: t.leaf, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.62, metalness: 0, vertexColors: false });
-  m.alphaToCoverage = !/[?  m.alphaToCoverage = true;]noa2c/.test(location.search);
+  m.alphaToCoverage = true;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U, { uCrownC: { value: new THREE.Vector3(...crown.c) }, uCrownR: { value: new THREE.Vector3(...crown.r) }, tLeafN: { value: t.leafN } });
+    Object.assign(s.uniforms, U, { uCrownC: { value: new THREE.Vector3(...crown.c) }, uCrownR: { value: new THREE.Vector3(...crown.r) }, tLeafN: { value: t.leafN }, uTint: { value: new THREE.Vector3(...tint) } });
     s.vertexShader = s.vertexShader
       .replace("#include <common>", `#include <common>
         attribute vec4 color; attribute vec4 tangent;
@@ -76,7 +75,7 @@ function leafMaterial(t, crown, U) {
         vCrownN = transformedNormal;`);
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>
-        uniform sampler2D tLeafN; uniform vec3 uSunV, uSunCol;
+        uniform sampler2D tLeafN; uniform vec3 uSunV, uSunCol, uTint;
         varying float vShade; varying vec3 vT; varying vec3 vB; varying vec3 vCrownN;`)
       .replace("#include <normal_fragment_begin>", `
         float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;
@@ -84,6 +83,7 @@ function leafMaterial(t, crown, U) {
         vec3 normal = normalize(normalize(vCrownN) + (vT * ln.x + vB * ln.y) * faceDirection * 0.55);
         vec3 nonPerturbedNormal = normal;`)
       .replace("#include <normal_fragment_maps>", "")
+      .replace("#include <map_fragment>", "vec4 sampledDiffuseColor = texture(map, vMapUv, -0.7); diffuseColor *= sampledDiffuseColor; diffuseColor.rgb *= uTint;")
       .replace("#include <aomap_fragment>", `
         float sh = clamp(vShade, 0.0, 1.0);
         reflectedLight.indirectDiffuse *= mix(0.28, 1.0, sh);
@@ -95,7 +95,7 @@ function leafMaterial(t, crown, U) {
         float through = pow(clamp(dot(-V, -uSunV) * 0.5 + 0.5, 0.0, 1.0), 6.0) * 0.9 + max(dot(normal, -uSunV), 0.0) * 0.25;
         reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.95, 0.55) * uSunCol * through * mix(0.25, 1.0, sh) * 0.55;`);
   };
-  m.customProgramCacheKey = () => "leaf";
+  m.customProgramCacheKey = () => "leaf" + tint.join(",");
   return m;
 }
 
@@ -207,7 +207,7 @@ export function buildTrees(assets, list, U, { phone = false, renderer } = {}) {
   const sets = [];
   for (const [ki, kind] of kinds.entries()) {
     const items = byKind[kind], a = assets[kind];
-    const leafMat = leafMaterial(a.tex, a.crown, U);
+    const leafMat = leafMaterial(a.tex, a.crown, U, KINDS[kind].tint);
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: a.tex.leaf, alphaTest: 0.5, side: THREE.DoubleSide });
     const mats = { trunk: barkMaterial(a.tex.trunk, a.tex.trunkN), branch: barkMaterial(a.tex.branch, a.tex.branchN), leaves: leafMat };
     const lod = [0, 1].map((l) => {

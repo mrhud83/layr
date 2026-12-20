@@ -30,9 +30,8 @@ Scanned and photographed assets used by the street-corner mode (`town.html?corne
 
 | Files | Asset | Authors | Source | Licence |
 | --- | --- | --- | --- | --- |
-| `real/trees/jac*` (shade tree: trunk and limbs cut down, leaves turned into cards) | Jacaranda Tree | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/jacaranda_tree | CC0 1.0 |
-| `real/trees/olive*` (gnarled garden tree) | Island Tree 01 | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/island_tree_01 | CC0 1.0 |
-| `real/trees/birch*` (young tree) | Tree Small 02 | Rico Cilliers | https://polyhaven.com/a/tree_small_02 | CC0 1.0 |
+| `real/trees/olive*` (gnarled orchard tree) | Island Tree 01 | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/island_tree_01 | CC0 1.0 |
+| `real/trees/birch*` (broadleaf: young trees, and scaled up as the shade trees) | Tree Small 02 | Rico Cilliers | https://polyhaven.com/a/tree_small_02 | CC0 1.0 |
 | `real/tex/grass-*` | Aerial Grass Rock | Rob Tuytel | https://polyhaven.com/a/aerial_grass_rock | CC0 1.0 |
 | `real/tex/path-*` | Grass Path 3 | Rob Tuytel | https://polyhaven.com/a/grass_path_3 | CC0 1.0 |
 | `real/tex/wetmud-*` | Brown Mud 02 | Rob Tuytel | https://polyhaven.com/a/brown_mud_02 | CC0 1.0 |

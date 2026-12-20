@@ -6,6 +6,7 @@ import { buildTrees, KINDS } from "./trees.js";
 import { buildGround } from "./ground.js";
 import { buildHouses, loadHouseArt } from "./houses.js";
 import { buildProps, loadProps } from "./props.js";
+import { buildPlants, loadPlants, plantSpots } from "./plants.js";
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const near = (p, R) => p.some(([x, y]) => Math.hypot(x, y) < R);
@@ -58,7 +59,7 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
   // ---- trees: the map's spots, thinned as the town does near houses, by kind from height ----
   let spots = [];
   if (mode === "trees") {
-    const ks = ["jac", "olive", "birch"];
+    const ks = ["birch", "olive", "birch"];
     for (let i = 0; i < 6; i++) spots.push({ x: (i % 3) * 18 - 18 + (i > 2 ? 9 : 0), y: i > 2 ? 22 : 0, h: [9.5, 5.5, 6.5][i % 3], kind: ks[i % 3] });
   } else {
     for (const [x, y, h, garden] of scene.trees) {
@@ -66,7 +67,7 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
       if (onHouse(x, y, 1.5) || onRoad(x, y, 1.2)) continue;
       const hv = hash(x * 0.71 + y * 1.37);
       if (!garden && hv > 0.55) continue;            // deep woods thinned, as in the town
-      const tall = h > 7.2, kind = tall ? "jac" : hv < 0.45 ? "olive" : "birch";
+      const tall = h > 7.2, kind = tall ? "birch" : hv < 0.45 ? "olive" : "birch";
       spots.push({ x, y, h: tall ? h * 1.05 : h * 0.95, kind });
     }
   }
@@ -76,7 +77,7 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
     if (r <= R + 25 || r > FAR) continue;
     const hv = hash(x * 0.71 + y * 1.37);
     if (!garden && hv > 0.5) continue;
-    spots.push({ x, y, h: h > 7.2 ? h * 1.05 : h * 0.95, kind: h > 7.2 ? "jac" : hv < 0.45 ? "olive" : "birch", far: true });
+    spots.push({ x, y, h: h > 7.2 ? h * 1.05 : h * 0.95, kind: h > 7.2 || hv >= 0.45 ? "birch" : "olive", far: true });
   }
   for (const s of spots) s.z = hAt(s.x, s.y);
   const trees = buildTrees(treeArt, spots, U, { phone, renderer });
@@ -86,14 +87,17 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
   const groundPart = await buildGround({ base, R: R + 40, hAt, lines, walls, trees: spots.slice(0, nearSpots), phone, flat: mode === "trees", farLines, farR: mode === "trees" ? 0 : FAR + 40 });
   group.add(groundPart.group);
   let houses = { group: new THREE.Group(), update: () => false, ridge: () => -1e9, stats: () => ({}) };
-  let props = { stats: () => ({}) };
+  let props = { stats: () => ({}) }, plants = { stats: () => ({}), update: null };
   if (mode !== "trees") {
-    const [art, propArt] = await Promise.all([loadHouseArt(base), loadProps(base)]);
+    const [art, propArt, plantArt] = await Promise.all([loadHouseArt(base), loadProps(base), loadPlants(base)]);
     houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, far: farWalls });
     group.add(houses.group);
     const blocked = (x, y, r) => onHouse(x, y, r + 0.15) || onRoad(x, y, r + 0.3) || spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < r + 0.6);
     props = buildProps({ art: propArt, doors: houses.doors, hAt, blocked });
     group.add(props.group);
+    const ps = plantSpots({ R: R + 10, walls, lines, doors: houses.doors, onHouse, hAt, blockedProp: (x, y) => spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < 0.5) });
+    plants = buildPlants({ art: plantArt, spots: ps, hAt, U });
+    group.add(plants.group);
   }
 
   // ---- how low the eye may go: over roofs and crowns, with room to spare ----
@@ -117,10 +121,11 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
   function update(camera, force) {
     let ch = trees.update(camera, force);
     ch = houses.update(camera, force) || ch;
+    if (plants.update) plants.update(camera, force);
     return ch;
   }
   return {
     group, update, clear, view: firstView(scene),
-    stats: () => ({ trees: nearSpots, farTrees: spots.length - nearSpots, farHouses: farWalls.length, treeTris: trees.triangles(), houses: walls.length, ...houses.stats(), ...props.stats() }),
+    stats: () => ({ trees: nearSpots, farTrees: spots.length - nearSpots, farHouses: farWalls.length, treeTris: trees.triangles(), houses: walls.length, ...houses.stats(), ...props.stats(), ...plants.stats() }),
   };
 }
