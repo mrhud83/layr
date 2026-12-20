@@ -9,7 +9,7 @@ import * as THREE from "three";
 // Air between the eye and the land: near haze takes the fog colour (warm in low sun), far haze
 // greys and cools toward blue, as real distance does. Shared by every material through three's
 // fog chunk, and by the sky dome at the horizon so the land runs into the sky without a seam.
-const FAR_AIR = `vec3 farAir(vec3 f) { float l = dot(f, vec3(0.3, 0.59, 0.11)); return mix(f, vec3(l) * vec3(0.8, 0.89, 1.06), 0.8); }`;
+const FAR_AIR = `vec3 farAir(vec3 f) { float l = dot(f, vec3(0.3, 0.59, 0.11)); return mix(f, vec3(l) * vec3(0.8, 0.92, 1.16) * 1.12, 0.85); }`;
 THREE.ShaderChunk.fog_pars_fragment = THREE.ShaderChunk.fog_pars_fragment.replace("#ifdef USE_FOG", `#ifdef USE_FOG\n${FAR_AIR}`);
 THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   #ifdef FOG_EXP2
@@ -19,6 +19,9 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   #endif
   vec3 fogC = mix( fogColor, farAir( fogColor ), smoothstep( 150.0, 3200.0, vFogDepth ) );
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fogC, fogFactor );
+  // Aerial perspective that does not thin with the haze: far land always goes over to the
+  // luminous, cool far air, and meets the sky at the horizon in the same colour.
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, farAir( fogColor ), smoothstep( 1200.0, 9500.0, vFogDepth ) * 0.9 );
 #endif`;
 
 /// A dome of sky round the eye: blue overhead, warm toward the low sun, the far air at the
@@ -35,6 +38,7 @@ function skyDome() {
         vec3 hor = mix(uHorizon, farAir(uFogC), 0.6) * (0.85 + 0.3 * pow(s, 3.0));
         vec3 col = mix(hor, uSky, smoothstep(0.01, 0.32, y));
         col = mix(col, farAir(uFogC), exp(-max(y, 0.0) * 22.0));
+        col += mix(uHorizon, vec3(1.0), 0.3) * 0.22 * exp(-abs(y - 0.012) * 60.0) * (1.0 - uNightK);   // a bright band where land meets sky
         col += uSunC * (pow(s, 6.0) * 0.35 + pow(s, 64.0) * 0.8 + pow(s, 900.0) * 6.0) * (1.0 - uNightK * 0.8);
         gl_FragColor = vec4(col, 1.0);
       }`,
@@ -51,11 +55,11 @@ const C = (h) => new THREE.Color(h);
 // Sun height (degrees), sun colour and strength, sky top / horizon / ground below, fog colour,
 // the light in the air (env), exposure, warmth of the haze, night (window and lantern glow).
 const TIME = {
-  dawn: { el: 7, sun: C(0xffc8a0), power: 2.4, sky: C(0x8ea0bc), horizon: C(0xf0c0a0), below: C(0x4a4238), fog: C(0xb8b0ae), env: 0.55, exposure: 1.4, haze: C(0xffc8a8), night: 0.25, rays: 0.8 },
-  day: { el: 48, sun: C(0xfff2e0), power: 3.8, sky: C(0x7ea2cc), horizon: C(0xd8dde0), below: C(0x5a5448), fog: C(0xb6bcc0), env: 0.8, exposure: 1.2, haze: C(0xe8eef4), night: 0, rays: 0.25 },
-  golden: { el: 22, sun: C(0xffd3a2), power: 3.6, sky: C(0x8fa5c2), horizon: C(0xf2cf98), below: C(0x5d4b36), fog: C(0xa9a497), env: 0.88, exposure: 1.45, haze: C(0xf6cf98), night: 0, rays: 1 },
-  dusk: { el: 4, sun: C(0xff9a60), power: 2.2, sky: C(0x5a6890), horizon: C(0xe8946a), below: C(0x3a3028), fog: C(0x8e7c78), env: 0.42, exposure: 1.6, haze: C(0xff9a70), night: 0.6, rays: 0.9 },
-  night: { el: 38, sun: C(0x9ab4ff), power: 0.95, sky: C(0x101a30), horizon: C(0x2a3658), below: C(0x0c0c10), fog: C(0x1e2638), env: 0.32, exposure: 2.9, haze: C(0x6a80b0), night: 1, rays: 0.15 },
+  dawn: { el: 7, sun: C(0xffc8a0), power: 2.4, sky: C(0x8ea0bc), horizon: C(0xf0c0a0), below: C(0x4a4238), fog: C(0xb8b0ae), env: 0.55, fill: 0.35, exposure: 1.4, haze: C(0xffc8a8), night: 0.25, rays: 0.8 },
+  day: { el: 48, sun: C(0xfff2e0), power: 3.8, sky: C(0x7ea2cc), horizon: C(0xd8dde0), below: C(0x5a5448), fog: C(0xb6bcc0), env: 0.8, fill: 0.35, exposure: 1.2, haze: C(0xe8eef4), night: 0, rays: 0.25 },
+  golden: { el: 22, sun: C(0xffd3a2), power: 3.6, sky: C(0x8fa5c2), horizon: C(0xf2cf98), below: C(0x5d4b36), fog: C(0xc4b392), env: 0.88, fill: 2.4, exposure: 1.45, haze: C(0xf6cf98), night: 0, rays: 1 },
+  dusk: { el: 4, sun: C(0xff9a60), power: 2.2, sky: C(0x5a6890), horizon: C(0xe8946a), below: C(0x3a3028), fog: C(0x8e7c78), env: 0.42, fill: 0.3, exposure: 1.6, haze: C(0xff9a70), night: 0.6, rays: 0.9 },
+  night: { el: 38, sun: C(0x9ab4ff), power: 0.95, sky: C(0x101a30), horizon: C(0x2a3658), below: C(0x0c0c10), fog: C(0x1e2638), env: 0.32, fill: 0.12, exposure: 2.9, haze: C(0x6a80b0), night: 1, rays: 0.15 },
 };
 // Weather: how much of the sun gets through, haze thickness, wetness, rain, wind, greyness.
 const WEATHER = {
@@ -74,7 +78,7 @@ function blend(time, weather) {
     el: t.el, sun: t.sun.clone().lerp(C(0xd0d4dc), w.grey * 0.5), power: t.power * w.sun,
     sky: grey(t.sky), horizon: grey(t.horizon), below: t.below.clone(), fog: grey(t.fog, w.grey * 0.8),
     fogDensity: 0.0011 * w.fog, env: t.env * (1 + w.grey * 0.35), exposure: t.exposure * (1 + w.grey * 0.15),
-    haze: grey(t.haze, w.grey * 0.7), night: t.night, rays: t.rays * w.sun, wet: w.wet, rain: w.rain, wind: w.wind, mist: w.mist,
+    haze: grey(t.haze, w.grey * 0.7), fill: (t.fill ?? 0.3) * (1 - w.grey * 0.3), night: t.night, rays: t.rays * w.sun, wet: w.wet, rain: w.rain, wind: w.wind, mist: w.mist,
   };
 }
 const lerpState = (a, b, k) => {
@@ -125,13 +129,14 @@ export function makeSky({ renderer, three, town, look, azimuth }) {
   function apply(p, envToo) {
     const { dir, az } = sunDirFor(p.el);
     town.sun.color.copy(p.sun); town.sun.intensity = p.power;
+    if (town.fill) { town.fill.intensity = p.fill; town.fill.color.copy(p.sky).lerp(C(0x9098e8), 0.5); }
     town.setSun(dir);
     three.fog.color.copy(p.fog); fogBase = p.fogDensity; three.fog.density = fogBase * fogScale;
     three.background.copy(p.fog);
     dome.uSky.value.copy(p.sky); dome.uHorizon.value.copy(p.horizon); dome.uFogC.value.copy(p.fog);
     dome.uSunDir.value.copy(dir); dome.uSunC.value.copy(p.sun).multiplyScalar(Math.min(1.5, p.power / 3)); dome.uNightK.value = p.night;
     three.environmentIntensity = p.env;
-    const U = town.U; U.uNight.value = p.night; U.uWet.value = p.wet; U.uRain.value = p.rain; U.uWind.value = p.wind;
+    const U = town.U; if (U.uSkyC) U.uSkyC.value.copy(p.sky).lerp(p.horizon, 0.25); U.uNight.value = p.night; U.uWet.value = p.wet; U.uRain.value = p.rain; U.uWind.value = p.wind;
     if (town.wild?.mist) { town.wild.mist.uFog.value = p.mist; town.wild.mist.uColor.value.copy(p.fog).lerp(C(0xffffff), 0.25); }
     look.mood({ exposure: p.exposure, haze: p.haze, rays: p.rays, rain: p.rain, night: p.night });
     if (envToo) applyEnv(p, az);

@@ -401,9 +401,28 @@ async function main() {
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 64).rotateX(-Math.PI / 2), ringMat);
   ring.renderOrder = 20; ring.visible = false; three.add(ring);
   const gripEl = $("grip");
+  // The grip sits on one of the ring's four diagonals. On a small screen a big building's usual
+  // corner can fall under the dock or the bar (or off screen), where a finger cannot reach it: take
+  // the first corner that lands on open canvas, pulling it in toward the centre if none does. The
+  // corner is kept while the grip is being dragged.
+  let gripPick = null;
+  const open = (sx, sy) => { const el = document.elementFromPoint(sx, sy); return !el || el === canvas; };
+  const reachable = (sx, sy) => {
+    const m = Math.min(innerWidth, innerHeight) * 0.15;
+    if (sx < m || sy < m || sx > innerWidth - m || sy > innerHeight - m) return false;
+    return open(sx, sy) && open(sx - 28, sy) && open(sx + 28, sy) && open(sx, sy - 28) && open(sx, sy + 28);
+  };
   function gripWorld(o) {
-    const [x, y] = centreOf(o), a = rotOf(o) - Math.PI / 4, R = reachOf(o) * 1.15;
-    return [x + Math.cos(a) * R, y + Math.sin(a) * R];
+    const [x, y] = centreOf(o), R0 = reachOf(o) * 1.15, base = rotOf(o) - Math.PI / 4;
+    const at = (k, f) => { const a = base + (k * Math.PI) / 2, R = R0 * f; return [x + Math.cos(a) * R, y + Math.sin(a) * R]; };
+    if (gripPick && gripPick.o === o && (act?.kind === "grip" || gripPick.t > performance.now() - 120)) return at(gripPick.k, gripPick.f);
+    let pick = { k: 0, f: 1 };
+    search: for (const f of [1, 0.8, 0.6, 0.45, 0.3]) for (const k of [0, 1, 3, 2]) {
+      const [gx, gy] = at(k, f), [sx, sy] = screenOf(gx, gy, town.hAt(gx, gy) + 0.4);
+      if (reachable(sx, sy)) { pick = { k, f }; break search; }
+    }
+    gripPick = { o, ...pick, t: performance.now() };
+    return at(pick.k, pick.f);
   }
   function drawSelection() {
     const o = chosen?.o;

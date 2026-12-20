@@ -2,6 +2,7 @@
 // window and with a finger on a phone-size one: choose, move, turn, resize, add from the tray,
 // delete, reload (the changes must still be there), and pick up, carry and put down a piece.
 //   node tools/town-edit-test.mjs <scene.json> [folder for pictures]
+// ONLY=phone|desktop runs one of the two; UNTIL=grip stops after the grip checks (for debugging).
 import { createRequire } from "node:module";
 import http from "node:http";
 import fs from "node:fs";
@@ -72,6 +73,7 @@ async function run(label, { width, height, touch }) {
   check(`${label}: grip turns it`, Math.abs(turned.rot - moved.rot) > 0.2, `rot ${moved.rot.toFixed(2)} -> ${turned.rot.toFixed(2)}`);
   check(`${label}: grip resizes it`, turned.s > 1.15, `size ${turned.s.toFixed(2)}`);
   await shot("turned");
+  if (process.env.UNTIL === "grip") { console.log(`  grip at ${g.map((v) => v.toFixed(0))}, centre ${c.map((v) => v.toFixed(0))}`); await ctx.close(); return; }
   const keep = { id: chosen.id, x: turned.x, y: turned.y, rot: turned.rot, s: turned.s };
   // Add a weapon rack from the tray.
   const before = (await T(() => window.__town.pieces())).length;
@@ -155,8 +157,8 @@ async function run(label, { width, height, touch }) {
   await ctx.close();
 }
 
-await run("desktop", { width: 1280, height: 800, touch: false });
-await run("phone", { width: 393, height: 852, touch: true });
+if (process.env.ONLY !== "phone") await run("desktop", { width: 1280, height: 800, touch: false });
+if (process.env.ONLY !== "desktop") await run("phone", { width: 393, height: 852, touch: true });
 await browser.close();
 server.close();
 console.log(failures ? `${failures} failed` : "all passed");

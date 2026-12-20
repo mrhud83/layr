@@ -74,11 +74,19 @@ export function buildWild({ half, phone, noiseTex, U, floor = -150 }) {
       {
         vec2 w = vW.xz;
         float px = length(fwidth(w));                         // metres a pixel covers here
-        float a = texture2D(tNoise, w / 61.0).r, b = texture2D(tNoise, w / 17.0 + 0.3).g, c = texture2D(tNoise, w / 420.0).b;
+        // Far off, every small-scale term would tile into a regular dot grid (the noise picture
+        // repeats every texture unit): past a few metres a pixel they give way to large rotated,
+        // incommensurate samples, so the far wood is one continuous canopy broken by noise.
+        float far = smoothstep(1.2, 5.0, px);
+        float f1 = texture2D(tNoise, mat2(0.6, 0.8, -0.8, 0.6) * w / 730.0 + 0.17).g, f2 = texture2D(tNoise, mat2(0.92, -0.39, 0.39, 0.92) * w / 1930.0 + 0.53).b;
+        float f3 = texture2D(tNoise, mat2(0.28, 0.96, -0.96, 0.28) * w / 311.0 + 0.71).r;
+        float a = mix(texture2D(tNoise, w / 61.0).r, f1 * 0.6 + f3 * 0.4, far), b = mix(texture2D(tNoise, w / 17.0 + 0.3).g, f3 * 0.55 + f2 * 0.45, far), c = texture2D(tNoise, w / 420.0).b;
         float big = texture2D(tNoise, w / 2900.0 + 0.41).r;
         // Wood: dark olive masses, crowns catching the light, darker hollows.
         float bF = mix(texture2D(tNoise, mat2(0.8, 0.6, -0.6, 0.8) * w / 53.0).r, b, 1.0 - smoothstep(1.2, 5.0, px));
+        bF = mix(bF, f3 * 0.5 + f1 * 0.3 + f2 * 0.2, far);
         float crowns = smoothstep(0.35, 0.7, bF * 0.75 + texture2D(tNoise, w / 6.3).r * 0.45 * (1.0 - smoothstep(0.6, 3.0, px)));
+        crowns = mix(crowns, 0.25 + 0.5 * smoothstep(0.3, 0.75, bF), far);
         vec3 forest = mix(vec3(0.03, 0.042, 0.025), vec3(0.105, 0.12, 0.055), crowns);
         forest = mix(forest, forest * vec3(1.25, 1.05, 0.8), smoothstep(0.55, 0.8, c) * 0.7);    // oak and beech stands, warmer
         forest = mix(forest, vec3(0.035, 0.05, 0.04), smoothstep(0.6, 0.85, a) * 0.6);           // pine, bluer and darker
@@ -120,7 +128,7 @@ export function buildWild({ half, phone, noiseTex, U, floor = -150 }) {
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
       {
         float pxw = length(fwidth(vW.xz)), fine = 1.0 - smoothstep(1.2, 5.0, pxw);
-        float hb = (texture2D(tNoise, vW.xz / 17.0 + 0.3).g * 0.7 * fine + texture2D(tNoise, mat2(0.8, 0.6, -0.6, 0.8) * vW.xz / 53.0).r * 0.6) * 9.0 * gWk;
+        float hb = (texture2D(tNoise, vW.xz / 17.0 + 0.3).g * 0.7 * fine + texture2D(tNoise, mat2(0.8, 0.6, -0.6, 0.8) * vW.xz / 53.0).r * 0.6) * 9.0 * gWk * (1.0 - smoothstep(1.2, 5.0, pxw));
         vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx);
         float det = dot(sx, R1);
         vec3 grad = sign(det) * (dFdx(hb) * R1 + dFdy(hb) * R2);

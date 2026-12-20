@@ -181,7 +181,7 @@ export function terrain(scene, { exaggerate = 1, area = null } = {}) {
     if (d > -5) return h;
     // Broken ground: the edge wanders in and out, and the face drops in ledges (strata), not as
     // one smooth wall.
-    const n1 = Math.sin(x * 0.031 + y * 0.017) * Math.sin(y * 0.027 - x * 0.013), n2 = Math.sin(x * 0.09 + 1) * Math.sin(y * 0.083 + 2);
+    const n1 = Math.sin(x * 0.031 + y * 0.017) * Math.sin(y * 0.027 - x * 0.013), n2 = (vnoise2(x * 0.06 + 1, y * 0.055 + 2) - 0.5) * 2;
     const u = Math.max(0, -d - 5 + n1 * 10 + n2 * 4), k = Math.min(1, u / 60);
     // Beds dip across the face and gullies cut through them, so the ledges never ring the
     // plateau as level stripes.
@@ -189,13 +189,20 @@ export function terrain(scene, { exaggerate = 1, area = null } = {}) {
     const gully = smooth01(0.55, 0.85, Math.sin(x * 0.057 + y * 0.021 + n1 * 2) * Math.sin(y * 0.049 - x * 0.033) * 0.5 + 0.5);
     const s = k * 5 + dip + n2 * 0.3, f = s - Math.floor(s), step = (Math.floor(s) - dip + lerp(smooth01(0.5, 1, f), f, gully)) / 5;
     const prof = clamp(step * 0.7 + k * 0.3, 0, 1), sm = smooth01(0, 0.08, k) * prof;
-    const rough = (Math.sin(x * 0.13 + y * 0.05) * Math.sin(y * 0.11 - x * 0.04) + 0.5 * Math.sin(x * 0.41) * Math.sin(y * 0.37)) * 5;
+    // Value noise, not crossed sines: sines make a regular grid of bumps that reads on the face
+    // as straight vertical and horizontal lines.
+    const rough = ((vnoise2(x * 0.045 + y * 0.012, y * 0.05 - x * 0.01) - 0.5) * 1.6 + (vnoise2(x * 0.17 + 3.1, y * 0.15 - x * 0.06) - 0.5) * 0.9 + (vnoise2(x * 0.43 - y * 0.2, y * 0.39 + 5.7) - 0.5) * 0.4) * 6;
     // Past the foot the ground keeps sinking, under the wild land, so it never shows as a shelf.
     return h - sm * (150 + rough * 2) - Math.min(u, 4) * 0.6 + rough * sm - Math.min(140, Math.max(0, u - 58) * 1.5);
   };
   return { at, flat: !H, floor: -150 };
 }
 
+function vnoise2(x, y) {
+  const h = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+  const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
+  return (h(i, j) * (1 - su) + h(i + 1, j) * su) * (1 - sv) + (h(i, j + 1) * (1 - su) + h(i + 1, j + 1) * su) * sv;
+}
 const smooth01 = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // ---- generated pictures ------------------------------------------------------------------------
@@ -487,8 +494,10 @@ function weathered(mat, noiseTex, { roof = false, tiles = 8, key, windows = fals
       float lich = smoothstep(0.66, 0.74, texture2D(tNoise, vWorld.xz / 2.3 + vWorld.y * 0.07).g);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.19, 0.14), lich * 0.45);
       #ifdef USE_MAP
-      float runR = texture2D(tNoise, vec2(vMapUv.x * 0.9, vMapUv.y * 0.04) + vWorld.y * 0.01).r;
-      diffuseColor.rgb *= mix(1.08, 0.7, smoothstep(0.45, 0.7, runR));
+      // (Offset per roof face, not by height: a height offset shears the streaks into long
+      // diagonal stripes across the slope.)
+      float runR = texture2D(tNoise, vec2(vMapUv.x * 0.9, vMapUv.y * 0.04) + vec2(vWorldN.x * 3.1 + vWorldN.z * 1.7, vWorldN.z * 0.9)).r;
+      diffuseColor.rgb *= mix(1.05, 0.78, smoothstep(0.48, 0.7, runR) * smoothstep(0.3, 0.6, n1 + n2 * 0.4));
       #endif
       float soot = smoothstep(0.7, 0.95, n1 * 0.6 + n2 * 0.5);
       diffuseColor.rgb *= 1.0 - soot * 0.35;` : `
@@ -645,7 +654,7 @@ export function buildTown(scene0, opts = {}) {
   // ---- materials ----
   const srgbTex = (k, rep = true) => (art[k] ? tex(art[k], { repeat: rep }) : null);
   const linTex = (k) => (art[k] ? tex(art[k], { srgb: false }) : null);
-  const U = { uNight: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uWind: { value: 1 } };
+  const U = { uNight: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uWind: { value: 1 }, uSkyC: { value: new THREE.Color(0x8fa5c2) } };
   const wallMat = {};
   for (const kind of ["timber", "stone", "plank"]) {
     wallMat[kind] = weathered(new THREE.MeshStandardMaterial({ map: tex(wallCanvas(kind, art)), vertexColors: true, roughness: 0.93 }), noiseTex, { key: "wall", windows: true, U });
@@ -656,13 +665,21 @@ export function buildTown(scene0, opts = {}) {
   };
   const trimMat = weathered(new THREE.MeshStandardMaterial({ map: tex(trimCanvas(art)), vertexColors: true, roughness: 0.9 }), noiseTex, { key: "trim", U });
   const stoneMat = weathered(new THREE.MeshStandardMaterial({ map: srgbTex("stone"), vertexColors: true, roughness: 0.95 }), noiseTex, { key: "stone", U, noTile: true });
-  const glowMat = patch(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), U, { head: "uniform float uNight;", color_fragment: "diffuseColor.rgb = mix(vec3(0.03, 0.026, 0.022), diffuseColor.rgb * 2.2, uNight) + diffuseColor.rgb * 0.06;" }, "glow");
+  const glowMat = patch(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), U, { head: "uniform float uNight;", color_fragment: "diffuseColor.rgb = mix(vec3(0.03, 0.026, 0.022), diffuseColor.rgb * 2.2, uNight) + diffuseColor.rgb * 0.06;" }, "glow");
   const KEYS = ["timber", "stone", "plank", "clay", "slate", "trim", "masonry", "glow", "detail"];
   const matOf = (k) => (k in wallMat ? wallMat[k] : k in roofMat ? roofMat[k] : k === "trim" || k === "detail" ? trimMat : k === "glow" ? glowMat : stoneMat);
 
   // ---- the register of objects ----
   const CH = 128, chunks = new Map(), objects = [], byId = new Map();
-  const freshT = () => Object.fromEntries(KEYS.map((k) => [k, new Tris()]));
+  // Lit windows: every glow quad is also laid into the trim mesh in dark glass, so by day the
+  // separate glow meshes need not be drawn at all (they are shown only when night comes on).
+  const DARKWIN = [0.035, 0.03, 0.026];
+  const freshT = () => {
+    const t = Object.fromEntries(KEYS.map((k) => [k, new Tris()]));
+    const gt = t.glow.tri.bind(t.glow);
+    t.glow.tri = (a, b, c, n, ua, ub, uc, ca, cb, cc) => { gt(a, b, c, n, ua, ub, uc, ca, cb, cc); t.trim.tri(a, b, c, n, ua, ub, uc, DARKWIN); };
+    return t;
+  };
   const chunkAt = (x, y) => { const key = `${Math.floor(x / CH)}:${Math.floor(y / CH)}`; if (!chunks.has(key)) chunks.set(key, freshT()); return chunks.get(key); };
   let T = null, cur = null;
   /// Start collecting one object's triangles. Its floor is the highest ground under `ring`, so
@@ -738,7 +755,7 @@ export function buildTown(scene0, opts = {}) {
     const L = OPENINGS[kind]; if (!L) return;
     const S = Math.max(STOREY, eave + 0.1), D = T.detail, seed0 = Math.abs(phase * 13.7 + eave * 3.1);
     const flowers = [lin(0xa83a2a), lin(0xd8b040), lin(0x8a5aa0), lin(0xe8e0d0), lin(0xb85a6a)];
-    const shutterC = [lin(0x3f5a4a), lin(0x5a3f30), lin(0x44505e), lin(0x6a5a3a), lin(0x4a3a2a)];
+    const shutterC = [lin(0x3a4a3c), lin(0x5a3a2a), lin(0x3e4650), lin(0x5a4c34), lin(0x4a3a2a), lin(0x6a3426)];
     for (const [rg, h0, h1] of bands) {
       let along = phase;
       for (let i = 0; i < rg.length - 1; i++) {
@@ -761,14 +778,27 @@ export function buildTown(scene0, opts = {}) {
               for (const e of [-1, 1]) D.tri(at(e * w, 0.02, z + 0.35), at(e * w, o1, z), at(e * w, 0.02, z - 0.3), [dx * e, 0, -dy * e], [0, 0], [0.2, 0], [0, 0.2], lin(0x3a2a1e));
               continue;
             }
+            // A sill and a lintel: dressed stone on stone walls, a timber rail on timber.
+            {
+              const stoneW = kind === "stone", sc = stoneW ? lin(0xb0a48e) : lin(0x4a3626), rot = Math.atan2(dy, dx);
+              // (Two faces each, not boxes: there are thousands of windows.)
+              const w = hw + 0.14, o = 0.13;
+              D.quad(at(-w, o, bot - 0.16), at(w, o, bot - 0.16), at(w, o, bot - 0.02), at(-w, o, bot - 0.02), nrm, [0, 0], [0.2, 0], [0.2, 0.05], [0, 0.05], mul3(sc, 0.75));
+              if (stoneW) D.quad(at(-w - 0.06, 0.05, top + 0.02), at(w + 0.06, 0.05, top + 0.02), at(w + 0.06, 0.05, top + 0.2), at(-w - 0.06, 0.05, top + 0.2), nrm, [0, 0], [0.2, 0], [0.2, 0.05], [0, 0.05], mul3(sc, 0.95));
+            }
             if (op.arch) continue;
             // Shutters, open: hinged at the window's sides, swung out from the wall.
             if (sd < 0.8) {
-              const sw = hw * 0.95, ang = 1.2 + hash(sd * 9.1) * 0.9, col = shutterC[Math.floor(hash(sd * 3.7) * 5)];
+              const sw = hw * 0.95, ang = 1.2 + hash(sd * 9.1) * 0.9, col = shutterC[Math.floor(hash(sd * 3.7) * 6)];
               for (const e of [-1, 1]) {
                 const hx = e * (hw + 0.04), ca = Math.cos(ang), sa = Math.sin(ang);
                 const ex = hx + e * sw * ca, eo = 0.04 + sw * sa;
-                D.quad(at(hx, 0.04, bot - 0.02), at(ex, eo, bot - 0.02), at(ex, eo, top + 0.02), at(hx, 0.04, top + 0.02), [dx * e * sa - nx * ca * 0, 0, -(dy * e * sa)], [0, 0], [0.25, 0], [0.25, 0.5], [0, 0.5], col);
+                // Boarded: two planks of slightly different weathering with a gap between.
+                const fn = [dx * e * sa - nx * ca, 0, -(dy * e * sa - ny * ca)];
+                for (let pk = 0; pk < 2; pk++) {
+                  const f0 = pk / 2 + 0.015, f1 = (pk + 1) / 2 - 0.015, x0 = hx + (ex - hx) * f0, x1 = hx + (ex - hx) * f1, o0 = 0.04 + (eo - 0.04) * f0 + 0.005, o1 = 0.04 + (eo - 0.04) * f1 + 0.005;
+                  D.quad(at(x0, o0, bot - 0.02), at(x1, o1, bot - 0.02), at(x1, o1, top + 0.02), at(x0, o0, top + 0.02), fn, [0, 0], [0.25, 0], [0.25, 0.5], [0, 0.5], mul3(col, 0.62 + 0.22 * hash(sd * 11.3 + pk + e)));
+                }
                 D.quad(at(ex, eo, bot - 0.02), at(hx, 0.04, bot - 0.02), at(hx, 0.04, top + 0.02), at(ex, eo, top + 0.02), [-dx * e * sa, 0, dy * e * sa], [0, 0], [0.25, 0], [0.25, 0.5], [0, 0.5], mul3(col, 0.7));
               }
             }
@@ -825,11 +855,43 @@ export function buildTown(scene0, opts = {}) {
       }
       T.trim.quad(at(-A, side * B, E), at(A, side * B, E), at(A, side * B, E - 0.22), at(-A, side * B, E - 0.22), [vx * side, 0, -vy * side], [0, 0], [(2 * A) / 1.5, 0], [(2 * A) / 1.5, 0.15], [0, 0.15], lin(0x4a3a2c));
     }
+    if (o.tint[0] > 5) {
+      // Thatch is thick: a rounded roll of straw along each eave, and a ridge roll on top, so the
+      // edge reads as a deep soft lip rather than a thin sheet.
+      const tE = mul3(o.tint, 1), tR = [o.tint[0], o.tint[1] * 0.85, o.tint[2] * 0.85];
+      const lip = (t, h) => [[t - 0.55, h + (R - E) * (0.55 / B) + 0.04], [t + 0.12, h + 0.26], [t + 0.3, h - 0.02], [t + 0.12, h - 0.32], [t - 0.25, h - 0.36]];
+      for (const side of [1, -1]) for (let k = 0; k < N; k++) {
+        const f0 = k / N, f1 = (k + 1) / N, s0 = -A + 2 * A * f0, s1 = -A + 2 * A * f1;
+        const L0 = lip(B, eaveH(f0)), L1 = lip(B, eaveH(f1));
+        for (let j = 0; j < L0.length - 1; j++) {
+          const v = [at(s0, side * L0[j][0], L0[j][1]), at(s1, side * L1[j][0], L1[j][1]), at(s1, side * L1[j + 1][0], L1[j + 1][1]), at(s0, side * L0[j + 1][0], L0[j + 1][1])];
+          const dt = L0[j + 1][0] - L0[j][0], dh = L0[j + 1][1] - L0[j][1], ln = Math.hypot(dt, dh) || 1, nt = -dh / ln, nh = dt / ln;
+          out.quad(...v, [vx * side * nt, nh, -vy * side * nt], [s0 / lap, 0], [s1 / lap, 0], [s1 / lap, 0.05], [s0 / lap, 0.05], tE);
+        }
+      }
+      if (o.hip) for (const end of [1, -1]) {
+        const L = lip(A, E);
+        for (let j = 0; j < L.length - 1; j++) {
+          const dt = L[j + 1][0] - L[j][0], dh = L[j + 1][1] - L[j][1], ln = Math.hypot(dt, dh) || 1, nt = -dh / ln, nh = dt / ln;
+          out.quad(at(end * L[j][0], -B, L[j][1]), at(end * L[j][0], B, L[j][1]), at(end * L[j + 1][0], B, L[j + 1][1]), at(end * L[j + 1][0], -B, L[j + 1][1]), [ux * end * nt, nh, -uy * end * nt], [-B / lap, 0], [B / lap, 0], [B / lap, 0.05], [-B / lap, 0.05], tE);
+        }
+      }
+      if (ridgeA > 0.3) {
+        const rp = [[-0.6, -0.28], [-0.36, 0.14], [0, 0.3], [0.36, 0.14], [0.6, -0.28]];
+        for (let k = 0; k < N; k++) {
+          const f0 = k / N, f1 = (k + 1) / N, r0 = ((-A + 2 * A * f0) * ridgeA) / A, r1 = ((-A + 2 * A * f1) * ridgeA) / A;
+          for (let j = 0; j < rp.length - 1; j++) {
+            const dt = rp[j + 1][0] - rp[j][0], dh = rp[j + 1][1] - rp[j][1], ln = Math.hypot(dt, dh), nt = -dh / ln, nh = dt / ln;
+            out.quad(at(r0, rp[j + 1][0], ridgeH(f0) + rp[j + 1][1]), at(r1, rp[j + 1][0], ridgeH(f1) + rp[j + 1][1]), at(r1, rp[j][0], ridgeH(f1) + rp[j][1]), at(r0, rp[j][0], ridgeH(f0) + rp[j][1]), [vx * nt, nh, -vy * nt], [r0 / lap, 1.2], [r1 / lap, 1.2], [r1 / lap, 1.3], [r0 / lap, 1.3], tR);
+          }
+        }
+      }
+    }
     if (o.hip) {
       const sl = Math.hypot(A - ridgeA, R - E);
       for (const end of [1, -1]) out.tri(at(end * A, -B, E), at(end * A, B, E), at(end * ridgeA, 0, R), null, [-B / lap, 0], [B / lap, 0], [0, sl / lap], low, low, high);
       const cap = mul3(o.tint, 0.62);
-      for (const end of [1, -1]) for (const side of [1, -1]) {
+      if (o.tint[0] < 5) for (const end of [1, -1]) for (const side of [1, -1]) {
         const p0 = at(end * ridgeA, 0, R + 0.08), p1 = at(end * A, side * B, E + 0.06), w = [vx * 0.12, 0, -vy * 0.12];
         out.quad([p0[0] - w[0], p0[1], p0[2] - w[2]], [p0[0] + w[0], p0[1], p0[2] + w[2]], [p1[0] + w[0], p1[1], p1[2] + w[2]], [p1[0] - w[0], p1[1], p1[2] - w[2]], null, [0, 0.1], [0.1, 0.1], [0.1, 0.2], [0, 0.2], cap);
       }
@@ -1613,28 +1675,78 @@ export function buildTown(scene0, opts = {}) {
       T.glow.quad(L(-w, h0, 0.1), L(w, h0, 0.1), L(w, h1, 0.1), L(-w, h1, 0.1), nn, [0, 0], [0, 0], [0, 0], [0, 0], [0.8, 0.5, 0.25]);
       T.glow.tri(L(-w, h1, 0.1), L(w, h1, 0.1), L(0, h1 + w * 1.5, 0.1), nn, [0, 0], [0, 0], [0, 0], [0.8, 0.5, 0.25]);
     };
-    const naveEave = 10.5;
+    // The nave: a tall clerestory over lower lean-to aisles, a cross gable (transept) partway
+    // along, the ridge in two campaigns that have settled differently, and buttresses on the aisle
+    // walls at uneven bays, never a row of identical blocks.
+    const naveEave = 10.5, aw = small ? 0 : 3.2, aisle = aw > 0, AE = 5.0, AT = 8.0;
+    const out0 = b + (aisle ? aw : 0);
     box(sNave - naveA, sNave + naveA, -b, b, 0, naveEave, T.masonry, stone);
     box(sNave - naveA - 0.12, sNave + naveA + 0.12, -b - 0.12, b + 0.12, naveEave - 0.7, naveEave - 0.4, T.masonry, lin(0xb8ac98));
-    for (let s = sNave - naveA + 4.8; s < sNave + naveA - 2; s += 4.6) for (const sd of [-1, 1]) lancet(s, sd * b, sd, 3, 7.6, 0.62);
-    roof({ c: C(sNave, 0), u: fr.u, a: naveA, b, eave: naveEave, rise: Math.min(b * Math.tan(rad(56)), 11), hip: false, mat: "slate", tint: [0.5, 0.52, 0.56], wall: "stone", gable: stone, oe: 0.4, og: 0.3, seed: 3, sag: 0.08, dormers: [{ s: -naveA * 0.45, side: 1 }, { s: naveA * 0.3, side: 1 }, { s: -naveA * 0.1, side: -1 }] });
-    for (let s = sNave - naveA + 2.5; s < sNave + naveA - 1.5; s += 4.6) for (const t of [-b - 0.45, b + 0.45]) {
-      const o = Math.sign(t);
-      box(s - 0.42, s + 0.42, t - 0.45, t + 0.45, 0, 4.2, T.masonry, mul3(stone, 0.92));
-      box(s - 0.36, s + 0.36, t - 0.3 * o - 0.3, t - 0.3 * o + 0.3, 4.2, 7.8 + hash(s) * 0.6, T.masonry, mul3(stone, 0.9));
+    const sX = sNave + naveA * (0.12 + hash(fr.c[0] * 0.37) * 0.2), xA = 2.4 + (small ? 0 : 0.6);       // the cross gable
+    if (aisle) {
+      for (const sd of [-1, 1]) {
+        box(sNave - naveA + 0.4, sNave + naveA - 0.4, sd > 0 ? b : -b - aw, sd > 0 ? b + aw : -b, 0, AE, T.masonry, mul3(stone, 0.96));
+        // Lean-to roof from the aisle wall up against the nave, in two lengths of slightly
+        // different pitch and colour.
+        const tint = [0.47, 0.49, 0.53], lap = 2.2;
+        for (const [s0, s1, dh] of [[sNave - naveA + 0.1, sX, 0], [sX, sNave + naveA - 0.1, 0.25]]) {
+          const lo = AE - 0.25 - dh * 0.4, hi = AT + dh, tE = sd * (b + aw + 0.45), tR = sd * b;
+          const q = (s, t, h) => { const [x, y] = C(s, t); return P(x, y, h); };
+          const sl = Math.hypot(aw + 0.45, hi - lo), sh = 0.9 + 0.2 * hash(s0 * 1.3 + sd);
+          const A0 = sd > 0 ? [q(s0, tE, lo), q(s1, tE, lo), q(s1, tR, hi), q(s0, tR, hi)] : [q(s1, tE, lo), q(s0, tE, lo), q(s0, tR, hi), q(s1, tR, hi)];
+          T.slate.quad(...A0, null, [0, 0], [(s1 - s0) / lap, 0], [(s1 - s0) / lap, sl / lap], [0, sl / lap], mul3(tint, 0.8 * sh), mul3(tint, 0.8 * sh), mul3(tint, sh), mul3(tint, sh));
+          for (const e of [s0, s1]) if (e === sNave - naveA + 0.1 || e === sNave + naveA - 0.1) {
+            const [x0, y0] = C(e, tE), [x1, y1] = C(e, tR), en = e < sX ? -1 : 1;
+            T.masonry.tri(P(x0, y0, lo), P(x1, y1, lo), P(x1, y1, hi), [ux * en, 0, -uy * en], [0, 0], [0.5, 0], [0.5, 0.5], mul3(stone, 0.9));
+          }
+        }
+        // Aisle windows, low; small clerestory windows above the lean-to.
+        for (let s = sNave - naveA + 3.2; s < sNave + naveA - 2; s += 4.4 + hash(s * 3.1) * 1.4) if (Math.abs(s - sX) > xA + 1.4) {
+          lancet(s, sd * (b + aw), sd, 1.7, 3.6, 0.5);
+          lancet(s + 0.4, sd * b, sd, AT + 0.7, naveEave - 1.3, 0.38);
+        }
+      }
+    } else for (let s = sNave - naveA + 4.8; s < sNave + naveA - 2; s += 4.6) for (const sd of [-1, 1]) if (Math.abs(s - sX) > xA + 1.2) lancet(s, sd * b, sd, 3, 7.6, 0.62);
+    // The nave roof in two lengths: the older one has sagged more and weathered darker.
+    const cut = sX, Lw = (cut - (sNave - naveA)) / 2, Le = (sNave + naveA - cut) / 2;
+    const nRise = Math.min(b * Math.tan(rad(56)), 11);
+    roof({ c: C(sNave - naveA + Lw, 0), u: fr.u, a: Lw, b, eave: naveEave, rise: nRise, hip: false, mat: "slate", tint: [0.47, 0.49, 0.53], wall: "stone", gable: stone, oe: 0.4, og: 0.1, seed: 3, sag: 0.35, dormers: Lw > 6 ? [{ s: -Lw * 0.35, side: 1 }] : [] });
+    roof({ c: C(cut + Le, 0), u: fr.u, a: Le, b, eave: naveEave, rise: nRise - 0.35, hip: false, mat: "slate", tint: [0.52, 0.53, 0.56], wall: "stone", gable: stone, oe: 0.4, og: 0.3, seed: 7, sag: 0.18, dormers: Le > 6 ? [{ s: Le * 0.3, side: -1 }] : [] });
+    // Cross gable: a transept standing out past the aisles, a little lower than the nave ridge.
+    {
+      const tA = out0 + 2.2, xE = naveEave - 1.2, xRise = Math.min(xA * Math.tan(rad(58)), nRise - 0.8);
+      box(sX - xA, sX + xA, -tA, tA, 0, xE, T.masonry, mul3(stone, 0.97));
+      roof({ c: C(sX, 0), u: [vx, vy], a: tA, b: xA, eave: xE, rise: xRise, hip: false, mat: "slate", tint: [0.5, 0.51, 0.55], wall: "stone", gable: stone, oe: 0.35, og: 0.3, seed: 11, sag: 0.1 });
+      for (const sd of [-1, 1]) lancet(sX, sd * tA, sd, 2.4, xE - 1.6, 0.9);
+    }
+    // Buttresses at uneven bays on the outer wall, stepped and capped, clear of the transept.
+    {
+      const tw = out0 + 0.45, top = aisle ? AE - 0.4 : 7.4;
+      for (let s = sNave - naveA + 1.6 + hash(fr.c[1]) * 1.2, k = 0; s < sNave + naveA - 1.2; s += 3.6 + hash(s * 7.7 + k) * 2.6, k++) {
+        if (Math.abs(s - sX) < xA + 0.9) continue;
+        for (const sd of [-1, 1]) {
+          if (hash(s * 1.7 + sd * 3.3) < 0.18) continue;                      // a bay without one
+          const t = sd * tw, wd = 0.36 + hash(s + sd) * 0.14, dep = 0.42 + hash(s * 2.3 + sd) * 0.2, ht = top - hash(s * 5.1 + sd) * 0.9;
+          box(s - wd, s + wd, t - dep, t + dep, 0, ht * 0.55, T.masonry, mul3(stone, 0.88 + hash(s) * 0.08));
+          box(s - wd * 0.8, s + wd * 0.8, t - dep * 0.55 - sd * 0.15, t + dep * 0.55 - sd * 0.15, ht * 0.55, ht, T.masonry, mul3(stone, 0.86));
+          const [x0, y0] = C(s - wd * 0.8, t + sd * dep * 0.4), [x1, y1] = C(s + wd * 0.8, t + sd * dep * 0.4), [x2, y2] = C(s + wd * 0.8, t - sd * dep * 0.7), [x3, y3] = C(s - wd * 0.8, t - sd * dep * 0.7);
+          const pts = sd > 0 ? [P(x0, y0, ht), P(x1, y1, ht), P(x2, y2, ht + 0.7), P(x3, y3, ht + 0.7)] : [P(x1, y1, ht), P(x0, y0, ht), P(x3, y3, ht + 0.7), P(x2, y2, ht + 0.7)];
+          T.masonry.quad(...pts, null, [0, 0], [0.2, 0], [0.2, 0.2], [0, 0.2], mul3(stone, 0.8));
+        }
+      }
     }
     const chA = 3.2, chB = b * 0.72, sCh = sNave - naveA - chA + 0.2;
     box(sCh - chA, sCh + chA, -chB, chB, 0, 7.5, T.masonry, stone);
     lancet(sCh - chA, 0, -1, 2.6, 5.6, 0.75, false);
     roof({ c: C(sCh, 0), u: fr.u, a: chA, b: chB, eave: 7.5, rise: chB * Math.tan(rad(54)), hip: true, mat: "slate", tint: [0.48, 0.5, 0.53], wall: "stone", gable: stone, oe: 0.35, og: 0.2, seed: 4 });
-    const sp = sNave + naveA * 0.2;
-    box(sp - 1.8, sp + 1.8, b, b + 3.6, 0, 3.6, T.masonry, stone);
-    roof({ c: C(sp, b + 1.9), u: [vx, vy], a: 1.9, b: 1.8, eave: 3.6, rise: 2.4, hip: false, mat: "slate", tint: [0.52, 0.54, 0.58], wall: "stone", gable: stone, oe: 0.3, og: 0.3, seed: 5 });
+    const sp = clamp(sX + (sX < sNave ? 1 : -1) * (xA + 3.2), sNave - naveA + 2.2, sNave + naveA - 2.2), pb = out0;
+    box(sp - 1.8, sp + 1.8, pb, pb + 3.6, 0, 3.6, T.masonry, stone);
+    roof({ c: C(sp, pb + 1.9), u: [vx, vy], a: 1.9, b: 1.8, eave: 3.6, rise: 2.4, hip: false, mat: "slate", tint: [0.52, 0.54, 0.58], wall: "stone", gable: stone, oe: 0.3, og: 0.3, seed: 5 });
     {
       const L = (ds, t, h) => { const [x, y] = C(sp + ds, t); return P(x, y, h); }, nn = [vx, 0, -vy];
-      T.trim.quad(L(-0.7, b + 3.62, 0), L(0.7, b + 3.62, 0), L(0.7, b + 3.62, 2.6), L(-0.7, b + 3.62, 2.6), nn, [0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1], DARK);
-      box(sp - 1.4, sp + 1.4, b + 3.6, b + 4.4, 0, 0.18, T.masonry, lin(0xb0a490));
-      box(sp - 1.2, sp + 1.2, b + 3.6, b + 4.0, 0.18, 0.36, T.masonry, lin(0xb8ac98));
+      T.trim.quad(L(-0.7, pb + 3.62, 0), L(0.7, pb + 3.62, 0), L(0.7, pb + 3.62, 2.6), L(-0.7, pb + 3.62, 2.6), nn, [0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1], DARK);
+      box(sp - 1.4, sp + 1.4, pb + 3.6, pb + 4.4, 0, 0.18, T.masonry, lin(0xb0a490));
+      box(sp - 1.2, sp + 1.2, pb + 3.6, pb + 4.0, 0.18, 0.36, T.masonry, lin(0xb8ac98));
     }
     const hs = side / 2, H1 = small ? 12 : 21, H2 = small ? 17 : 31;
     box(sTower - hs, sTower + hs, -hs, hs, 0, H1, T.masonry, stone);
@@ -1690,7 +1802,7 @@ export function buildTown(scene0, opts = {}) {
     T.trim.box(tx, ty, H2 + 0.6 + spireH, H2 + 2.4 + spireH, 0.06, 0.06, 0, lin(0x2a2622));
     T.trim.box(tx, ty, H2 + 1.6 + spireH, H2 + 1.75 + spireH, 0.5, 0.05, Math.atan2(uy, ux), lin(0x2a2622));
     const yard = [C(-a - 6, -b - 6), C(a + 4, -b - 6), C(a + 4, b + 6), C(-a - 6, b + 6)];
-    return { centre: C(sTower, 0), top: H2 + 0.6 + spireH + LIFT, yard, ring: [C(-a - 7, -b - 2), C(a, -b - 2), C(a, b + 4), C(-a - 7, b + 4)] };
+    return { centre: C(sTower, 0), top: H2 + 0.6 + spireH + LIFT, yard, ring: [C(-a - 7, -out0 - 2.5), C(a, -out0 - 2.5), C(a, out0 + 4), C(-a - 7, out0 + 4)] };
   }
 
   // ---- merged meshes, one per material per area; each object remembers its stretch ----
@@ -1702,7 +1814,7 @@ export function buildTown(scene0, opts = {}) {
       const t = set[k];
       if (!t.count) continue;
       const m = t.mesh(matOf(k));
-      if (k === "glow") m.castShadow = false;
+      if (k === "glow") { m.castShadow = false; glowMeshes.push(m); m.visible = U.uNight.value > 0.02; }
       m.userData.ranges = [];
       group.add(m); pickables.push(m); ms[k] = m;
       if (k === "detail") { m.castShadow = true; m.geometry.computeBoundingSphere(); const c = m.geometry.boundingSphere.center; m.userData.centre = [c.x, c.y, c.z]; detailMeshes.push(m); }
@@ -1719,7 +1831,7 @@ export function buildTown(scene0, opts = {}) {
     for (const k of KEYS) set[k] = null;
     return ms;
   }
-  const detailMeshes = [];
+  const detailMeshes = [], glowMeshes = [];
   for (const set of chunks.values()) realize(set, buildingGroup);
   stats.buildings += stats.infill + (stats.sheds || 0);
 
@@ -1756,7 +1868,10 @@ export function buildTown(scene0, opts = {}) {
   sun.shadow.mapSize.set(ss, ss);
   sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.25;
   sun.shadow.camera.near = 1; sun.shadow.camera.far = 1800;
-  root.add(sun, sun.target);
+  // Light from the open sky into the shade: blue-violet from above, a warm bounce from the
+  // ground. Costs no draw call; keeps long low-sun shadows readable instead of near black.
+  const fill = new THREE.HemisphereLight(0x8e98e0, 0x6a5440, 0.5);
+  root.add(sun, sun.target, fill);
   const sky = tex(skyCanvas(sunAz, sunEl), { repeat: false, aniso: 1 });
   sky.mapping = THREE.EquirectangularReflectionMapping;
 
@@ -1892,14 +2007,16 @@ export function buildTown(scene0, opts = {}) {
   };
 
   return {
-    root, sun, sunDir, sky, stats, church, scene, objects, byId, hAt, ground, U, smoke, glows, area, wall: wallInfo, inside, trees, wild, land,
+    root, sun, fill, sunDir, sky, stats, church, scene, objects, byId, hAt, ground, U, smoke, glows, area, wall: wallInfo, inside, trees, wild, land,
     fog: new THREE.FogExp2(LIGHT.fog, LIGHT.fogDensity),
     background: new THREE.Color(LIGHT.fog),
     /// Call before drawing: tree detail by distance; returns true when shadows need redrawing.
     update(camera, force = false) {
       trees.lod(camera);
       // Shutters, boxes and hoods only near the eye.
-      const far = phone ? 90 : 120;
+      const far = phone ? 80 : 100;
+      const lit = U.uNight.value > 0.02;
+      for (const m of glowMeshes) m.visible = lit;
       for (const m of detailMeshes) { const c = m.userData.centre; m.visible = Math.hypot(camera.position.x - c[0], camera.position.y - c[1], camera.position.z - c[2]) < far + CH * 0.71; }
       return fitShadow(camera, force);
     },
@@ -2100,7 +2217,11 @@ function haystackGeo() {
   for (let i = 0; i < p.count; i++) { const k = 1 + Math.sin(p.getX(i) * 7 + p.getY(i) * 5) * 0.04; p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k); }
   g.translate(0, -0.35, 0);
   g.computeVertexNormals();
-  return colored(g, [1.6, 1.35, 0.8]);
+  // Weathered hay: grey-gold, darker and damp toward the foot, bleached on top.
+  const c = [];
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = 0.55 + 0.45 * Math.min(1, Math.max(0, (y + 0.35) / 1.6)), j = 0.9 + 0.2 * Math.sin(p.getX(i) * 13 + p.getZ(i) * 11); c.push(0.95 * k * j, 0.8 * k * j, 0.52 * k * j); }
+  g.setAttribute("color", new THREE.Float32BufferAttribute(c, 3));
+  return g.index ? g.toNonIndexed() : g;
 }
 function troughGeo() {
   const parts = [];
@@ -2124,12 +2245,19 @@ function benchGeo() {
 function ivyGeo(seed) {
   const q = rng(seed), parts = [];
   // Ivy: a dense dark mass of small leaves, thickest low down, thinning in runners up the wall.
-  for (let i = 0; i < 28; i++) {
-    const h = Math.pow(q(), 1.3) * 4.4, x = (q() - 0.5) * (2.4 - h * 0.35), s = 0.16 + q() * 0.2;
-    const g = new THREE.PlaneGeometry(s * 1.6, s * 1.6); g.rotateZ(q() * 3); g.translate(x, h + 0.15, 0.05 + q() * 0.1);
-    const k = 0.55 + q() * 0.6; parts.push(colored(g, [0.075 * k, 0.11 * k, 0.04 * k]));
+  // Each leaf clump is one ragged triangle of its own shape and turn, overlapping the others
+  // into an irregular mass, not a square card.
+  const pos = [], col = [];
+  for (let i = 0; i < 52; i++) {
+    const h = Math.pow(q(), 1.3) * 4.4, x = (q() - 0.5) * (2.4 - h * 0.35), s = 0.16 + q() * 0.2, z = 0.05 + q() * 0.12, a0 = q() * 6.3;
+    const k = 0.4 + q() * 0.45;
+    for (let j = 0; j < 3; j++) { const a = a0 + j * 2.09 + (q() - 0.5) * 0.9, r = s * (0.6 + q() * 0.7); pos.push(x + Math.cos(a) * r, h + 0.15 + Math.sin(a) * r, z + (q() - 0.5) * 0.08); col.push(0.06 * k, 0.095 * k, 0.035 * k); }
   }
-  return mergeGeometries(parts);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(new Array((pos.length / 3) * 2).fill(0.5), 2));
+  g.computeVertexNormals();
+  return g;
 }
 function reedGeo(seed) {
   // Reeds and rushes at the water's edge: tall blades, a few brown bulrush heads.
@@ -2210,7 +2338,7 @@ function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plo
     wattle: { geo: wattleGeo(), mat: wood, list: [], pal: [0x9a8460, 0x8a7656], blot: 0.6 },
     sack: { geo: sackGeo(), mat: rock, list: [], pal: [0xb8a888, 0xa89878, 0xc8b898], blot: 0.5 },
     rock: { geo: rockGeo(3), mat: rock, list: [], pal: [0x8a8478, 0x9c9488, 0x6c665e, 0xb0a898], blot: 0.6 },
-    haystack: { geo: haystackGeo(), mat: rock, list: [], pal: [0xc8a868, 0xb89858, 0xa88a50], blot: 1.6 },
+    haystack: { geo: haystackGeo(), mat: rock, list: [], pal: [0xa08a60, 0x8e7c58, 0x7c6c4c], blot: 1.6 },
     trough: { geo: troughGeo(), mat: wood, list: [], pal: [0x8a7a64, 0x7a6a56], blot: 1.0 },
     pebble: { geo: rockGeo(7), mat: rock, list: [], pal: [0x8a8274, 0x7a7266, 0x9a9282, 0x6a645a], small: true },
     ladder: { geo: ladderGeo(), mat: wood, list: [], pal: [0x9a7a58, 0x8a6a48], blot: 0.5 },
@@ -2609,7 +2737,7 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
     ...U,
   };
   const mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.95, color: 0xffffff }), u, {
-    head: "uniform sampler2D tMask, tAO, tNoise, tRoad, tYard, tGrass, tMeadow, tRock; uniform float uHalf, uWet, uRain, uTime; uniform vec3 uRoad, uYard, uSky; float gWet, gPud;" + NO_TILE,
+    head: "uniform sampler2D tMask, tAO, tNoise, tRoad, tYard, tGrass, tMeadow, tRock; uniform float uHalf, uWet, uRain, uTime; uniform vec3 uRoad, uYard, uSky, uSkyC; uniform float uNight; float gWet, gPud, gRut = 0.0;" + NO_TILE,
     map_fragment: `{
       vec2 muv = vec2((vWorld.x + uHalf) / (2.0 * uHalf), 1.0 - (vWorld.z + uHalf) / (2.0 * uHalf));
       vec3 m = texture2D(tMask, muv).rgb;
@@ -2645,30 +2773,49 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
       float wet = m.b + (nS - 0.5) * 0.18 + uWet * 0.15;
       float rut = smoothstep(0.12, 0.42, wet) * (0.55 + 0.45 * smoothstep(0.3, 0.6, nM));
       col = mix(col, col * vec3(0.42, 0.34, 0.27), rut * 0.9);
+      // Ruts are pressed in: a dark trough with a lighter, drier crest of squeezed-up mud
+      // either side, picked out again in the normal below.
+      float rutEdge = smoothstep(0.04, 0.12, wet) * (1.0 - smoothstep(0.12, 0.3, wet));
+      col = mix(col, col * vec3(1.08, 1.05, 1.02), rutEdge * rd * 0.25 * smoothstep(0.35, 0.65, nS + (nM - 0.5) * 0.6));
+      gRut = rut * rd;
       col *= 1.0 - uWet * rd * 0.35 - uWet * 0.12;
-      gPud = smoothstep(mix(0.74, 0.5, uWet), mix(0.86, 0.66, uWet), m.b + (nM - 0.5) * 0.2 + uWet * rd * (nS - 0.4) * 0.5);
-      col = mix(col, col * 0.18 + uSky * 0.07, gPud);
-      gWet = max(rut * (0.5 + uWet * 0.4), max(gPud, uWet * 0.45));
+      // Puddles: ragged edges (fine noise eats into the painted blob), a dark wet rim round
+      // each, and water that holds the sky (see the emissive term) instead of a grey blot.
+      float pn = texture2D(tNoise, mat2(0.8, 0.6, -0.6, 0.8) * w / 1.9 + 0.17).r * 0.6 + texture2D(tNoise, w / 0.7 + 0.4).g * 0.4;
+      float pv = m.b + (nM - 0.5) * 0.2 + (pn - 0.5) * 0.28 + uWet * rd * (nS - 0.4) * 0.5;
+      float p0 = mix(0.76, 0.5, uWet);
+      gPud = smoothstep(p0, p0 + 0.05, pv);
+      float rim = smoothstep(p0 - 0.14, p0, pv) * (1.0 - gPud);
+      col = mix(col, col * vec3(0.45, 0.4, 0.36), rim * 0.85);
+      col = mix(col, col * 0.08, gPud);
+      gWet = max(rut * (0.5 + uWet * 0.4), max(max(gPud, rim * 0.8), uWet * 0.45));
       // Stone where the ground is steep: the cliffs. Bedded rock in uneven courses with dark
       // breaks under each bed, vertical clefts and rain streaks, scrub and scree on the ledges.
       float steep = smoothstep(0.75, 0.55, vWorldN.y);
       vec3 an = abs(vWorldN);
       float along = an.x > an.z ? w.y : w.x;
       vec2 rp = vec2(along, vWorld.y);
-      float r1 = texture2D(tNoise, rp / vec2(23.0, 15.0)).r, r2 = texture2D(tNoise, rp / vec2(90.0, 50.0) + 0.3).g, r3 = texture2D(tNoise, rp / vec2(380.0, 210.0) + 0.6).b;
+      float r1 = texture2D(tNoise, mat2(0.91, 0.42, -0.42, 0.91) * rp / vec2(23.0, 15.0)).r, r2 = texture2D(tNoise, mat2(0.8, -0.6, 0.6, 0.8) * rp / vec2(90.0, 50.0) + 0.3).g, r3 = texture2D(tNoise, rp / vec2(380.0, 210.0) + 0.6).b;
       vec3 rock = vec3(0.55 + 0.6 * (r1 * 0.35 + r2 * 0.4 + r3 * 0.25)) * mix(vec3(0.95, 0.97, 1.02), vec3(1.05, 0.98, 0.9), r3);
       rock *= mix(1.0, 0.6, smoothstep(0.55, 0.75, r1 * 0.6 + r2 * 0.5) * 0.7);
-      float bedN = texture2D(tNoise, vec2(along / 900.0, 0.37)).r;
-      float bed = vWorld.y / 9.0 + bedN * 4.0 + texture2D(tNoise, vec2(along / 210.0, 0.71)).g * 1.2;
+      // Beds of uneven thickness that wander up and down along the face; the dark break under a
+      // bed comes and goes, so no line runs the whole face. Clefts and rain streaks are warped by
+      // height and broken into runs, with widths that vary.
+      float bw1 = texture2D(tNoise, vec2(along / 173.0, 0.37)).r, bw2 = texture2D(tNoise, vec2(along / 47.0 + 0.2, vWorld.y / 61.0)).g;
+      float bed = vWorld.y / (7.0 + 5.0 * texture2D(tNoise, vec2(along / 611.0, vWorld.y / 397.0 + 0.4)).b) + bw1 * 5.0 + bw2 * 1.6;
       float bf = fract(bed), bid = floor(bed);
       float bh = fract(sin(bid * 91.7) * 4375.5);
       vec3 stoneC = mix(vec3(0.5, 0.47, 0.42), vec3(0.6, 0.52, 0.4), bh) * mix(0.8, 1.1, fract(bh * 7.3));
       rock *= stoneC * 0.85;
-      rock *= mix(mix(0.62, 0.95, step(0.45, fract(bh * 13.1))), 1.0, smoothstep(0.0, 0.22, bf));                         // the dark break under each bed
-      float cleft = texture2D(tNoise, vec2(along / 70.0, vWorld.y / 1100.0)).b;
-      rock *= mix(1.0, 0.35, smoothstep(0.58, 0.72, cleft));                    // clefts
-      float streak = texture2D(tNoise, vec2(along / 24.0, vWorld.y / 500.0 + 0.3)).r;
-      rock *= mix(1.0, 0.7, smoothstep(0.5, 0.7, streak) * 0.8);                 // rain streaks
+      float brk = smoothstep(0.42, 0.62, texture2D(tNoise, vec2(along / 37.0 + bid * 0.31, bid * 0.17)).r);
+      rock *= mix(mix(0.66, 0.92, step(0.45, fract(bh * 13.1))), 1.0, max(smoothstep(0.0, 0.12 + 0.2 * bw2, bf), 1.0 - brk));
+      float wy = vWorld.y + (texture2D(tNoise, vec2(along / 29.0, vWorld.y / 23.0)).r - 0.5) * 18.0;
+      float al = along + (texture2D(tNoise, vec2(vWorld.y / 41.0, along / 83.0 + 0.6)).g - 0.5) * 22.0;
+      float cleft = texture2D(tNoise, mat2(0.97, 0.24, -0.24, 0.97) * vec2(al / 113.0, wy / 900.0)).b * 0.6 + texture2D(tNoise, vec2(al / 41.0 + 0.5, wy / 260.0)).r * 0.4;
+      float run = smoothstep(0.35, 0.6, texture2D(tNoise, vec2(al / 151.0 + 0.3, wy / 77.0)).g);
+      rock *= mix(1.0, 0.4, smoothstep(0.6, 0.7, cleft) * run);                 // clefts
+      float streak = texture2D(tNoise, vec2(al / 31.0 + 0.7, wy / 170.0 + 0.3)).r;
+      rock *= mix(1.0, 0.72, smoothstep(0.55, 0.72, streak) * 0.8 * (1.0 - run * 0.5));   // rain streaks
       rock *= mix(1.0, 0.55, smoothstep(-30.0, -170.0, vWorld.y));                // the foot, in shade and damp
       float ledge = smoothstep(0.3, 0.7, vWorldN.y);
       vec3 scrub = mix(vec3(0.07, 0.085, 0.04), vec3(0.15, 0.16, 0.07), nS) * (0.8 + 0.4 * nM);
@@ -2690,6 +2837,16 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
       vec2 rip = f / max(d, 1e-3) * ring * uRain * 0.35;
       rip += vec2(sin(vWorld.x * 3.0 + uTime * 1.6), cos(vWorld.z * 2.7 + uTime * 1.3)) * 0.02;
       normal = normalize(normal + (viewMatrix * vec4(rip.x, 0.0, rip.y, 0.0)).xyz * gPud);
+      // The rut's trough and crests, from the wet channel's slope.
+      { vec2 g2 = vec2(dFdx(gRut), dFdy(gRut)); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx);
+        float det = dot(sx, R1); normal = normalize(abs(det) * normal + sign(det) * (g2.x * R1 + g2.y * R2) * 0.6 * (1.0 - gPud)); }
+    }`,
+    emissivemap_fragment: `{
+      // Still water holds the sky: more of it the more grazing the view, and a hot glint where
+      // it faces the low sun (the sun's own highlight comes from the light).
+      vec3 vd = normalize(vViewPosition);
+      float fres = pow(1.0 - clamp(dot(normal, vd), 0.0, 1.0), 4.0);
+      totalEmissiveRadiance += uSkyC * (0.12 + 0.3 * fres) * gPud * (1.0 - uNight * 0.85);
     }`,
   }, "ground");
 

@@ -84,8 +84,11 @@ export class Look {
           c = mix(vec3(l), c, 0.8);
           // Split tone: warm light, cool shade, so the picture is not one flat orange.
           vec3 warm = mix(vec3(1.05, 0.99, 0.9), vec3(0.95, 0.98, 1.05), uNight);
-          c = pow(c, vec3(1.04)) * mix(vec3(0.84, 0.92, 1.12), warm, smoothstep(0.1, 0.5, l)) + vec3(0.012, 0.013, 0.018) * (1.0 - l);
-          c = mix(c, c * c * (3.0 - 2.0 * c), 0.45);
+          c = pow(c, vec3(1.04)) * mix(vec3(0.86, 0.93, 1.14), warm, smoothstep(0.1, 0.5, l)) + vec3(0.012, 0.013, 0.018) * (1.0 - l);
+          // A gentle S curve; the shade is lifted toward a cool sky blue-violet so detail in long
+          // shadows stays readable rather than crushing to black.
+          c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
+          c += vec3(0.03, 0.036, 0.07) * pow(1.0 - l, 3.0) * (1.0 - uNight * 0.7);
           // Lens: corners fall away, fine grain.
           vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0) / max(uAspect, 1.0);
           c *= mix(0.62, 1.0, smoothstep(0.9, 0.25, length(q)));
