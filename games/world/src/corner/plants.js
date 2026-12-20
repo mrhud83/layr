@@ -79,7 +79,7 @@ export function buildPlants({ art, spots, hAt, U }) {
     const rect = new Float32Array(tl.length * 4);
     tl.forEach((p, i) => { const c = CLUMPS[Math.floor(hash(p.x * 1.7 + p.y * 3.1) * CLUMPS.length)]; rect.set(c, i * 4); });
     ig.setAttribute("aRect", new THREE.InstancedBufferAttribute(rect.slice(), 4));
-    const mat = plantMaterial(art.tuft.tex, U, { sway: 1.6, flatNormal: true, fade: fade ? [maxD * 0.55, maxD * 0.95] : null });
+    const mat = plantMaterial(art.tuft.tex, U, { sway: 0, flatNormal: true, fade: fade ? [maxD * 0.55, maxD * 0.95] : null });
     const im = new THREE.InstancedMesh(ig, mat, tl.length);
     const mats4 = tl.map((p, i) => { e.set(0, p.rot, 0); q.setFromEuler(e); return new THREE.Matrix4().compose(new THREE.Vector3(p.x, hAt(p.x, p.y) - 0.03, -p.y), q, new THREE.Vector3(p.s * (0.9 + 0.3 * hash(i)), p.s, p.s)); });
     im.receiveShadow = true; im.frustumCulled = false; im.name = kind; im.count = 0;
@@ -89,7 +89,7 @@ export function buildPlants({ art, spots, hAt, U }) {
   }
   for (const k of Object.keys(MODELS)) {
     const list = spots[k] || []; if (!list.length || !art[k]) continue;
-    const mat = plantMaterial(art[k].tex, U, { sway: k === "shrub" ? 0.15 : 0.8 });
+    const mat = plantMaterial(art[k].tex, U, { sway: 0.12 });
     const im = new THREE.InstancedMesh(art[k].geo, mat, list.length);
     const mats4 = list.map((p, i) => { e.set(0, p.rot, 0); q.setFromEuler(e); const s = MODELS[k].s * p.s; return new THREE.Matrix4().compose(new THREE.Vector3(p.x, hAt(p.x, p.y) - 0.04, -p.y), q, new THREE.Vector3(s, s * (0.85 + 0.3 * hash(i * 2.3)), s)); });
     im.castShadow = k === "shrub" || k === "bush"; im.receiveShadow = true; im.frustumCulled = false; im.name = k; im.count = 0;
@@ -186,5 +186,11 @@ export function plantSpots({ R, walls, lines, doors, onHouse, hAt, blockedProp, 
     if (hash(i * 4.4) > 0.42 || !ok(px, py, 1.6) || laneD(px, py) < 2.2) continue;
     if (hash(i * 6.1) < 0.45) add("shrub", px, py, 0.7 + hash(i) * 0.6, i); else add("bush", px, py, 0.8 + hash(i) * 0.5, i);
   }
+  // no small swaying plants: grass is the ground's own turf; only a few big still clumps stay at
+  // the wall feet and verges, and fewer, bigger bushes
+  out.sward = []; out.nettle = []; out.weed = [];
+  out.tuft = out.tuft.filter((t, k) => hash(k * 9.7 + t.x) < 0.07).map((t) => ({ ...t, s: t.s * 1.7 }));
+  out.shrub = out.shrub.filter((t, k) => hash(k * 3.9 + t.y) < 0.55).map((t) => ({ ...t, s: t.s * 1.5 }));
+  out.bush = out.bush.filter((t, k) => hash(k * 5.3 + t.x) < 0.55).map((t) => ({ ...t, s: t.s * 1.4 }));
   return out;
 }

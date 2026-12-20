@@ -101,7 +101,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
     gB.restore();
   }
   gB.globalCompositeOperation = "lighter";
-  if (!flat) for (const w of walls) ring(w, 1.0, "rgba(0,230,0,1)", 0.5);
+  if (!flat) for (const w of walls) { ring(w, 7.0, "rgba(0,110,0,1)", 2.5); ring(w, 1.0, "rgba(0,230,0,1)", 0.5); }   // dark damp earth round the walls
   gB.globalCompositeOperation = "source-over";
   for (const t of trees) {
     const [a, b] = toPx(t.x, t.y), r = Math.max(1.5, t.h * 0.42) * px;
@@ -224,7 +224,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         float track = (1.0 - smoothstep(0.02, 0.14, tk)) * smoothstep(0.45, 0.7, n2(vW / 6.0 + 9.0)) * smoothstep(0.3, 0.6, n2(vW * 1.1 + 4.0));
         float fp = smoothstep(0.8, 0.86, n2(vW * 5.3 + 17.0)) * smoothstep(0.55, 0.75, n2(vW / 1.5));
         yc *= 1.0 - 0.16 * track - 0.2 * fp;
-        col = mix(col, yc, max(yard, road ? lane * (0.55 + 0.3 * smoothstep(0.4, 0.7, n2(vW / 6.0 + 2.0))) : 0.0));   // roads churned the same way
+        col = mix(col, yc * mix(1.0, 0.82, yard), max(yard, road ? lane * (0.55 + 0.3 * smoothstep(0.4, 0.7, n2(vW / 6.0 + 2.0))) : 0.0));   // roads churned the same way
         hR += yard * (-0.025 * track - 0.015 * fp + 0.03 * (churn - 0.5));
         // straw and dung on the road
         float fleck = n2(vW * 7.0) * n2(vW * 2.3 + 5.0);
@@ -234,7 +234,8 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         // roads read from afar as worked mud: a darker wet band, near-black ruts, pale dried ridges
         if (road) {
           float rg = lane * (exp(-pow(d - 1.65 + wob, 2.0) / 0.14) + 0.7 * exp(-pow(d - 0.2 + wob, 2.0) / 0.1) + 0.5 * exp(-pow(d - 3.1 + wob * 1.3, 2.0) / 0.2));
-          col = mix(col, col * vec3(0.6, 0.54, 0.48), lane * 0.5 * smoothstep(0.3, 0.6, n2(vW / 9.0 + 3.0) * 0.6 + 0.4));
+          // the road itself: pale dried crust worn by wheels, lighter than the plots either side
+          col = mix(col, dryY * vec3(1.15, 1.08, 0.98), lane * (1.0 - crown * 0.4) * 0.8 * smoothstep(0.2, 0.55, n2(vW / 5.0 + 3.0) * 0.7 + 0.3));
           col = mix(col, vec3(0.075, 0.058, 0.042), rut * 0.45 * amp);
           col = mix(col, col * 1.6 + vec3(0.06, 0.05, 0.035), rg * 0.3 * smoothstep(0.25, 0.6, n2(vW / 2.2 + 8.0)));
         }
@@ -243,16 +244,19 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         // water: wherever the ground lies below the water level (it rises in rain). The puddles are
         // mirror-dark muddy water; the sky shows in them by Fresnel (the environment reflection
         // below), so only toward grazing angles. Round them the mud is wet, darker and richer.
-        float level = 0.066 - 0.04 * uWet;
+        float level = 0.07 - 0.018 * uWet;
         float wd = depth - level;
         float pool = smoothstep(0.0, 0.005, wd) * max(worked, road ? 1.0 : 0.0);
-        float margin = smoothstep(-0.07, 0.0, wd) * (1.0 - pool) * worked;
+        float margin = smoothstep(-0.032, 0.0, wd) * (1.0 - pool) * worked;
         float wetK = clamp(rut * 0.45 + margin + lane * 0.3 * smoothstep(0.5, 0.8, n2(vW / 5.0)) * (road ? 1.0 : 0.0) + yard * wetY * 0.5, 0.0, 1.0);
         wetK += uWet * (0.45 + 0.4 * n2(vW / 3.0 + 12.0));
         float wet = smoothstep(0.15, 0.7, wetK);
         col *= mix(1.0, 0.62, wet); rough = mix(rough, 0.5, wet);
         col = mix(col, mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 1.35) * 0.7, margin * margin);
         col *= 1.0 - clamp(depth * 3.5, 0.0, 0.4);   // the ruts' wet floors darker
+        // pale grey silt left where water stood and dried, in streaks along the road
+        float silt = (road ? lane * smoothstep(0.68, 0.8, n2(vec2(d * 0.9, 0.0) + vW / vec2(7.0, 7.0)) * 0.6 + n2(vW / 1.3) * 0.4) * smoothstep(0.45, 0.9, d / max(hwE, 1.0)) * (1.0 - smoothstep(1.0, 1.25, d / max(hwE, 1.0))) : 0.0);
+        col = mix(col, vec3(0.56, 0.53, 0.48) * (0.85 + 0.3 * n2(vW * 2.0)), clamp(silt, 0.0, 1.0) * 0.8);
         float deepW = smoothstep(0.0, 0.03, wd);
         col = mix(col, col * mix(0.4, 0.1, deepW), pool); rough = mix(rough, 0.03, pool);
         nn = mix(nn, vec3((n2(vW * 2.1) - 0.5) * 0.04, (n2(vW * 2.1 + 5.0) - 0.5) * 0.04, 1.0), pool);   // a faint ripple
