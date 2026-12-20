@@ -69,7 +69,7 @@ export function buildWild({ half, phone, noiseTex, U, floor = -150 }) {
       .replace("#include <project_vertex>", "#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz; vN = normal; vWood = wood;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
       varying vec3 vW; varying vec3 vN; varying float vWood; uniform sampler2D tNoise; uniform float uR0;
-      float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }`)
+      float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float gWk = 0.0;`)
       .replace("#include <map_fragment>", `#include <map_fragment>
       {
         vec2 w = vW.xz;
@@ -109,10 +109,20 @@ export function buildWild({ half, phone, noiseTex, U, floor = -150 }) {
         crop = mix(crop, vec3(0.04, 0.055, 0.03), hedge * 0.9);
         // Wood or field, with a broken edge.
         float wk = smoothstep(0.35, 0.65, vWood + (b - 0.5) * 0.5 + (a - 0.5) * 0.3);
-        vec3 col = mix(crop, forest, wk);
+        vec3 col = mix(crop, forest, wk); gWk = wk;
         // Bare earth and scree where the ground is steep.
         col = mix(col, vec3(0.24, 0.22, 0.19) * (0.8 + 0.4 * a), smoothstep(0.78, 0.6, normalize(vN).y) * 0.7);
         diffuseColor.rgb = col;
+      }`)
+      // Crowns of the wood catch the sun on one side and shade on the other: a bump from the
+      // crown pattern, by screen derivatives.
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+      {
+        float hb = (texture2D(tNoise, vW.xz / 17.0 + 0.3).g * 0.7 + texture2D(tNoise, vW.xz / 41.0).r * 0.5) * 9.0 * gWk;
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx);
+        float det = dot(sx, R1);
+        vec3 grad = sign(det) * (dFdx(hb) * R1 + dFdy(hb) * R2);
+        normal = normalize(abs(det) * normal - grad);
       }`);
   };
   const land = new THREE.Mesh(geo, mat);

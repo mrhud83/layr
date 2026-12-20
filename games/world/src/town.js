@@ -461,7 +461,7 @@ function weathered(mat, noiseTex, { roof = false, tiles = 8, key, windows = fals
       float n2 = texture2D(tNoise, vWorld.xz / 6.1 + vec2(vWorld.y / 9.0, 0.0)).g;
       float n3 = texture2D(tNoise, vWorld.xz / 1.7 + vec2(0.0, vWorld.y / 2.3)).b;
       float grime = smoothstep(0.38, 0.8, n1 * 0.65 + n2 * 0.45 + n3 * 0.1);
-      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.55, 0.48), grime * ${roof ? "0.85" : "0.6"});
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.6, 0.55, 0.48), grime * ${roof ? "0.55" : "0.6"});
       gWin = 0.0;
       ${windows ? `
       #ifdef USE_MAP
@@ -482,7 +482,7 @@ function weathered(mat, noiseTex, { roof = false, tiles = 8, key, windows = fals
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 1.0, 0.94), relaid * 0.8);
       // Moss gathers on the shaded north slopes and low on the roof.
       float moss = smoothstep(0.56, 0.82, n2 * 0.7 + n3 * 0.35 + n1 * 0.2 + smoothstep(0.0, 0.6, -vWorldN.z) * 0.18);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.052, 0.022) * (0.7 + n3 * 0.6), moss * 0.6);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.052, 0.022) * (0.7 + n3 * 0.6), moss * 0.45);
       // Lichen: pale grey-gold spots; rain streaks running down the slope.
       float lich = smoothstep(0.66, 0.74, texture2D(tNoise, vWorld.xz / 2.3 + vWorld.y * 0.07).g);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.19, 0.14), lich * 0.45);
@@ -1122,9 +1122,9 @@ export function buildTown(scene0, opts = {}) {
   const wealth = (x, y) => 1 - smooth01(farR * 0.12, farR * 0.8, Math.hypot(x - LM[0], y - LM[1]));
   const THATCHY = { cottage: 1, shed: 1, barn: 1, smithy: 0.8, mill: 0.7, hall: 0.4, townhouse: 0.3 };
   function roofFor(type, x, y, seed, mat, rtint) {
-    const t = THATCHY[type] || 0, p = t * Math.pow(1 - wealth(x, y), 1.4) * 0.95;
+    const t = THATCHY[type] || 0, p = t * Math.pow(1 - wealth(x, y), 1.6) * 0.6;
     if (hash(seed * 13.7 + 0.21) < p) { stats.thatch = (stats.thatch || 0) + 1; const sh = 0.8 + hash(seed * 3.1) * 0.35; return { mat: "slate", rtint: [10, sh, sh], thatch: true }; }
-    if (mat === "clay" && hash(seed * 5.9) < wealth(x, y) * 0.35) return { mat: "slate", rtint: pick(slateTint, hash(seed * 2.2)) };
+    if (mat === "clay" && hash(seed * 5.9) < wealth(x, y) * 0.2) return { mat: "slate", rtint: pick(slateTint, hash(seed * 2.2)) };
     return { mat, rtint };
   }
   const keep = scene.walls.map((w) => { const [cx, cy] = ringCentre(w.p); return inside(cx, cy, 14); });
