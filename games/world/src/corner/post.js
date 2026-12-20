@@ -161,7 +161,7 @@ export class Post {
             }
           }
           float sunAmt = max(dot(rd, uSunW), 0.0);
-          vec3 inscat = uFogC * (1.0 + 0.25 * rd.y) + uSunC * (pow(sunAmt, 2.0) * 0.35 + pow(sunAmt, 6.0) * 0.9 + pow(sunAmt, 48.0) * 1.6);
+          vec3 inscat = uFogC * (1.0 + 0.25 * rd.y) + uSunC * (pow(sunAmt, 2.0) * 0.35 + pow(sunAmt, 6.0) * 1.3 + pow(sunAmt, 48.0) * 1.6);
           // the first 45 m of air stay clear: haze gathers beyond, over the far town
           float fog = hazeAlong(max(dist - 45.0, 0.0), uCamPos.y, y1, uFogD, uFogH, uFogBase);
           if (dz >= 1.0) fog *= 0.55;
@@ -171,9 +171,9 @@ export class Post {
           // stripes in angle round the sun's place on screen, as deep as the air is thick
           { vec2 sd = (vUv - uSun.xy) * vec2(uAspect, 1.0); float ang = atan(sd.y, sd.x);
             float st = n2(vec2(ang * 34.0, uTimeA * 0.05)) * 0.6 + n2(vec2(ang * 91.0, 3.0)) * 0.4;
-            float shaft = smoothstep(0.45, 0.85, st) * smoothstep(0.0, 0.5, sunAmt);
-            float deep = clamp(fog * 2.2, 0.0, 1.0) * (dz >= 1.0 ? 0.4 : 1.0);
-            c += uSunC * shaft * deep * uRays * 0.5; }
+            float shaft = smoothstep(0.42, 0.8, st) * smoothstep(-0.1, 0.5, sunAmt);
+            float deep = clamp(fog * 3.5 + 0.3 * smoothstep(15.0, 60.0, dist), 0.0, 1.0) * (dz >= 1.0 ? 0.4 : 1.0);
+            c += uSunC * shaft * deep * uRays * 1.1; }
           c = mix(c, uFogC * 1.15 + uSunC * 0.35 * pow(sunAmt, 3.0), clamp(mist * 0.85, 0.0, 0.85));
           // wet walls and roofs a little darker in rain
           if (dz < 1.0) c *= 1.0 - 0.18 * uWet;

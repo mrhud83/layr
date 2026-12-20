@@ -56,12 +56,14 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
       // puddles: elongated, lying in the wheel ruts of roads (none on footpaths)
       if (hw < 2) continue;
       const L = Math.sqrt(L2), ux = vx / L, uy = vy / L, nx = -uy, ny = ux;
-      for (let s = 0; s < L; s += 2.3 + hash(ax + s) * 2.5) {
-        const x = ax + vx * (s / L), y = ay + vy * (s / L), hv = hash(x * 1.31 + y * 2.17) * 1.67;
+      const tr = l.k === "track";
+      for (let s = 0; s < L; s += tr ? 1.6 + hash(ax + s) * 1.5 : 2.3 + hash(ax + s) * 2.5) {
+        const x = ax + vx * (s / L), y = ay + vy * (s / L), hv = hash(x * 1.31 + y * 2.17) * (tr ? 0.9 : 1.67);
         if (hv > 0.3) continue;
         const side = hash(x * 3.3 - y) < 0.5 ? -1 : 1, off = side * (hash(x + y * 7.1) < 0.75 ? 0.95 : 2.45);
         const cx = x + nx * off, cy = y + ny * off;
-        const ra = 0.35 + (hv / 0.3) * 0.9, rb = 0.12 + hash(y * 5.1) * 0.16;
+        // on the cart track: long streaks of standing water in the ruts, metres long
+        const ra = tr ? 1.6 + (hv / 0.3) * 3.2 : 0.35 + (hv / 0.3) * 0.9, rb = tr ? 0.28 + hash(y * 5.1) * 0.3 : 0.12 + hash(y * 5.1) * 0.16;
         const r = Math.ceil(ra * ca) + 2, ci = Math.round((cx + R) * ca), cj = Math.round((R - cy) * ca);
         for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
           if (i < 0 || j < 0 || i >= NA || j >= NA) continue;
@@ -236,6 +238,13 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         float worked = max(lane, yard);
         col = mix(col, vec3(0.62, 0.52, 0.3), smoothstep(0.55, 0.75, fleck) * worked * 0.55);
         col = mix(col, vec3(0.16, 0.12, 0.07), smoothstep(0.82, 0.9, n2(vW * 1.9 + 31.0)) * max(road ? lane * 0.7 : 0.0, yard * 0.6));
+        // roads read from afar as worked mud: a darker wet band, near-black ruts, pale dried ridges
+        if (road) {
+          float rg = lane * (exp(-pow(d - 1.65 + wob, 2.0) / 0.14) + 0.7 * exp(-pow(d - 0.2 + wob, 2.0) / 0.1) + 0.5 * exp(-pow(d - 3.1 + wob * 1.3, 2.0) / 0.2));
+          col = mix(col, col * vec3(0.6, 0.54, 0.48), lane * 0.5 * smoothstep(0.3, 0.6, n2(vW / 9.0 + 3.0) * 0.6 + 0.4));
+          col = mix(col, vec3(0.075, 0.058, 0.042), rut * 0.7);
+          col = mix(col, col * 1.6 + vec3(0.06, 0.05, 0.035), rg * 0.55 * smoothstep(0.25, 0.6, n2(vW / 2.2 + 8.0)));
+        }
         vec3 nn = gP.n * hw3.x + gM.n * hw3.y + gG.n * hw3.z;
         float rough = gP.r * hw3.x + gM.r * hw3.y + gG.r * hw3.z, aoT = gP.ao * hw3.x + gM.ao * hw3.y + gG.ao * hw3.z;
         // wet: ruts hold water, puddles stand in them and mirror the sky
@@ -265,7 +274,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
           vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
           vec3 gr = sign(det) * (dhx * r1 + dhy * r2) * (1.0 - pool); normal = normalize(abs(det) * normal - gr * 1.0); }`)
       .replace("#include <aomap_fragment>", `
-        reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO, 2.4, max(pool, wet * 0.12)); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(dot(reflectedLight.indirectSpecular, vec3(0.33))) * vec3(1.0, 0.9, 0.75), pool * 0.5);`);
+        reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO, 2.2 * (0.55 + 0.55 * n2(vW * 0.7 + 3.0)), max(pool, wet * 0.12)); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(dot(reflectedLight.indirectSpecular, vec3(0.33))) * vec3(1.0, 0.9, 0.75), pool * 0.5);`);
   };
   mat.customProgramCacheKey = () => "corner-ground";
   const mesh = new THREE.Mesh(geo, mat);

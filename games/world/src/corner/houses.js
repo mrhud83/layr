@@ -544,24 +544,33 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       } else if (H(76) < 0.5) cart(P(start + D * 0.55, (H(77) - 0.5) * half * 0.8), across, hi);
     }
   }
-  /// a two-wheeled cart, tipped onto its shafts
+  /// a two-wheeled cart resting tipped forward on its shafts: a plank bed with gaps, side boards
+  /// on stakes, two spoked wheels on an axle, the shafts down in the mud
   function cart(Q, ex, k) {
     if (!free(Q[0], Q[1], 1.4)) return;
-    const ey = [-ex[1], ex[0]], z = hAt(...Q), c = oakC(k + 9);
-    M.oak.box(Q[0], Q[1], z + 0.78, 0.65, 0.95, 0.04, ex, ey, 1.2, c);                         // bed
+    const ey = [-ex[1], ex[0]], z = hAt(...Q), c = oakC(k + 9), r = 0.62;
+    const th = Math.atan2(r + 0.12, 2.9), ct = Math.cos(th), st = Math.sin(th);
+    const A = [ey[0] * ct, ey[1] * ct, -st], Uv = [ey[0] * st, ey[1] * st, ct], X = [ex[0], ex[1], 0];
+    const at = (x, a, u, h = z + r + 0.12) => [Q[0] + ex[0] * x + A[0] * a + Uv[0] * u, Q[1] + ex[1] * x + A[1] * a + Uv[1] * u, h + A[2] * a + Uv[2] * u];
+    const sc = (v, f) => v.map((q) => q * f);
+    for (let i = 0; i < 5; i++) M.oak.obox(at(-0.48 + i * 0.24, -0.1, 0), sc(X, 0.11), sc(A, 1.0), sc(Uv, 0.025), 1.2, oakC(k + i));          // bed planks
     for (const sd of [-1, 1]) {
-      const S = [Q[0] + ex[0] * sd * 0.68, Q[1] + ex[1] * sd * 0.68];
-      M.oak.box(S[0], S[1], z + 0.95, 0.03, 0.95, 0.17, ex, ey, 1.2, c);                         // sides
-      const W = [Q[0] + ex[0] * sd * 0.8, Q[1] + ex[1] * sd * 0.8];
-      for (let a = 0; a < 8; a++) {                                                             // wheel rim as eight felloes
-        const t = (a / 8) * Math.PI * 2, cy = Math.cos(t) * 0.55, cz = Math.sin(t) * 0.55;
-        M.oak.box(W[0] + ey[0] * cy, W[1] + ey[1] * cy, z + 0.58 + cz, 0.04, 0.23, 0.05, ex, [ey[0] * Math.cos(t + Math.PI / 2) , ey[1] * Math.cos(t + Math.PI / 2)].map((q, i) => q || ey[i] * 1e-3), 1.2, c);
+      for (const u of [0.13, 0.31]) M.oak.obox(at(sd * 0.6, -0.1, u), sc(X, 0.018), sc(A, 1.0), sc(Uv, 0.075), 1.2, c);                    // side boards
+      for (const a2 of [-0.95, -0.1, 0.75]) M.oak.obox(at(sd * 0.63, a2, 0.2), sc(X, 0.025), sc(A, 0.03), sc(Uv, 0.24), 1.2, c);          // stakes
+      M.oak.obox(at(sd * 0.42, 1.95, -0.06), sc(X, 0.035), sc(A, 1.05), sc(Uv, 0.035), 1.2, c);                                          // shafts
+      // the wheel: twelve felloes round a hub, eight spokes
+      const H0 = [Q[0] + ex[0] * sd * 0.8, Q[1] + ex[1] * sd * 0.8, z + r];
+      for (let i = 0; i < 12; i++) {
+        const t = (i / 12) * Math.PI * 2, rad = [ey[0] * Math.cos(t), ey[1] * Math.cos(t), Math.sin(t)], tan = [-ey[0] * Math.sin(t), -ey[1] * Math.sin(t), Math.cos(t)];
+        M.oak.obox([H0[0] + rad[0] * r, H0[1] + rad[1] * r, H0[2] + rad[2] * r], sc(X, 0.045), sc(tan, Math.PI * r / 12 + 0.012), sc(rad, 0.05), 1.2, c);
       }
-      M.oak.box(W[0], W[1], z + 0.58, 0.05, 0.06, 0.55, ex, ey, 1.2, c);                         // spoke
-      M.oak.box(W[0], W[1], z + 0.58, 0.05, 0.55, 0.05, ex, ey, 1.2, c);
-      const F = [Q[0] + ex[0] * sd * 0.45 + ey[0] * 1.7, Q[1] + ex[1] * sd * 0.45 + ey[1] * 1.7];
-      M.oak.box(F[0], F[1], z + 0.42, 0.035, 0.9, 0.035, ex, ey, 1.2, c);                        // shafts on the ground
+      for (let i = 0; i < 8; i++) {
+        const t = (i / 8) * Math.PI * 2 + 0.2, rad = [ey[0] * Math.cos(t), ey[1] * Math.cos(t), Math.sin(t)], tan = [-ey[0] * Math.sin(t), -ey[1] * Math.sin(t), Math.cos(t)];
+        M.oak.obox([H0[0] + rad[0] * r * 0.5, H0[1] + rad[1] * r * 0.5, H0[2] + rad[2] * r * 0.5], sc(X, 0.022), sc(tan, 0.022), sc(rad, r * 0.48), 1.2, c);
+      }
+      M.oak.obox(H0, sc(X, 0.11), [ey[0] * 0.09, ey[1] * 0.09, 0], [0, 0, 0.09], 1.2, oakC(k + 3));                                     // hub
     }
+    M.oak.obox([Q[0], Q[1], z + r], sc(X, 0.86), [ey[0] * 0.04, ey[1] * 0.04, 0], [0, 0, 0.04], 1.2, c);                                  // axle
   }
   // a well where the lanes open out: a stone ring, posts, a roof
   {
@@ -605,7 +614,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   }
   function bench(P, e, n, k) {
     const z = hAt(...P), c = oakC(k + 4);
-    M.oak.box(P[0], P[1], z + 0.45, 0.75, 0.17, 0.035, e, n, 1.2, c);
+    M.oak.box(P[0], P[1], z + 0.45, 0.75, 0.17, 0.035, e, n, 1.2, c.map((v, i) => (i < 3 ? Math.min(1, v * 1.35) : v)));
     for (const sd of [-1, 1]) M.oak.box(P[0] + e[0] * sd * 0.6, P[1] + e[1] * sd * 0.6, z + 0.21, 0.04, 0.14, 0.21, e, n, 1.2, c);
   }
   function woodpile(P, e, n, k, len = 1.6) {
@@ -617,7 +626,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   }
   function trestle(P, e, n, k) {
     const z = hAt(...P), c = oakC(k + 6);
-    M.oak.box(P[0], P[1], z + 0.82, 1.1, 0.42, 0.03, e, n, 1.2, c);
+    M.oak.box(P[0], P[1], z + 0.82, 1.1, 0.42, 0.03, e, n, 1.2, c.map((v, i) => (i < 3 ? Math.min(1, v * 1.45) : v)));   // the top scrubbed pale
     for (const sd of [-1, 1]) for (const lg of [-1, 1]) {
       const Q = [P[0] + e[0] * sd * 0.85 + n[0] * lg * 0.18, P[1] + e[1] * sd * 0.85 + n[1] * lg * 0.18];
       M.oak.obox([Q[0], Q[1], z + 0.4], [e[0] * 0.03, e[1] * 0.03, 0], [n[0] * 0.035, n[1] * 0.035, lg * -0.008], [n[0] * lg * 0.09, n[1] * lg * 0.09, 0.4], 1.2, c);
@@ -680,14 +689,14 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       const P = F(a, t), rot = [e[0] * Math.cos(G(103) * 6) - n[0] * Math.sin(G(103) * 6), e[1] * Math.cos(G(103) * 6) - n[1] * Math.sin(G(103) * 6)];
       if (g < 0.2) loadedCart(P, rot, hi * 3 + gi);
       else if (g < 0.32 && clear(P[0], P[1], 1.4)) { trestle(P, e, n, hi * 11); take(P[0], P[1], 1.4); }
-      else if (g < 0.44 && clear(P[0], P[1], 0.9)) {   // a plank trough on legs, water in it
-        const z = hAt(...P), q = [-rot[1], rot[0]], c = oakC(hi + 3);
-        M.oak.box(P[0], P[1], z + 0.32, 0.8, 0.3, 0.03, rot, q, 1.2, c);
-        for (const sd of [-1, 1]) { M.oak.box(P[0] + q[0] * sd * 0.28, P[1] + q[1] * sd * 0.28, z + 0.5, 0.8, 0.025, 0.18, rot, q, 1.2, c); M.oak.box(P[0] + rot[0] * sd * 0.78, P[1] + rot[1] * sd * 0.78, z + 0.5, 0.025, 0.3, 0.18, rot, q, 1.2, c); M.oak.box(P[0] + rot[0] * sd * 0.6, P[1] + rot[1] * sd * 0.6, z + 0.15, 0.05, 0.32, 0.15, rot, q, 1.2, c); }
-        M.glass.box(P[0], P[1], z + 0.6, 0.75, 0.25, 0.01, rot, q, 1, [1, 1, 1, 1]); take(P[0], P[1], 0.9); }
+      else if (g < 0.44 && clear(P[0], P[1], 0.9)) {   // a low plank trough on the ground, its rim pale with wear, water well down in it
+        const z = hAt(...P), q = [-rot[1], rot[0]], c = oakC(hi + 3), rim = c.map((v, i) => (i < 3 ? Math.min(1, v * 1.35) : v));
+        M.oak.box(P[0], P[1], z + 0.06, 0.8, 0.3, 0.03, rot, q, 1.2, c);
+        for (const sd of [-1, 1]) { M.oak.box(P[0] + q[0] * sd * 0.3, P[1] + q[1] * sd * 0.3, z + 0.2, 0.84, 0.035, 0.18, rot, q, 1.2, rim); M.oak.box(P[0] + rot[0] * sd * 0.8, P[1] + rot[1] * sd * 0.8, z + 0.2, 0.035, 0.27, 0.18, rot, q, 1.2, rim); }
+        M.stone.box(P[0], P[1], z + 0.24, 0.77, 0.27, 0.01, rot, q, 0.3, [0.5, 0.55, 0.58, 0.15]); take(P[0], P[1], 0.9); }   // still grey water
       else if (g < 0.56 && clear(P[0], P[1], 1.0)) { heap(P, 0.7 + H(104) * 0.5, hi * 17); take(P[0], P[1], 1.0); }
       else if (g < 0.66) { for (let i = 0; i < 3; i++) prop(["barrel", "barrel", "bucket"][i], P[0] + Math.cos(i * 2.1) * 0.6, P[1] + Math.sin(i * 2.1) * 0.6, H(105 + i) * 6, 0.95); }
-      else if (g < 0.74 && clear(P[0], P[1], 1.2)) { for (let i = 0; i < 5; i++) M.oak.box(P[0] + n[0] * i * 0.07, P[1] + n[1] * i * 0.07, hAt(...P) + 0.03 + (i % 3) * 0.05, 1.4 + hash(hi + i) * 0.3, 0.12, 0.022, rot, [-rot[1], rot[0]], 1.2, oakC(hi + i)); take(P[0], P[1], 1.2); }
+      else if (g < 0.74 && clear(P[0], P[1], 1.2)) { for (let i = 0; i < 5; i++) M.oak.box(P[0] + n[0] * i * 0.07, P[1] + n[1] * i * 0.07, hAt(...P) + 0.03 + (i % 3) * 0.05, 1.4 + hash(hi + i) * 0.3, 0.12, 0.022, rot, [-rot[1], rot[0]], 1.2, oakC(hi + i).map((v, k) => (k < 3 ? Math.min(1, v * 1.5) : v))); take(P[0], P[1], 1.2); }
     }
     // loose stones, kicked boards and dung in the mud
     for (let i = 0; i < 8 + Math.floor(H(110) * 10); i++) {

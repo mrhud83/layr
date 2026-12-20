@@ -15,7 +15,7 @@ function birdGeometry() {
   const P = [], W = [], S = [], I = [];
   const v = (x, y, z, w, s) => { P.push(x, y, z); W.push(w); S.push(s); return P.length / 3 - 1; };
   // body: a slim double cone along +x (forward), with a head
-  const b = [v(0.26, 0, 0, 0, 0), v(0.05, 0.045, 0, 0, 0), v(0.05, -0.03, 0.05, 0, 0), v(0.05, -0.03, -0.05, 0, 0), v(-0.2, 0.01, 0, 0, 0)];
+  const b = [v(0.25, 0.005, 0, 0, 0), v(0.04, 0.055, 0, 0, 0), v(0.04, -0.035, 0.06, 0, 0), v(0.04, -0.035, -0.06, 0, 0), v(-0.2, 0.01, 0, 0, 0)];
   I.push(b[0], b[1], b[2], b[0], b[3], b[1], b[0], b[2], b[3], b[4], b[2], b[1], b[4], b[1], b[3], b[4], b[3], b[2]);
   // tail: a wedge fanning back
   const t = [v(-0.16, 0.005, 0, 0, 0), v(-0.34, 0.0, 0.08, 0, 0), v(-0.34, 0.0, -0.08, 0, 0)];
@@ -34,6 +34,10 @@ function birdGeometry() {
   g.setAttribute("aw", new THREE.Float32BufferAttribute(W, 1));
   g.setAttribute("side", new THREE.Float32BufferAttribute(S, 1));
   g.setIndex(I); g.computeVertexNormals();
+  // wings and tail are thin sheets: light them as sheets facing up (both faces, by the material),
+  // so no edge catches a glint; the body keeps a rounded normal leaning up
+  const n = g.attributes.normal;
+  for (let i = 0; i < n.count; i++) { if (S[i] !== 0 || i >= 5) n.setXYZ(i, 0, 1, 0); else { const y = n.getY(i) * 0.5 + 0.5; n.setXYZ(i, n.getX(i) * 0.5, y + 0.3, n.getZ(i) * 0.5); } }
   return g;
 }
 
@@ -47,7 +51,8 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
   const bg = birdGeometry();
   const flap = new Float32Array(NB * 2);   // phase, amplitude
   bg.setAttribute("aFlap", new THREE.InstancedBufferAttribute(flap, 2));
-  const bm = new THREE.MeshStandardMaterial({ color: 0x17161a, roughness: 0.55, metalness: 0, side: THREE.DoubleSide });
+  // matte feathers, never pure black: rooks a deep blue-black brown, pigeons slate grey (instance colours)
+  const bm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.6 });
   bm.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aw; attribute float side; attribute vec2 aFlap;")
       .replace("#include <begin_vertex>", `#include <begin_vertex>
@@ -63,6 +68,8 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
   bm.customProgramCacheKey = () => "birds";
   const birds = new THREE.InstancedMesh(bg, bm, NB);
   birds.frustumCulled = false; birds.castShadow = false; birds.name = "birds";
+  const birdCol = [...Array(NB)].map((_, i) => { const pg = i >= ROOKS + SWIFTS, sw = i >= ROOKS && !pg; return new THREE.Color(...(pg ? [0.34, 0.35, 0.38] : sw ? [0.12, 0.11, 0.1] : [0.085, 0.082, 0.09])).multiplyScalar(0.9 + 0.2 * hash(i * 9.1)); });
+  birdCol.forEach((c, i) => birds.setColorAt(i, c));
   group.add(birds);
   const seeds = [...Array(NB)].map((_, i) => ({ a: hash(i * 1.7), b: hash(i * 3.1), c: hash(i * 5.3), d: hash(i * 7.9) }));
   // rooks: the flock's centre wheels in slow loops over the town; each bird keeps its own place
@@ -94,7 +101,9 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
     return 1;
   };
   const M = new THREE.Matrix4(), p0 = new THREE.Vector3(), p1 = new THREE.Vector3(), p2 = new THREE.Vector3(), fwd = new THREE.Vector3(), q = new THREE.Quaternion(), qr = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), scl = new THREE.Vector3();
-  function updateBirds(t) {
+  const camP = new THREE.Vector3();
+  function updateBirds(t, camera) {
+    if (camera) camP.setFromMatrixPosition(camera.matrixWorld);
     const night = U.uNight.value, wind = U.uWind.value;
     let n = 0;
     for (let i = 0; i < NB; i++) {
@@ -113,9 +122,13 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
       // bank into the turn: roll from the change of heading
       const turn = new THREE.Vector3().subVectors(p2, p1).normalize().cross(fwd).y;
       qr.setFromAxisAngle(X, THREE.MathUtils.clamp(-turn * 9, -0.9, 0.9)); q.multiply(qr);
-      const s = swift ? 0.48 : pigeon ? 0.72 : 1.0 + sd.b * 0.15;
+      // true sizes (span: rook about 0.9 m, pigeon 0.65 m, swift 0.43 m); none comes nearer the eye
+      // than about 16 m: closer ones shrink away and are dropped, so no bird fills the picture
+      const dc = camera ? p0.distanceTo(camP) : 1e9;
+      if (dc < 12) continue;
+      const s = (swift ? 0.48 : pigeon ? 0.72 : 1.0 + sd.b * 0.15) * THREE.MathUtils.smoothstep(dc, 12, 18);
       M.compose(p0, q, scl.set(s, s, s));
-      birds.setMatrixAt(n, M);
+      birds.setMatrixAt(n, M); birds.setColorAt(n, birdCol[i]);
       // flap and glide: rooks beat for a few seconds then sail; swifts flicker; pigeons clap
       const cycle = (t * (0.18 + sd.d * 0.1) + sd.a) % 1, gliding = !swift && !pigeon && cycle > 0.55;
       const climbing = p1.y - p0.y > 0.05;
@@ -124,7 +137,7 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
       if (pigeon && fly === 0) flap[n * 2] = -1.2;   // folded
       n++;
     }
-    birds.count = n; birds.instanceMatrix.needsUpdate = true; bg.attributes.aFlap.needsUpdate = true;
+    birds.count = n; birds.instanceMatrix.needsUpdate = true; if (birds.instanceColor) birds.instanceColor.needsUpdate = true; bg.attributes.aFlap.needsUpdate = true;
   }
 
   // ---- chimney smoke: soft puffs rising, swelling, curling and drifting with the wind ----
@@ -208,7 +221,7 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
 
   const look = new THREE.Vector3();
   function update(t, camera) {
-    updateBirds(t);
+    updateBirds(t, camera);
     camera.getWorldDirection(look);
     motesU.uC.value.copy(camera.position).addScaledVector(look, 22);
     if (U.uWindDir) smokeU.uWindDir.value.copy(U.uWindDir.value); else { const a = 0.6 + t * 0.002; smokeU.uWindDir.value.set(Math.cos(a), Math.sin(a)); }

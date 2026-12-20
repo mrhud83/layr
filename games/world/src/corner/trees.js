@@ -80,6 +80,12 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
         vT = normalize(normalMatrix * tangent.xyz); vB = normalize(normalMatrix * cross(normal, tangent.xyz));`)
       .replace("#include <defaultnormal_vertex>", `#include <defaultnormal_vertex>
         vCrownN = transformedNormal;`);
+    s.fragmentShader = s.fragmentShader.replace("#include <alphatest_fragment>", `
+        // near the eye, cards seen edge-on fade out so a crown never shows as flat sprays
+        { vec3 fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+          float facing = abs(dot(fn, normalize(vViewPosition))), nearK = 1.0 - smoothstep(7.0, 16.0, length(vViewPosition));
+          diffuseColor.a *= mix(1.0, smoothstep(0.12, 0.45, facing), nearK); }
+        #include <alphatest_fragment>`);
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>
         uniform sampler2D tLeafN; uniform vec3 uSunV, uSunCol, uTint;

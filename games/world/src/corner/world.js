@@ -93,7 +93,20 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
     [art, propArt, plantArt] = await Promise.all([loadHouseArt(base), loadProps(base), loadPlants(base)]);
     houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse, far: farWalls });
   }
-  const groundPart = await buildGround({ base, R: R + 40, hAt, lines, walls, trees: spots.slice(0, nearSpots), phone, flat: mode === "trees", farLines, farR: mode === "trees" ? 0 : FAR + 40, fronts: houses.fronts || [] });
+  // a cart track of worked mud sweeping in an S from the row's fronts out across the open ground
+  // in front of the first view: ground only (no building, nothing on the map is moved)
+  const track = [];
+  if (mode !== "trees") {
+    const v = firstView(scene), h = v.heading * Math.PI / 180, fx = Math.sin(h), fy = Math.cos(h), ex = fy, ey = -fx;
+    for (let k = 0; k <= 24; k++) {
+      const u = k / 24, along = 12 - u * 78, side = 7 * Math.sin(u * Math.PI * 1.6 + 0.4) - 3;
+      const x = v.target[0] + fx * along + ex * side, y = v.target[1] + fy * along + ey * side;
+      if (onHouse(x, y, 2.5)) { if (track.length > 2) break; track.length = 0; continue; }
+      track.push([x, y]);
+    }
+  }
+  const trackLine = track.length > 2 ? [{ k: "track", w: 5.5, p: track }] : [];
+  const groundPart = await buildGround({ base, R: R + 40, hAt, lines: [...lines, ...trackLine], walls, trees: spots.slice(0, nearSpots), phone, flat: mode === "trees", farLines, farR: mode === "trees" ? 0 : FAR + 40, fronts: houses.fronts || [] });
   group.add(groundPart.group);
   if (mode !== "trees") {
     group.add(houses.group);
@@ -101,7 +114,7 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
     props = buildProps({ art: propArt, doors: houses.doors, hAt, blocked, extra: houses.propSpots || [] });
     group.add(props.group);
     const inFront = houses.inFront;
-    const ps = plantSpots({ R: R + 10, walls, lines, doors: houses.doors, onHouse, hAt, mud: inFront, focus: firstView(scene).target, blockedProp: (x, y) => spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < 0.5) });
+    const ps = plantSpots({ R: R + 10, walls, lines: [...lines, ...trackLine], doors: houses.doors, onHouse, hAt, mud: inFront, focus: firstView(scene).target, blockedProp: (x, y) => spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < 0.5) });
     plants = buildPlants({ art: plantArt, spots: ps, hAt, U });
     group.add(plants.group);
     life = buildLife({ chimneys: houses.chimneys, hAt, U, glass: houses.glass, R, center: firstView(scene).target });
@@ -118,7 +131,8 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
       const o = j * CN + i; clearMap[o] = Math.max(clearMap[o], top);
     }
   };
-  for (const s of spots.slice(0, nearSpots)) stamp(s.x, s.y, s.h * 0.55 + 6, s.z + s.h + 4);
+  // the eye stays at least about 10 m from any crown
+  for (const s of spots.slice(0, nearSpots)) stamp(s.x, s.y, s.h * 0.45 + 10, s.z + s.h + 10);
   for (const w of walls) { let cx = 0, cy = 0; for (const [x, y] of w.p) { cx += x; cy += y; } cx /= w.p.length; cy /= w.p.length; stamp(cx, cy, 14, hAt(cx, cy) + w.h + 7 + 6); }
   const clear = (x, y) => {
     const i = Math.floor((x + R + 60) / CS), j = Math.floor((y + R + 60) / CS);
