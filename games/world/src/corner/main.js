@@ -21,6 +21,8 @@ import { groundWeather } from "./ground.js";
 import { BAKE } from "./bake.js";
 import { attachGestures } from "./gestures.js";
 import { attachStreet } from "./street.js";
+import { attachEdit } from "./edit.js";
+import { makeEditUI } from "./edit-ui.js";
 
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -406,6 +408,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     }
     expo += ((baseExp * (1 + 0.3 * shadeLift)) - expo) * (shot ? 1 : 0.08);
     post.finalMat.uniforms.uExposure.value = expo; post.finalMat.uniforms.uShade.value = shadeLift;
+    if (edit) ui.knobs(edit.step());
     post.render(three, camera, t, sunFar);
     stats = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries };
   }
@@ -421,6 +424,12 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   // street view (street.js): its button flies down to a lane and back; while there it has the touches
   const street = attachStreet({ canvas, camera, hAt, clear: world.clear, lines: scene.lines || [], bound: R * 0.8, groundAt, heading: () => now.heading, base, buttons: !shot });
   const nav = attachGestures({ canvas, want, limits, bound: R * 0.8, groundAt, height: H, enabled: () => !street.active() });
+  // building and changing the territory (edit.js): its touches are taken before the map's
+  let ui = null, edit = null;
+  try {
+    edit = attachEdit({ world, three, camera, canvas, renderer, scene, U, shot, street, view: () => now, onState: (st) => ui && ui.update(st) });
+    ui = makeEditUI({ base, edit, isStreet: () => street.active() });
+  } catch (e) { console.error("building is not available:", e); edit = null; }
 
   let lastTick = performance.now();
   function tick() {
@@ -513,6 +522,10 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     place(p) { if (!p) return where(); livePlace = { lat: +p.lat, lng: +p.lng }; lastSky = -1e9; lastFetch = -1e9; draw(); return true; },
     /// A set moment for the live sky (ms or ISO), or null for the device's clock.
     time(v) { fixedTime = v == null ? null : typeof v === "number" ? v : Date.parse(v); lastSky = -1e9; draw(); return true; },
+    /// Building (edit.js): edits() the territory's edit list, applyEdits(list) replaces it; edit the editor.
+    edits: () => (edit ? edit.edits() : []),
+    applyEdits: (l) => { const n = edit ? edit.applyEdits(l) : 0; draw(); return n; },
+    edit: edit && Object.assign(Object.create(edit), { open: (on) => ui.open(on), knobsNow: () => { ui.knobs(edit.step()); return true; } }),
     looks: () => LOOKS.map((l) => ({ ...l })),
     look(id) {
       if (id === undefined) return look;
@@ -530,7 +543,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   function dispose() {
     alive = false;
     removeEventListener("resize", size);
-    nav.detach(); street.detach(); sheet.destroy();
+    nav.detach(); street.detach(); sheet.destroy(); if (edit) { edit.detach(); ui.destroy(); }
     try { renderer.dispose(); renderer.forceContextLoss(); } catch { /* already gone */ }
     canvas.replaceWith(canvas.cloneNode(false));
     window.__corner = null; window.__town = null;

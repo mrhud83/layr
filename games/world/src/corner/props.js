@@ -77,5 +77,5 @@ export function buildProps({ art, doors, hAt, blocked, extra = [] }) {
     }
     return true;
   }
-  return { group, update, stats: () => ({ props: KINDS.reduce((n, k) => n + spots[k].length, 0), propTris: Math.round(tris) }) };
+  return { group, update, sets, stats: () => ({ props: KINDS.reduce((n, k) => n + spots[k].length, 0), propTris: Math.round(tris) }) };
 }
