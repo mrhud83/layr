@@ -1,9 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" width="44" height="44">
   <defs>
-    <linearGradient id="s" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#f1efe9"/><stop offset="0.5" stop-color="#b9bcc1"/><stop offset="1" stop-color="#6f737a"/>
-    </linearGradient>
+    <filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter>
+    <linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f2ec"/><stop offset="0.55" stop-color="#a9adb3"/><stop offset="1" stop-color="#5d6168"/></linearGradient>
   </defs>
-  <rect x="15" y="15" width="14" height="14" transform="rotate(45 22 22)" fill="#0b0d10" stroke="#b0925a" stroke-width="1"/>
-  <rect x="18" y="18" width="8" height="8" transform="rotate(45 22 22)" fill="url(#s)"/>
+  <ellipse cx="23" cy="27.5" rx="10" ry="5" fill="#000" opacity="0.75" filter="url(#b)"/>
+  <path d="M22 8L36 22L22 36L8 22Z" fill="#14161a"/>
+  <path d="M22 9.2L22 16L16 22L9.2 22Z" fill="#d9dbdf"/>
+  <path d="M22 9.2L34.8 22L28 22L22 16Z" fill="#8e9298"/>
+  <path d="M34.8 22L22 34.8L22 28L28 22Z" fill="#3d4046"/>
+  <path d="M9.2 22L16 22L22 28L22 34.8Z" fill="#62666d"/>
+  <path d="M22 16L28 22L22 28L16 22Z" fill="url(#t)"/>
+  <path d="M22 8L36 22L22 36L8 22Z" fill="none" stroke="#08090b" stroke-width="1"/>
+  <path d="M22 16L28 22L22 28L16 22Z" fill="none" stroke="#2a2c30" stroke-width="0.5"/>
+  <path d="M18.6 14.2l0.5 1.6 1.6 0.5-1.6 0.5-0.5 1.6-0.5-1.6-1.6-0.5 1.6-0.5z" fill="#fff"/>
+  <path d="M9.6 21.6L21.6 9.6" stroke="#fff" stroke-opacity="0.55" stroke-width="0.6"/>
 </svg>

@@ -44,7 +44,7 @@ await page.click(".cs-tab"); await page.waitForTimeout(600);
 checks.sheetOpens = await page.evaluate(() => document.querySelector(".cs-sheet").classList.contains("on"));
 await page.screenshot({ path: out.replace(/\.jpg$/, "-sheet.jpg"), type: "jpeg", quality: 90 });
 await page.evaluate(() => { const r = document.querySelector(".cs-range"); r.value = 10; r.dispatchEvent(new Event("input")); });
-await page.click("text=Return to the first view"); await page.waitForTimeout(400);
+await page.click(".cs-acts button"); await page.waitForTimeout(400); // the first plate: return to the first view
 checks.sheetCloses = await page.evaluate(() => !document.querySelector(".cs-sheet").classList.contains("on"));
 checks.stillDraws = await page.evaluate(() => window.__corner.draw());
 const stats = await page.evaluate(() => window.__corner.stats());

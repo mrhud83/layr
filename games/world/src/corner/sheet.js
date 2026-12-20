@@ -1,23 +1,27 @@
-// The corner's only control and its settings panel.
+// The corner's only control and its panel, made as engraved dark metal.
 //
-// Closed, the screen shows the world and one small dark shield at the foot of the screen, a tower
-// over crossed swords engraved in a single gold line. Pressed, its edge glows and a near-black
-// panel rises from below: the hour and the wind as quiet rows (gold caps label, off-white value, a
-// hairline slider with a small steel diamond), then three plain rows: back to the first view, a
-// look straight down, the whole town. The little line icons move with their setting: the sun
-// sits on its arc at the chosen hour, the pennant sways with the wind.
+// Closed, the screen shows the world and one small forged shield boss at the foot of the screen,
+// its tower over crossed swords cut into the steel and inlaid with gold. Pressed, it sinks and a
+// slab of blackened, brushed steel rises from below: a raised bevelled rim with an engraved
+// interlace along the top rail and a gilded crest cartouche, engraved foliate scrolls in the four
+// corners, and a calm field inside:
+//   - SKY: live (the real local time and weather, when the scene offers it) or set by hand with
+//     an hour slider cut into the metal as a milled groove inlaid with gold;
+//   - LOOK: the scene's looks as small engraved plates, when the scene offers them;
+//   - three raised plates: first view, from above, the whole town.
+// The wind is left at the scene's default; `onWind` is still accepted but never called.
 //
-// All marks are original and drawn here as SVG; the slider mark and two OFL typefaces (Cinzel for
-// inscriptions, EB Garamond for reading) ship beside the scene in art/real/ui. Nothing is fetched
-// from anywhere else. Styles go in as a constructed style sheet, which a strict page policy (no
-// inline styles) still allows; older engines get a <style> element instead.
+// Every engraved line is drawn as a cut: a dark groove, a thin catch-light on the lower right,
+// and, where gilded, gold inside the groove. All marks are original. The metal is baked by
+// tools/real/ui-metal.mjs; the slider mark, rail pattern and two OFL typefaces (Cinzel, EB
+// Garamond) ship beside the scene in art/real/ui. Nothing is fetched from anywhere else. Styles go
+// in as a constructed style sheet, which a strict page policy (no inline styles) still allows.
 
 const BASE = (typeof window !== "undefined" && (window.TOWN_REAL_BASE || new URLSearchParams(location.search).get("real"))) || "/art/real/";
 const U = (f) => `url("${BASE}ui/${f}")`;
 
-const GOLD = "#b0925a", HAIR = "rgba(168,137,79,0.5)", INK = "#e8e4da";
-
-const corner = (x, y) => `linear-gradient(${GOLD}, ${GOLD}) ${x} ${y} / 10px 1px no-repeat, linear-gradient(${GOLD}, ${GOLD}) ${x} ${y} / 1px 10px no-repeat`;
+const INK = "#ebe6da", GOLD = "#c9a964", METAL = `${U("metal.webp")} 0 0 / 192px`;
+const CUT = "0 -1px 0 rgba(0,0,0,0.95), 0 1px 0 rgba(255,232,190,0.2)";
 
 const CSS = `
 @font-face { font-family: "CS Caps"; src: ${U("fonts/cinzel-600.woff2")} format("woff2"); font-weight: 600; font-display: swap; }
@@ -25,58 +29,109 @@ const CSS = `
 
 .cs-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
+/* engraved strokes inside inline SVG */
+.eng .e-hi, .eng .e-cut, .eng .e-au { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.eng .e-hi { stroke: rgba(255,232,190,0.26); stroke-width: var(--cw, 2px); transform: translate(0.55px, 0.65px); }
+.eng .e-cut { stroke: #030405; stroke-width: var(--cw, 2px); }
+.eng .e-au { stroke: currentColor; stroke-width: var(--aw, 0.9px); }
+.eng .e-dot { fill: currentColor; stroke: #030405; stroke-width: 0.6px; }
+
 /* the sigil */
-.cs-tab { position: fixed; left: 50%; bottom: calc(30px + env(safe-area-inset-bottom)); z-index: 30; width: 56px; height: 64px; margin-left: -28px;
-  padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
-  filter: drop-shadow(0 2px 6px rgba(0,0,0,0.55)); transition: opacity 0.22s ease-out, transform 0.22s ease-out, filter 0.15s; }
+.cs-tab { position: fixed; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom)); z-index: 30; width: 60px; height: 68px; margin-left: -30px;
+  padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; color: ${GOLD};
+  filter: drop-shadow(0 3px 4px rgba(0,0,0,0.6)); transition: opacity 0.22s ease-out, transform 0.12s ease-out, filter 0.12s; }
 .cs-tab svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.cs-tab .cs-edge { transition: stroke 0.15s; }
-.cs-tab.down { transform: scale(0.96); filter: drop-shadow(0 0 7px rgba(214,178,106,0.75)) drop-shadow(0 2px 6px rgba(0,0,0,0.55)); }
-.cs-tab.down .cs-edge { stroke: #e2c27e; }
-.cs-tab:focus-visible { outline: none; filter: drop-shadow(0 0 6px rgba(214,178,106,0.8)); }
+.cs-tab .cs-rimhi { opacity: 0.5; transition: opacity 0.12s; }
+.cs-tab.down { transform: translateY(2px) scale(0.965); filter: drop-shadow(0 1px 1px rgba(0,0,0,0.7)); color: #f0d48e; }
+.cs-tab.down .cs-rimhi { opacity: 1; }
+.cs-tab:focus-visible { outline: none; filter: drop-shadow(0 0 5px rgba(240,212,142,0.8)); }
 .cs-tab.off { opacity: 0; pointer-events: none; transform: translateY(8px); }
+.cs-glint { transform: translateX(-80px) skewX(-22deg); animation: cs-glint 11s ease-in-out 3s infinite; }
+@keyframes cs-glint { 0%, 88% { transform: translateX(-80px) skewX(-22deg); } 97%, 100% { transform: translateX(90px) skewX(-22deg); } }
 
 /* shade and panel */
 .cs-shade { position: fixed; inset: 0; z-index: 31; pointer-events: none; opacity: 0; transition: opacity 0.26s ease-out;
-  background: linear-gradient(180deg, rgba(0,0,0,0) 35%, rgba(0,0,0,0.38)); }
+  background: linear-gradient(180deg, rgba(0,0,0,0) 30%, rgba(0,0,0,0.4)); }
 .cs-shade.on { opacity: 1; pointer-events: auto; }
-.cs-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 32; max-width: 440px; margin: 0 auto; color: ${INK};
-  font: 500 17px/1.3 "CS Book", "EB Garamond", "Iowan Old Style", Palatino, Georgia, serif; -webkit-user-select: none; user-select: none;
-  opacity: 0; visibility: hidden; transform: translateY(36px);
-  transition: transform 0.26s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.26s ease-out, visibility 0s linear 0.26s; }
-.cs-sheet.on { opacity: 1; visibility: visible; transform: none; transition: transform 0.26s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.22s ease-out, visibility 0s; }
-.cs-frame { position: relative; padding: 6px 26px calc(16px + env(safe-area-inset-bottom));
-  background: radial-gradient(130% 90% at 50% 0%, rgba(40,46,56,0.35), rgba(0,0,0,0) 60%), linear-gradient(180deg, rgba(20,23,28,0.93), rgba(11,13,16,0.96));
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
-  border-top: 1px solid ${HAIR}; }
-.cs-frame::before { content: ""; position: absolute; left: 50%; top: -4px; width: 7px; height: 7px; margin-left: -3.5px; transform: rotate(45deg);
-  background: #0e1014; border: 1px solid ${GOLD}; }
-.cs-frame::after { content: ""; position: absolute; inset: 9px 9px calc(9px + env(safe-area-inset-bottom)); pointer-events: none;
-  border: 1px solid rgba(168,137,79,0.16);
-  background: ${corner("0", "0")}, ${corner("100%", "0")}, ${corner("0", "100%")}, ${corner("100%", "100%")}; }
-@media (min-width: 441px) { .cs-frame { border: 1px solid ${HAIR}; border-bottom: 0; } }
+.cs-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 32; max-width: 460px; margin: 0 auto; color: ${INK};
+  font: 500 17px/1.3 "CS Book", "EB Garamond", Georgia, serif; -webkit-user-select: none; user-select: none;
+  opacity: 0; visibility: hidden; transform: translateY(40px);
+  transition: transform 0.28s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.24s ease-out, visibility 0s linear 0.28s; }
+.cs-sheet.on { opacity: 1; visibility: visible; transform: none; transition: transform 0.28s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.22s ease-out, visibility 0s; }
 
-.cs-head { position: relative; height: 54px; display: flex; align-items: center; justify-content: center; }
-.cs-title { margin: 0; font: 600 14px/1 "CS Caps", "Trajan Pro", Georgia, serif; letter-spacing: 0.36em; text-indent: 0.36em; text-transform: uppercase; color: ${INK}; }
-.cs-close { position: absolute; right: -14px; top: 5px; width: 44px; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; color: ${GOLD};
+/* the rim: raised, bevelled, lit from the upper left */
+.cs-frame { position: relative; padding: 22px 10px calc(10px + env(safe-area-inset-bottom));
+  background: ${U("rail.svg")} 0 6px / 20px 10px repeat-x,
+    linear-gradient(180deg, rgba(255,236,205,0.16), rgba(255,236,205,0.03) 3px, rgba(0,0,0,0) 22px),
+    linear-gradient(135deg, rgba(255,236,205,0.07), rgba(0,0,0,0.25)), ${METAL}, #1a1d22;
+  box-shadow: inset 0 1px 0 rgba(255,240,215,0.42), inset 1px 0 0 rgba(255,240,215,0.16), inset -1px 0 0 rgba(0,0,0,0.7), 0 -6px 22px rgba(0,0,0,0.55); }
+.cs-frame::before { content: ""; position: absolute; left: 0; right: 0; top: 20px; height: 1px; background: rgba(0,0,0,0.75); box-shadow: 0 1px 0 rgba(255,236,205,0.12); }
+@media (min-width: 461px) { .cs-frame { border-radius: 3px 3px 0 0; } }
+
+/* the field: sunk a step below the rim, with an engraved line round it */
+.cs-plate { position: relative; padding: 30px 22px 22px;
+  background: radial-gradient(120% 70% at 22% 0%, rgba(255,226,180,0.09), rgba(0,0,0,0) 55%),
+    linear-gradient(112deg, rgba(0,0,0,0) 30%, rgba(255,240,220,0.035) 44%, rgba(0,0,0,0) 58%),
+    radial-gradient(150% 120% at 50% 45%, rgba(0,0,0,0) 50%, rgba(0,0,0,0.55)), ${METAL}, #121418;
+  box-shadow: inset 1px 1px 0 rgba(0,0,0,0.9), inset 2px 3px 6px rgba(0,0,0,0.75), inset -1px -1px 0 rgba(255,236,205,0.14); }
+.cs-plate::before { content: ""; position: absolute; inset: 7px; pointer-events: none;
+  border: 1px solid rgba(0,0,0,0.85); box-shadow: 1px 1px 0 rgba(255,232,190,0.12), inset 1px 1px 0 rgba(255,232,190,0.08); }
+.cs-orn { position: absolute; width: 58px; height: 58px; color: ${GOLD}; pointer-events: none; --cw: 1.7px; --aw: 0.75px; }
+.cs-orn.tl { left: 9px; top: 9px; } .cs-orn.tr { right: 9px; top: 9px; transform: scaleX(-1); }
+.cs-orn.bl { left: 9px; bottom: 9px; transform: scaleY(-1); } .cs-orn.br { right: 9px; bottom: 9px; transform: scale(-1, -1); }
+.cs-crest { position: absolute; left: 50%; top: -6px; width: 64px; height: 70px; margin-left: -32px; color: ${GOLD}; pointer-events: none;
+  filter: drop-shadow(0 3px 3px rgba(0,0,0,0.7)); }
+
+.cs-head { position: relative; display: flex; align-items: center; justify-content: center; height: 40px; margin-top: 12px; }
+.cs-title { margin: 0; font: 600 15px/1 "CS Caps", Georgia, serif; letter-spacing: 0.38em; text-indent: 0.38em; text-transform: uppercase; color: ${GOLD}; text-shadow: ${CUT}; }
+.cs-close { position: absolute; right: 8px; top: -2px; width: 44px; height: 44px; padding: 0; border: 0; background: none; cursor: pointer; color: ${GOLD};
   -webkit-tap-highlight-color: transparent; display: grid; place-items: center; }
-.cs-close svg { width: 16px; height: 16px; }
-.cs-close:active { color: #e2c27e; }
-.cs-rule { height: 1px; border: 0; margin: 0 0 6px; background: linear-gradient(90deg, rgba(168,137,79,0), ${HAIR} 20%, ${HAIR} 80%, rgba(168,137,79,0)); }
+.cs-close svg { width: 30px; height: 30px; --cw: 2px; --aw: 0.9px; }
+.cs-close:active { color: #f0d48e; }
 
-/* a setting */
-.cs-row { padding: 14px 0 0; }
-.cs-label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px; }
-.cs-name { display: flex; align-items: center; gap: 10px; font: 600 12.5px/1 "CS Caps", Georgia, serif; letter-spacing: 0.2em; text-transform: uppercase; color: ${GOLD}; }
-.cs-name svg { width: 22px; height: 22px; flex: none; overflow: visible; }
-.cs-val { font-size: 18px; color: ${INK}; white-space: nowrap; }
-.cs-val i { font-style: normal; color: #c3bdb0; margin-left: 6px; }
-.cs-val i:empty { display: none; }
-.cs-slide { position: relative; height: 44px; margin: 0 -22px; --p: 0.5; }
-.cs-groove { position: absolute; left: 22px; right: 22px; top: 50%; height: 2px; margin-top: -1px; background: rgba(232,228,218,0.16); }
-.cs-groove::after { content: ""; position: absolute; left: 0; right: -1px; top: 6px; height: 4px;
-  background: repeating-linear-gradient(90deg, rgba(232,228,218,0.22) 0 1px, transparent 1px 25%); }
-.cs-fill { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p) * 100%); background: linear-gradient(90deg, #7d6638, ${GOLD}); }
+/* engraved rule with gilded lozenge terminals */
+.cs-rule { position: relative; height: 12px; margin: 6px 6px; }
+.cs-rule::before { content: ""; position: absolute; left: 10px; right: 10px; top: 5px; height: 1px;
+  background: linear-gradient(90deg, rgba(0,0,0,0.2), rgba(0,0,0,0.95) 12%, rgba(0,0,0,0.95) 88%, rgba(0,0,0,0.2));
+  box-shadow: 0 1px 0 rgba(255,232,190,0.14); }
+.cs-rule i { position: absolute; top: 2px; width: 7px; height: 7px; transform: rotate(45deg); background: linear-gradient(135deg, #e6c983, #8c6a2e);
+  box-shadow: inset 1px 1px 0 rgba(0,0,0,0.7), 1px 1px 0 rgba(255,232,190,0.2); }
+.cs-rule i:first-child { left: 0; } .cs-rule i:last-child { right: 0; }
+
+/* rows */
+.cs-row { padding: 4px 0 2px; }
+.cs-rowhead { display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.cs-roundel { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: ${GOLD};
+  background: radial-gradient(circle at 40% 35%, rgba(0,0,0,0.1), rgba(0,0,0,0.55)), ${METAL};
+  box-shadow: inset 1px 2px 3px rgba(0,0,0,0.9), 0 1px 0 rgba(255,232,190,0.16), 0 0 0 1px rgba(0,0,0,0.6); --cw: 1.9px; --aw: 0.85px; }
+.cs-roundel svg { width: 34px; height: 34px; overflow: visible; }
+.cs-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.cs-name { font: 600 12.5px/1 "CS Caps", Georgia, serif; letter-spacing: 0.24em; text-transform: uppercase; color: ${GOLD}; text-shadow: ${CUT}; }
+.cs-val { font-size: 18px; line-height: 1.1; color: ${INK}; text-shadow: 0 -1px 0 rgba(0,0,0,0.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-val i { font-style: normal; color: #bfb8a8; }
+.cs-val b { font: 600 12px/1 "CS Caps", Georgia, serif; letter-spacing: 0.18em; color: #d9bd7a; margin-right: 2px; }
+
+/* LIVE / SET: two small raised plates in a sunk slot */
+.cs-seg { flex: none; display: flex; padding: 3px; border-radius: 4px; background: rgba(0,0,0,0.45);
+  box-shadow: inset 1px 1px 3px rgba(0,0,0,0.9), 0 1px 0 rgba(255,232,190,0.14); }
+.cs-seg[hidden] { display: none; }
+.cs-seg button { min-width: 46px; height: 38px; margin: 0; padding: 0 8px; border: 0; border-radius: 3px; cursor: pointer; background: transparent; color: #8d8574;
+  font: 600 11.5px/1 "CS Caps", Georgia, serif; letter-spacing: 0.18em; text-indent: 0.18em; text-shadow: ${CUT}; -webkit-tap-highlight-color: transparent; }
+.cs-seg button.on { color: #f0d48e; background: linear-gradient(180deg, rgba(255,236,205,0.1), rgba(0,0,0,0.2)), ${METAL};
+  box-shadow: inset 1px 1px 0 rgba(255,240,215,0.28), inset -1px -1px 0 rgba(0,0,0,0.8), 0 1px 2px rgba(0,0,0,0.7); }
+
+/* the hour: a milled groove with gilded fill */
+.cs-track { display: flex; align-items: center; gap: 4px; margin: 2px -6px 0; }
+.cs-track[hidden] { display: none; }
+.cs-end { flex: none; width: 22px; height: 22px; color: ${GOLD}; --cw: 1.7px; --aw: 0.75px; }
+.cs-slide { position: relative; flex: 1; height: 44px; --p: 0.5; }
+.cs-groove { position: absolute; left: 22px; right: 22px; top: 50%; height: 8px; margin-top: -4px; border-radius: 4px; background: #07080a;
+  box-shadow: inset 0 2px 3px rgba(0,0,0,1), inset 0 -1px 0 rgba(255,232,190,0.1), 0 1px 0 rgba(255,232,190,0.18), 0 -1px 0 rgba(0,0,0,0.6); }
+.cs-groove::after { content: ""; position: absolute; left: 0; right: -1px; top: 13px; height: 5px;
+  background: linear-gradient(90deg, transparent calc(100% - 3px), rgba(0,0,0,0.95) calc(100% - 3px) calc(100% - 2px), rgba(255,232,190,0.16) calc(100% - 2px) calc(100% - 1px), transparent calc(100% - 1px)),
+    repeating-linear-gradient(90deg, rgba(0,0,0,0.95) 0 1px, rgba(255,232,190,0.16) 1px 2px, transparent 2px 12.5%); }
+.cs-fill { position: absolute; left: 2px; top: 2px; bottom: 2px; width: calc(var(--p) * (100% - 4px)); border-radius: 2px;
+  background: linear-gradient(180deg, #8a6a2c, #e2c47e 45%, #a7843f); box-shadow: inset 0 1px 0 rgba(0,0,0,0.6); }
 .cs-range { position: absolute; left: 0; top: 0; width: 100%; height: 44px; margin: 0; padding: 0; background: transparent;
   -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
 .cs-range:focus { outline: none; }
@@ -84,26 +139,38 @@ const CSS = `
 .cs-range::-moz-range-track { height: 44px; background: transparent; border: 0; }
 .cs-range::-webkit-slider-thumb { -webkit-appearance: none; width: 44px; height: 44px; border: 0; background: ${U("thumb.svg")} center / 44px 44px no-repeat; transition: transform 0.12s ease-out; }
 .cs-range::-moz-range-thumb { width: 44px; height: 44px; border: 0; background: ${U("thumb.svg")} center / 44px 44px no-repeat; }
-.cs-range:active::-webkit-slider-thumb { transform: scale(1.3); }
-.cs-range:focus-visible::-webkit-slider-thumb { transform: scale(1.3); }
+.cs-range:active::-webkit-slider-thumb, .cs-range:focus-visible::-webkit-slider-thumb { transform: scale(1.18); }
 
-/* the orders */
-.cs-acts { list-style: none; margin: 14px 0 2px; padding: 0; border-top: 1px solid rgba(168,137,79,0.22); }
-.cs-acts li + li { border-top: 1px solid rgba(168,137,79,0.22); }
-.cs-acts button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 50px; padding: 0 6px 0 2px; border: 0; background: transparent;
-  color: ${INK}; cursor: pointer; text-align: left; -webkit-tap-highlight-color: transparent; transition: background 0.12s, box-shadow 0.12s;
-  font: 600 13px/1.2 "CS Caps", Georgia, serif; letter-spacing: 0.16em; text-transform: uppercase; }
-.cs-acts button svg { width: 20px; height: 20px; flex: none; color: ${GOLD}; }
-.cs-acts button span { flex: 1; }
-.cs-acts button .cs-chev { width: 10px; height: 10px; color: rgba(176,146,90,0.7); }
-.cs-acts button:active, .cs-acts button.down { background: rgba(0,0,0,0.45); box-shadow: inset 2px 0 0 #e2c27e; }
-.cs-acts button:active svg, .cs-acts button.down svg { color: #e2c27e; }
-.cs-acts button:focus-visible { outline: 1px solid #e2c27e; outline-offset: -1px; }
+/* looks */
+.cs-looks[hidden] { display: none; }
+.cs-looks .cs-name { display: block; margin: 2px 0 10px; }
+.cs-lkrow { display: flex; gap: 8px; overflow-x: auto; margin: 0 -22px; padding: 2px 22px 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.cs-lkrow::-webkit-scrollbar { display: none; }
+.cs-lk { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 3px; cursor: pointer; color: #cdbf9c; -webkit-tap-highlight-color: transparent;
+  font: 600 12px/1 "CS Caps", Georgia, serif; letter-spacing: 0.16em; text-transform: uppercase; text-shadow: ${CUT};
+  background: linear-gradient(180deg, rgba(255,236,205,0.08), rgba(0,0,0,0.25)), ${METAL}, #1a1d22;
+  box-shadow: inset 1px 1px 0 rgba(255,240,215,0.22), inset -1px -1px 0 rgba(0,0,0,0.85), 0 2px 3px rgba(0,0,0,0.6); }
+.cs-lk.on { color: #f3d891; box-shadow: inset 0 0 0 1px rgba(201,169,100,0.85), inset 1px 2px 4px rgba(0,0,0,0.7), 0 1px 0 rgba(255,232,190,0.16); }
+.cs-lk:active { box-shadow: inset 1px 2px 4px rgba(0,0,0,0.9), 0 1px 0 rgba(255,232,190,0.14); }
+
+/* the three plates */
+.cs-acts { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.cs-acts button { width: 100%; min-height: 78px; padding: 10px 4px 9px; border: 0; border-radius: 3px; cursor: pointer; color: ${GOLD};
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; -webkit-tap-highlight-color: transparent;
+  background: linear-gradient(180deg, rgba(255,236,205,0.09), rgba(0,0,0,0.28)), ${METAL}, #1b1e23;
+  box-shadow: inset 1px 1px 0 rgba(255,240,215,0.26), inset -1px -1px 0 rgba(0,0,0,0.85), 0 0 0 1px rgba(0,0,0,0.55), 0 3px 4px rgba(0,0,0,0.6);
+  transition: transform 0.07s, box-shadow 0.07s, color 0.07s; font: inherit; }
+.cs-acts svg { width: 28px; height: 28px; --cw: 2px; --aw: 0.95px; overflow: visible; }
+.cs-acts span { font: 600 12px/1 "CS Caps", Georgia, serif; letter-spacing: 0.17em; text-indent: 0.17em; color: ${INK}; text-shadow: ${CUT}; white-space: nowrap; }
+.cs-acts button:active, .cs-acts button.down { transform: translateY(1px); color: #f6dc98;
+  box-shadow: inset 1px 2px 5px rgba(0,0,0,0.95), inset -1px -1px 0 rgba(255,240,215,0.12), 0 0 0 1px rgba(0,0,0,0.55), 0 1px 0 rgba(255,232,190,0.12); }
+.cs-acts button:focus-visible, .cs-lk:focus-visible, .cs-seg button:focus-visible { outline: 1px solid #f0d48e; outline-offset: 1px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .cs-sheet, .cs-sheet.on { transform: none; transition: opacity 0.15s, visibility 0s linear 0.15s; }
-  .cs-sheet.on { transition: opacity 0.15s, visibility 0s; }
+  .cs-sheet, .cs-sheet.on { transform: none; }
+  .cs-sheet { transition: opacity 0.15s, visibility 0s linear 0.15s; } .cs-sheet.on { transition: opacity 0.15s, visibility 0s; }
   .cs-tab, .cs-tab.off { transform: none; }
+  .cs-glint { animation: none; }
 }
 `;
 
@@ -119,34 +186,62 @@ function addStyles() {
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 const svg = (markup) => { const t = document.createElement("template"); t.innerHTML = markup.trim().replace(/>\s+</g, "><"); return t.content.firstChild; };
-const line = (inner, box = 24) => `<svg viewBox="0 0 ${box} ${box}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+/// One engraved cut: catch-light, groove, gold inlay.
+const cut = (d, cls = "") => `<path class="e-hi ${cls}" d="${d}"/><path class="e-cut ${cls}" d="${d}"/><path class="e-au ${cls}" d="${d}"/>`;
+const eng = (inner, box = 24) => `<svg class="eng" viewBox="0 0 ${box} ${box}" aria-hidden="true">${inner}</svg>`;
 
 // ---- marks ----
 
-// The sigil: a dark heater shield, a tower over crossed swords in one engraved gold line.
-const SIGIL = `<svg viewBox="0 0 56 64" aria-hidden="true"><defs>
-  <linearGradient id="sgF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1f26"/><stop offset="1" stop-color="#0a0c0f"/></linearGradient></defs>
-  <path class="cs-edge" d="M4 4H52V27C52 45 40 55 28 61C16 55 4 45 4 27Z" fill="url(#sgF)" stroke="#a8894f" stroke-width="1.2"/>
-  <path d="M8.5 8.5H47.5V27C47.5 42 37.5 50.5 28 55.6C18.5 50.5 8.5 42 8.5 27Z" fill="none" stroke="#a8894f" stroke-opacity="0.4" stroke-width="0.7"/>
-  <g fill="none" stroke="#c4a669" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M15 15L41 45M41 15L15 45"/><path d="M37.6 46.6L44.6 39.6M18.4 46.6L11.4 39.6"/>
-    <path d="M22 45V25.5H20V19.5H23.4V22H26.2V19.5H29.8V22H32.6V19.5H36V25.5H34V45Z" fill="#12151a"/>
-    <path d="M20 25.5H36M25.6 45V40.4A2.4 2.4 0 0 1 30.4 40.4V45M28 29.5V33.5"/>
-  </g>
-  <path d="M8 6.2H48" stroke="#fff" stroke-opacity="0.08" stroke-width="1"/>
+// Foliate scroll for the top-left corner (mirrored into the others).
+const ORN = eng([
+  "M5 56C5 35 8 19 19 11C28 5 41 4 56 5",
+  "M19 11C25 17 25 26 18.5 27C13.5 28 11.5 23 14.5 20.5C16.5 18.8 19.5 19.8 19.5 22",
+  "M8.5 35C14.5 33 19 37 17.5 44C13 42.5 9.8 39.6 8.5 35Z",
+  "M35 6.5C34 12.5 38 16.5 44.5 15.5C42.8 11.5 39.6 8.5 35 6.5Z",
+  "M5 56C9 50 10 47 9.5 44M56 5C50 9 47 10 44 9.5",
+].map((d) => cut(d)).join("") + `<circle class="e-dot" cx="27.5" cy="16" r="1.3"/><circle class="e-dot" cx="13.5" cy="30.5" r="1.3"/>`, 58);
+
+const TOWER = [
+  "M15 15L41 45M41 15L15 45", "M37.6 46.6L44.6 39.6M18.4 46.6L11.4 39.6",
+  "M22 45V25.5H20V19.5H23.4V22H26.2V19.5H29.8V22H32.6V19.5H36V25.5H34V45Z",
+  "M20 25.5H36M25.6 45V40.4A2.4 2.4 0 0 1 30.4 40.4V45M28 29.5V33.5",
+];
+
+/// A forged shield boss: chamfered rim lit from the upper left, sunk field, engraved gilded emblem.
+const shield = (id, w, h, glint) => {
+  const S = "M4 4H52V27C52 45 40 55 28 61C16 55 4 45 4 27Z";
+  const I = "M9 9H47V27C47 41.5 37.5 50 28 55.3C18.5 50 9 41.5 9 27Z";
+  return `<svg class="eng" viewBox="0 0 56 64" width="${w}" height="${h}" aria-hidden="true"><defs>
+  <linearGradient id="${id}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8e8f91"/><stop offset="0.35" stop-color="#3a3d43"/><stop offset="1" stop-color="#0e0f12"/></linearGradient>
+  <linearGradient id="${id}f" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#23272e"/><stop offset="1" stop-color="#0b0c0f"/></linearGradient>
+  <radialGradient id="${id}p" cx="0.5" cy="0.45" r="0.6"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#1a0f06" stop-opacity="0.65"/></radialGradient>
+  <pattern id="${id}m" width="96" height="96" patternUnits="userSpaceOnUse"><image href="${BASE}ui/metal.webp" width="96" height="96"/></pattern>
+  <clipPath id="${id}c"><path d="${S}"/></clipPath></defs>
+  <path d="${S}" fill="url(#${id}r)" stroke="#050607" stroke-width="1"/>
+  <path d="${S}" fill="url(#${id}m)" opacity="0.45"/>
+  <path class="cs-rimhi" d="M4.6 27V4.6H51.4" fill="none" stroke="#f3e6cc" stroke-width="0.9"/>
+  <path d="${I}" fill="url(#${id}f)"/><path d="${I}" fill="url(#${id}m)" opacity="0.6"/>
+  <path d="${I}" fill="none" stroke="#000" stroke-width="1.4" stroke-opacity="0.9"/>
+  <path d="M47.6 27C47.6 42 38 50.6 28 56" fill="none" stroke="#f3e6cc" stroke-opacity="0.22" stroke-width="0.8"/>
+  <g class="cs-em">${TOWER.map((d) => cut(d)).join("")}</g>
+  <path d="${I}" fill="url(#${id}p)"/>
+  ${glint ? `<g clip-path="url(#${id}c)"><rect class="cs-glint" x="18" y="-6" width="9" height="80" fill="#fff4dc" opacity="0.16"/></g>` : ""}
 </svg>`;
+};
 
-const CLOSE = line(`<path d="M5 5L19 19M19 5L5 19"/>`);
-const CHEV = line(`<path d="M8 4L16 12L8 20"/>`);
+const CLOSE = eng(`<circle cx="12" cy="12" r="10.5" class="e-cut"/>` + cut("M8 8L16 16M16 8L8 16"));
 
-const SUN = line(`<path d="M1.5 18.5H22.5"/><path d="M3.5 18.5A8.5 8.5 0 0 1 20.5 18.5" stroke-opacity="0.35" stroke-dasharray="1 2.2"/>
-  <circle class="cs-sun" cx="12" cy="10" r="2.6"/>`);
-const WIND = line(`<path d="M5 2.5V21.5"/><path class="cs-pen" d=""/>`);
+// Sky roundel: horizon, a dotted arc, the sun on it (moved by the hour), a cloud when it's grey.
+const SKY = eng(`${cut("M2 19H22")}<path class="e-cut" d="M4 19A8 8 0 0 1 20 19" stroke-dasharray="0.8 2.2"/>
+  <g class="cs-sun">${cut("M0 -2.8A2.8 2.8 0 1 1 0 2.8A2.8 2.8 0 1 1 0 -2.8")}</g>
+  <g class="cs-cloud">${cut("M8 16.5H17.5A2.6 2.6 0 0 0 17 11.4A3.6 3.6 0 0 0 10.2 12A2.3 2.3 0 0 0 8 16.5Z")}</g>`);
+const LOW = eng(cut("M3 15H21") + cut("M7 15A5 5 0 0 1 17 15"));
+const HIGH = eng(cut("M12 8.5A3.5 3.5 0 1 1 12 15.5A3.5 3.5 0 1 1 12 8.5") + cut("M12 3V5M12 19V21M3 12H5M19 12H21M5.6 5.6L7 7M17 17L18.4 18.4M5.6 18.4L7 17M17 7L18.4 5.6"));
 
 const ICONS = {
-  home: line(`<circle cx="12" cy="12" r="9"/><path d="M12 5.5L14.2 12L12 18.5L9.8 12Z"/><path d="M12 1.5V3M12 21V22.5M1.5 12H3M21 12H22.5" stroke-opacity="0.6"/>`),
-  top: line(`<path d="M2.5 8C5.5 3.8 18.5 3.8 21.5 8C18.5 12.2 5.5 12.2 2.5 8Z"/><circle cx="12" cy="8" r="2"/><path d="M4 17.5L12 14L20 17.5L12 21Z"/><path d="M12 11.5V13" stroke-opacity="0.6"/>`),
-  town: line(`<path d="M3 6L9 4L15 6L21 4V18L15 20L9 18L3 20Z"/><path d="M9 4V18M15 6V20"/>`),
+  home: eng(cut("M12 3A9 9 0 1 1 12 21A9 9 0 1 1 12 3") + cut("M12 6L14.2 12L12 18L9.8 12Z") + cut("M12 1V2.2M12 21.8V23M1 12H2.2M21.8 12H23")),
+  top: eng(cut("M2.5 8C5.5 3.8 18.5 3.8 21.5 8C18.5 12.2 5.5 12.2 2.5 8Z") + cut("M12 6A2 2 0 1 1 12 10A2 2 0 1 1 12 6") + cut("M4 17.5L12 14L20 17.5L12 21Z") + cut("M12 12V13")),
+  town: eng(cut("M3 6L9 4L15 6L21 4V18L15 20L9 18L3 20Z") + cut("M9 4V18M15 6V20")),
 };
 
 /// Hours shown for a sun height (degrees): a rough late-summer evening, for the label only.
@@ -156,91 +251,152 @@ const hourOf = (deg) => {
   const word = deg < 8 ? "near sunset" : deg < 25 ? "evening" : deg < 40 ? "afternoon" : "midday";
   return [`${((H + 11) % 12) + 1}:${String(M).padStart(2, "0")}`, word];
 };
-const windWord = (v) => (v < 0.2 ? "still" : v < 0.8 ? "a breath" : v < 1.4 ? "a breeze" : v < 2 ? "fresh" : "a gale");
+const clock = (t) => {
+  let h, m;
+  if (typeof t === "number") { h = Math.floor(t / 60) % 24; m = Math.floor(t % 60); } else { const d = new Date(t ?? Date.now()); h = d.getHours(); m = d.getMinutes(); }
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+};
+const weatherWord = (w = {}) => {
+  const r = w.rain ?? 0;
+  switch (w.state) {
+    case "clear": return "clear";
+    case "partly": return "partly cloudy";
+    case "overcast": return "overcast";
+    case "fog": return "fog";
+    case "drizzle": return "drizzle";
+    case "rain": return r > 0.7 ? "heavy rain" : r < 0.3 ? "light rain" : "rain";
+    case "storm": return "thunderstorm";
+    case "snow": return "snow";
+    default: return "";
+  }
+};
 
-export function makeSheet({ onHome, onTop, onTown, onWind, onSun, sun = 22, wind = 1 }) {
+export function makeSheet({ onHome, onTop, onTown, onWind, onSun, sun = 22, wind = 1 }) { // eslint-disable-line no-unused-vars
   addStyles();
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const api = () => (typeof window !== "undefined" ? window.__corner : null);
 
   const tab = el("button", "cs-tab");
-  tab.setAttribute("aria-haspopup", "dialog"); tab.setAttribute("aria-label", "The Corner: hour, wind and views");
-  tab.append(svg(SIGIL), el("span", "cs-vh", "The Corner"));
+  tab.setAttribute("aria-haspopup", "dialog"); tab.setAttribute("aria-label", "The Corner: sky, looks and views");
+  tab.append(svg(shield("sgA", 60, 68, !still)), el("span", "cs-vh", "The Corner"));
 
   const shade = el("div", "cs-shade");
   const sheet = el("div", "cs-sheet");
   sheet.setAttribute("role", "dialog"); sheet.setAttribute("aria-label", "The corner");
-  const frame = el("div", "cs-frame");
+  const frame = el("div", "cs-frame"), plate = el("div", "cs-plate");
+  for (const c of ["tl", "tr"]) { const o = svg(ORN); o.classList.add("cs-orn", c); plate.append(o); }
+  const crest = svg(shield("sgB", 64, 70, false)); crest.classList.add("cs-crest");
+
   const head = el("div", "cs-head");
   const close = el("button", "cs-close"); close.setAttribute("aria-label", "Close"); close.append(svg(CLOSE));
   head.append(el("h2", "cs-title", "The Corner"), close);
+  const rule = () => { const r = el("div", "cs-rule"); r.append(el("i"), el("i")); return r; };
 
-  const control = (label, icon, min, max, step, value, read, on) => {
-    const row = el("div", "cs-row"), lab = el("div", "cs-label"), name = el("span", "cs-name"), val = el("span", "cs-val");
-    name.append(icon, document.createTextNode(label));
-    const big = document.createTextNode(""), small = el("i"); val.append(big, small);
-    const slide = el("div", "cs-slide"), groove = el("div", "cs-groove"); groove.append(el("div", "cs-fill"));
-    const input = el("input", "cs-range"); Object.assign(input, { type: "range", min, max, step, value });
-    input.setAttribute("aria-label", label);
-    const show = () => {
-      const v = +input.value, [a, b] = read(v);
-      big.textContent = a; small.textContent = b || "";
-      slide.style.setProperty("--p", ((v - min) / (max - min)).toFixed(4));
-      input.setAttribute("aria-valuetext", b ? `${a} ${b}` : a);
-    };
-    input.addEventListener("input", () => { show(); on(+input.value); });
-    show();
-    slide.append(groove, input); lab.append(name, val); row.append(lab, slide);
-    return { row, input };
+  // ---- sky ----
+  const sky = el("div", "cs-row"), sh = el("div", "cs-rowhead"), roundel = el("div", "cs-roundel"), skyIcon = svg(SKY);
+  roundel.append(skyIcon);
+  const sunG = skyIcon.querySelector(".cs-sun"), cloudG = skyIcon.querySelector(".cs-cloud");
+  const txt = el("div", "cs-txt"), val = el("div", "cs-val");
+  txt.append(el("span", "cs-name", "Sky"), val);
+  const seg = el("div", "cs-seg"), bLive = el("button", "", "Live"), bSet = el("button", "", "Set");
+  bLive.setAttribute("aria-label", "Live sky: real local time and weather"); bSet.setAttribute("aria-label", "Set the hour by hand");
+  seg.append(bLive, bSet); seg.hidden = true;
+  sh.append(roundel, txt, seg);
+
+  const track = el("div", "cs-track"), slide = el("div", "cs-slide"), groove = el("div", "cs-groove"); groove.append(el("div", "cs-fill"));
+  const input = el("input", "cs-range"); Object.assign(input, { type: "range", min: 4, max: 50, step: 1, value: sun });
+  input.setAttribute("aria-label", "Hour");
+  slide.append(groove, input);
+  const lo = svg(LOW), hi = svg(HIGH); lo.classList.add("cs-end"); hi.classList.add("cs-end");
+  track.append(lo, slide, hi);
+  sky.append(sh, track);
+
+  const placeSun = (el) => {
+    const a = Math.max(0, Math.min(1, el / 50)) * Math.PI / 2;
+    sunG.setAttribute("transform", `translate(${(12 + 8 * Math.cos(a)).toFixed(2)} ${(19 - 8 * Math.sin(a)).toFixed(2)})`);
+  };
+  let mode = "set"; // "live" when the scene's live sky is on
+  const showSet = () => {
+    const v = +input.value, [a, b] = hourOf(v);
+    val.replaceChildren(document.createTextNode(`${a} `), el("i", "", b));
+    slide.style.setProperty("--p", ((v - 4) / 46).toFixed(4));
+    input.setAttribute("aria-valuetext", `${a} ${b}`);
+    placeSun(v); cloudG.style.display = "none";
+  };
+  const refreshSky = () => {
+    const A = api(), has = !!(A && typeof A.live === "function");
+    seg.hidden = !has;
+    let L = null;
+    if (has) { try { L = A.live(); } catch { L = null; } }
+    mode = L && L.on ? "live" : "set";
+    bLive.classList.toggle("on", mode === "live"); bSet.classList.toggle("on", mode === "set");
+    bLive.setAttribute("aria-pressed", mode === "live"); bSet.setAttribute("aria-pressed", mode === "set");
+    track.hidden = mode === "live";
+    if (mode === "live") {
+      const w = weatherWord(L.weather);
+      val.replaceChildren(document.createTextNode(clock(L.time)), el("i", "", w ? ` · ${w}` : ""));
+      placeSun(L.sun && Number.isFinite(L.sun.el) ? L.sun.el : 20);
+      const grey = L.weather && (L.weather.cloud ?? 0) > 0.55;
+      cloudG.style.display = grey ? "" : "none";
+    } else {
+      if (L && L.sun && Number.isFinite(L.sun.el) && document.activeElement !== input) input.value = Math.max(4, Math.min(50, Math.round(L.sun.el)));
+      showSet();
+    }
+  };
+  input.addEventListener("input", () => {
+    const A = api();
+    if (mode === "live" && A && typeof A.live === "function") { try { A.live(false); } catch {} mode = "set"; bLive.classList.remove("on"); bSet.classList.add("on"); }
+    showSet(); onSun && onSun(+input.value);
+  });
+  bLive.addEventListener("click", () => { const A = api(); if (A && A.live) { try { A.live(true); } catch {} } refreshSky(); });
+  bSet.addEventListener("click", () => { const A = api(); if (A && A.live) { try { A.live(false); } catch {} } refreshSky(); });
+  showSet();
+
+  // ---- looks ----
+  const looks = el("div", "cs-row cs-looks"), lkrow = el("div", "cs-lkrow");
+  looks.append(el("span", "cs-name", "Look"), lkrow); looks.hidden = true;
+  const lookRule = rule(); lookRule.hidden = true;
+  const refreshLooks = () => {
+    const A = api(), has = !!(A && typeof A.looks === "function");
+    let list = [];
+    if (has) { try { list = A.looks() || []; } catch { list = []; } }
+    looks.hidden = lookRule.hidden = !list.length;
+    if (!list.length) return;
+    let cur = null; try { cur = typeof A.look === "function" ? A.look() : null; } catch {}
+    if (cur && typeof cur === "object") cur = cur.id;
+    lkrow.replaceChildren(...list.map((l) => {
+      const b = el("button", "cs-lk", l.name || l.id);
+      b.classList.toggle("on", l.id === cur); b.setAttribute("aria-pressed", l.id === cur);
+      b.addEventListener("click", () => { try { A.look(l.id); } catch {} refreshLooks(); });
+      return b;
+    }));
   };
 
-  const sunIcon = svg(SUN), sunDot = sunIcon.querySelector(".cs-sun");
-  const placeSun = (v) => { const a = Math.min(1, v / 50) * Math.PI / 2; sunDot.setAttribute("cx", (12 + 8.5 * Math.cos(a)).toFixed(2)); sunDot.setAttribute("cy", (18.5 - 8.5 * Math.sin(a)).toFixed(2)); };
-  const hour = control("Hour", sunIcon, 4, 50, 1, sun, hourOf, (v) => { placeSun(v); onSun && onSun(v); });
-  placeSun(+hour.input.value);
-
-  const windIcon = svg(WIND), pen = windIcon.querySelector(".cs-pen");
-  let windNow = +wind;
-  const windCtl = control("Wind", windIcon, 0, 2.5, 0.05, wind, (v) => [windWord(v)], (v) => { windNow = v; drawPen(); onWind && onWind(v); });
-
-  /// The pennant: hangs along the staff in still air, lifts and sways as the wind rises.
-  function drawPen(t = performance.now() / 1000) {
-    const w = Math.min(windNow, 2.5), droop = (72 * Math.pow(Math.max(0, 1 - w / 1.2), 1.3) + 4) * Math.PI / 180;
-    const amp = 0.25 + w * 0.55, L = 14 - Math.max(0, 1 - w) * 3, c = Math.cos(droop), s = Math.sin(droop), ox = 5, oy = 4;
-    const P = (x, y) => `${(ox + x * c - y * s).toFixed(2)} ${(oy + x * s + y * c).toFixed(2)}`;
-    const top = [], bot = [];
-    for (let i = 0; i <= 6; i++) {
-      const u = i / 6, x = u * L, wave = still ? 0 : amp * u * Math.sin(u * 6 - t * (2 + w * 4)), half = 3 * (1 - u);
-      top.push(P(x, wave - half + 3)); bot.push(P(x, wave + half + 3));
-    }
-    pen.setAttribute("d", `M${top.join(" L")} L${bot.reverse().slice(1).join(" L")}`);
-  }
-  drawPen(0);
-  let raf = 0;
-  const loop = () => { drawPen(); raf = requestAnimationFrame(loop); };
-
+  // ---- the three plates ----
   const acts = el("ul", "cs-acts");
-  const act = (text, icon, fn) => {
+  const act = (label, full, icon, fn) => {
     const li = el("li"), b = el("button");
-    const chev = svg(CHEV); chev.classList.add("cs-chev");
-    b.append(svg(ICONS[icon]), el("span", "", text), chev);
+    b.setAttribute("aria-label", full);
+    b.append(svg(ICONS[icon]), el("span", "", label));
     b.addEventListener("click", () => { open(false); fn && fn(); });
     li.append(b); acts.append(li);
   };
-  act("Return to the first view", "home", onHome);
-  act("Look straight down", "top", onTop);
-  act("Open the whole town", "town", onTown);
+  act("First view", "Return to the first view", "home", onHome);
+  act("From above", "Look straight down", "top", onTop);
+  act("Whole town", "Open the whole town", "town", onTown);
 
-  frame.append(head, el("hr", "cs-rule"), hour.row, windCtl.row, acts);
+  plate.append(head, rule(), sky, lookRule, looks, rule(), acts);
+  frame.append(plate, crest);
   sheet.append(frame);
   document.body.append(shade, sheet, tab);
 
-  let isOpen = false;
+  let isOpen = false, poll = 0;
   function open(on = !isOpen) {
     isOpen = !!on;
     sheet.classList.toggle("on", isOpen); shade.classList.toggle("on", isOpen);
     tab.classList.toggle("off", isOpen);
-    cancelAnimationFrame(raf); raf = 0;
-    if (isOpen && !still) raf = requestAnimationFrame(loop);
+    clearInterval(poll); poll = 0;
+    if (isOpen) { refreshSky(); refreshLooks(); poll = setInterval(() => { if (mode === "live") refreshSky(); }, 4000); }
     return isOpen;
   }
   tab.addEventListener("pointerdown", () => tab.classList.add("down"));
