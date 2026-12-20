@@ -98,7 +98,9 @@ async function run(label, { width, height, touch }) {
   const bs = await T((id) => window.__town.screenOf(id), keep.id);
   await tap(bs[0], bs[1]);
   const again = await T(() => window.__town.chosen());
-  if (again?.id === keep.id) { await page.locator('[data-act="delete"]').click(); await page.waitForFunction((id) => window.__town.edits().objects[id]?.del === true, keep.id, { timeout: 20000 }).catch(() => {}); }
+  // (The click starts no navigation; with software drawing at a frame or two a second, waiting
+  // for one only times out. The check below still requires the building to be gone.)
+  if (again?.id === keep.id) { await page.locator('[data-act="delete"]').click({ noWaitAfter: true, timeout: 90000 }); await page.waitForFunction((id) => window.__town.edits().objects[id]?.del === true, keep.id, { timeout: 60000 }).catch(() => {}); }
   check(`${label}: delete removes a building`, again?.id === keep.id && (await T(() => window.__town.edits())).objects[keep.id]?.del === true, JSON.stringify(again));
   // Undo brings the building back, redo takes it away again; a world copied out and pasted back
   // in comes back the same.
