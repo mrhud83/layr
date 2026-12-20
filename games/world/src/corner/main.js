@@ -14,6 +14,7 @@ import { loadTrees, buildTrees } from "./trees.js";
 import { Post } from "./post.js";
 import { buildCorner } from "./world.js";
 import { makeSheet } from "./sheet.js";
+import { LOOKS } from "./looks.js";
 
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -76,6 +77,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const warm = new THREE.Color(1.0, 0.62, 0.34), day = new THREE.Color(1.0, 0.93, 0.84);
   /// The hour, as the sun's height in degrees: colour and strength follow it (low = deep gold).
   function setSun(el) {
+    if (look === "raid") el = 34; else if (look === "winter") el = Math.min(el, 10);
     const e = THREE.MathUtils.degToRad(el);
     sunDir.set(Math.sin(sunAz) * Math.cos(e), Math.sin(e), -Math.cos(sunAz) * Math.cos(e)).normalize();
     const k = THREE.MathUtils.smoothstep(el, 6, 45);
@@ -98,19 +100,61 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
       A.uMist.value = THREE.MathUtils.smoothstep(18 - el, 0, 12) * +(q.get("mist") || 1);
       skyFog.copy(A.uFogC.value);
     }
+    skyMode.value = look === "raid" ? 1 : look === "winter" ? 2 : 0;
+    if (look === "raid") {
+      // the moon: cool, weak, from high; the sky dark; windows lit; a thin mist on the ground
+      sun.color.setRGB(0.55, 0.68, 1.0); sun.intensity = 1.9;
+      three.environmentIntensity = 0.11;
+      bounce.intensity = 0;
+      U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity); U.uNight.value = 1;
+      if (post) {
+        const A = post.air;
+        A.uSunC.value.setRGB(0.06, 0.08, 0.14); A.uFogC.value.setRGB(0.028, 0.04, 0.075);
+        A.uFogD.value = 0.0028; A.uFogH.value = 26; A.uMist.value = 0.7;
+        skyFog.copy(A.uFogC.value);
+      }
+    } else if (look === "winter") {
+      // a low pale sun through cold air, a white sky, a breath of frost in the haze
+      sun.color.setRGB(1.0, 0.9, 0.78); sun.intensity = sunI * 0.85;
+      three.environmentIntensity = envI * 1.05;
+      bounce.color.setRGB(0.8, 0.86, 1.0); bounce.intensity = sun.intensity * 0.22;
+      U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
+      if (post) {
+        const A = post.air;
+        A.uSunC.value.setRGB(0.95, 0.85, 0.72); A.uFogC.value.setRGB(0.6, 0.66, 0.76);
+        A.uFogD.value = 0.0026; A.uFogH.value = 30; A.uMist.value = 0.45;
+        skyFog.copy(A.uFogC.value);
+      }
+    }
   }
   let sunEl = +(q.get("sunel") || 18);
+  // the look (looks.js): from the address, else the last one chosen
+  const lookIds = LOOKS.map((l) => l.id);
+  let look = "true";
+  try { look = localStorage.getItem("corner.look") || "true"; } catch { /* private mode */ }
+  if (q.has("look")) look = q.get("look");
+  if (!lookIds.includes(look)) look = "true";
+  const skyMode = { value: 0 };
 
   // the sky itself: the photograph, drawn behind everything
   dome.colorSpace = THREE.SRGBColorSpace;
   const skyMat = new THREE.ShaderMaterial({
-    uniforms: { tSky: { value: dome }, uRot: { value: hdrAz - wantAz }, uFog: { value: skyFog } },
+    uniforms: { tSky: { value: dome }, uRot: { value: hdrAz - wantAz }, uFog: { value: skyFog }, uMode: skyMode },
     vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`,
-    fragmentShader: `uniform sampler2D tSky; uniform float uRot; uniform vec3 uFog; varying vec3 vDir;
+    fragmentShader: `uniform sampler2D tSky; uniform float uRot, uMode; uniform vec3 uFog; varying vec3 vDir;
+      float hs(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main(){ vec3 d = normalize(vDir); float c = cos(uRot), s = sin(uRot); d = vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
         float u = atan(d.z, d.x) / 6.28318 + 0.5, v = asin(clamp(d.y, -1.0, 1.0)) / 3.14159 + 0.5;
         float tv = (1.0 - v) / 0.53;
         vec3 col = texture2D(tSky, vec2(u, 1.0 - clamp(tv, 0.0, 1.0))).rgb * 2.0;
+        if (uMode > 1.5) { float g = dot(col, vec3(0.3, 0.59, 0.11)); col = mix(col, vec3(g) * vec3(0.95, 0.98, 1.05) * 1.1, 0.75); }
+        else if (uMode > 0.5) {
+          // night: deep blue going black overhead, stars, a glow low where the moon is
+          col = mix(vec3(0.03, 0.045, 0.085), vec3(0.004, 0.007, 0.018), smoothstep(0.0, 0.7, d.y));
+          vec2 sp = vec2(u * 900.0, v * 300.0); vec2 cell = floor(sp); float st = hs(cell);
+          float tw = step(0.985, st) * smoothstep(0.35, 0.0, length(fract(sp) - 0.5)) * (0.6 + 0.4 * hs(cell + 3.1));
+          col += vec3(0.85, 0.9, 1.0) * tw * 1.6 * smoothstep(0.02, 0.2, d.y);
+        }
         col = mix(col, uFog * 1.4, smoothstep(0.08, -0.02, d.y));
         gl_FragColor = vec4(col, 1.0); }`,
     side: THREE.BackSide, depthWrite: false,
@@ -147,6 +191,15 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   // ---- size and drawing ----
   post = new Post(renderer, { samples: 4, phone });
   post.air.uFogBase.value = hAt(0, 0);
+  // torches by the doors nearest the first view, for the night look
+  {
+    const picked = [];
+    const ds = [...world.doors].sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y));
+    for (const d of ds) { if (picked.length >= 8) break; if (picked.some((p) => Math.hypot(p.x - d.x, p.y - d.y) < 9)) continue; picked.push(d); }
+    picked.forEach((d, i) => post.finalMat.uniforms.uTorch.value[i].set(d.x + d.nx * 0.45 + d.ex * 0.9, hAt(d.x, d.y) + 2.3, -(d.y + d.ny * 0.45 + d.ey * 0.9), 26));
+    post.finalMat.uniforms.uTorchN.value = picked.length;
+  }
+  post.setLook(look);
   setSun(sunEl);
   post.finalMat.uniforms.uExposure.value = +(q.get("exp") || 1.0);
   const W = () => (shot ? +q.get("w") : innerWidth), H = () => (shot ? +q.get("h") : innerHeight);
@@ -191,6 +244,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     skyMesh.position.copy(camera.position);
     renderer.info.reset();
     sunFar.copy(camera.position).addScaledVector(sunDir, 4000);
+    post.focus = now.dist;
     post.render(three, camera, t, sunFar);
     stats = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries };
   }
@@ -267,6 +321,15 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     view: () => ({ ...now }),
     sunAz(rel) { sunAz = THREE.MathUtils.degToRad(view0.heading + rel); wantAz = Math.atan2(-Math.cos(sunAz), Math.sin(sunAz)); three.environmentRotation.set(0, hdrAz - wantAz, 0); skyMat.uniforms.uRot.value = hdrAz - wantAz; setSun(sunEl); fitShadow(true); return true; },
     sun(el) { sunEl = el; setSun(el); fitShadow(true); return true; },
+    looks: () => LOOKS.map((l) => ({ ...l })),
+    look(id) {
+      if (id === undefined) return look;
+      if (!lookIds.includes(id)) return false;
+      look = id; post.setLook(id);
+      try { localStorage.setItem("corner.look", id); } catch { /* private mode */ }
+      setSun(sunEl); fitShadow(true); if (shot) draw();
+      return true;
+    },
   };
   window.__town = { ready: true, stats: () => window.__corner.stats(), draw: () => draw() };
 }

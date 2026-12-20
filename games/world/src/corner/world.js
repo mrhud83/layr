@@ -135,7 +135,7 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
     return ch;
   }
   return {
-    group, update, clear, view: firstView(scene),
+    group, update, clear, view: firstView(scene), doors: houses.doors || [],
     stats: () => ({ trees: nearSpots, farTrees: spots.length - nearSpots, farHouses: farWalls.length, treeTris: trees.triangles(), houses: walls.length, ...houses.stats(), ...props.stats(), ...plants.stats(), ...(life ? life.stats() : {}) }),
   };
 }
