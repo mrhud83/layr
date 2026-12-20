@@ -1,0 +1,47 @@
+name: Deploy territory preview to GitHub Pages
+# Publishes the site as main's prototype (unchanged, at the root) plus the territory page at
+# /territory/. Only committed code and the public Old Town sample are included.
+on:
+  push:
+    branches: [claude/trusting-ramanujan-uhcx4c]
+    paths:
+      - "games/world/src/**"
+      - "games/world/art/real/**"
+      - "games/world/data/old-town.json"
+      - "games/world/tools/territory-site.mjs"
+      - ".github/workflows/territory-pages.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: layr-preview
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main-site
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --omit=optional || npm install
+        working-directory: games/world
+      - run: |
+          mkdir -p site
+          cp -r main-site/prototype/. site/
+          node games/world/tools/territory-site.mjs site/territory
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
