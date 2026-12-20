@@ -19,10 +19,13 @@ export async function loadHouseArt(base) {
 }
 
 // ---- a growing mesh for one material: positions in the corner's frame (x east, y north, z up) ----
-class Mesh {
-  constructor() { this.p = []; this.n = []; this.uv = []; this.c = []; this.i = []; this.b = []; this.cb = -1e4; }
+// (exported for edit-geo.js; Mesh.cu tags each vertex with the unit being built - a house, the
+// church or a piece of clutter - kept in geometry.userData.unit so the editor can lift one out)
+export class Mesh {
+  static cu = -1;
+  constructor() { this.p = []; this.n = []; this.uv = []; this.c = []; this.i = []; this.b = []; this.u = []; this.cb = -1e4; }
   // cb: the ground height at the house being built (for damp rising from the ground in the shader)
-  v(x, y, z, nx, ny, nz, u, w, c) { this.p.push(x, z, -y); this.n.push(nx, nz, -ny); this.uv.push(u, w); this.c.push(c[0], c[1], c[2], c[3] ?? 1); this.b.push(this.cb); return this.p.length / 3 - 1; }
+  v(x, y, z, nx, ny, nz, u, w, c) { this.p.push(x, z, -y); this.n.push(nx, nz, -ny); this.uv.push(u, w); this.c.push(c[0], c[1], c[2], c[3] ?? 1); this.b.push(this.cb); this.u.push(Mesh.cu); return this.p.length / 3 - 1; }
   /// quad a-b-c-d (counter-clockwise seen from outside), uv per corner, normal n
   quad(a, b, c, d, n, uvs, col) {
     // wind every face to its normal, whatever order its corners came in, so no face is culled
@@ -83,7 +86,7 @@ class Mesh {
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(this.c, 4));
     g.setAttribute("aBase", new THREE.Float32BufferAttribute(this.b, 1));
-    g.setIndex(this.i); g.computeBoundingSphere(); return g;
+    g.setIndex(this.i); g.computeBoundingSphere(); g.userData.unit = Float32Array.from(this.u); return g;
   }
 }
 
@@ -146,7 +149,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const seed = r.w.g * 0.37 + r.wi * 1.13 + r.k * 5.31, H = (k) => hash(seed + k * 7.1);
     const cs = [[-r.a, -r.b], [r.a, -r.b], [r.a, r.b], [-r.a, r.b]].map(([s, t]) => [r.c[0] + r.u[0] * s - r.u[1] * t, r.c[1] + r.u[1] * s + r.u[0] * t]);
     const gs = cs.map(([x, y]) => hAt(x, y)), g0 = Math.min(...gs), gTop = Math.max(...gs);
-    const kind = H(1) < 0.4 ? "jetty" : H(1) < 0.68 ? "frame" : H(1) < 0.86 ? "stone" : "cottage";
+    const kind = r.w.kind || (H(1) < 0.4 ? "jetty" : H(1) < 0.68 ? "frame" : H(1) < 0.86 ? "stone" : "cottage");   // (w.kind: an editor's choice)
     const storeys = kind === "cottage" ? 1 : r.h > 8.5 || H(40) < 0.3 ? 3 : 2;
     // houses built one by one: each its own eave, so a row never prints as a regular sawtooth
     const eave = gTop + 0.35 + GF + UF * (storeys - 1) + (kind === "cottage" ? 0.6 : 0) + (H(41) - 0.5) * 1.3;
@@ -183,8 +186,9 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       : { ...r0, b: r0.b - ins / 2, c: [r0.c[0] + v[0] * off / 2, r0.c[1] + v[1] * off / 2] };
     const base = g0 - 0.3, floor1 = gTop + 0.35 + GF;
     for (const m of Object.values(M)) m.cb = g0;
+    Mesh.cu = hi;
     const floors = []; for (let f = 1; f < storeys; f++) floors.push([floor1 + UF * (f - 1), f === storeys - 1 ? eave : floor1 + UF * f, f]);
-    const roofK = (kind === "cottage" && H(2) < 0.3) || H(2) < 0.03 ? "thatch" : H(3) < 0.9 ? "clay" : "slate";
+    const roofK = r0.w.roof || ((kind === "cottage" && H(2) < 0.3) || H(2) < 0.03 ? "thatch" : H(3) < 0.9 ? "clay" : "slate");
     const tint = [0.86 + 0.22 * H(4), 0.84 + 0.2 * H(5), 0.8 + 0.18 * H(6), H(7)];   // a = dirt / age
     const limeTint = [[0.74, 0.7, 0.62], [0.69, 0.67, 0.63], [0.76, 0.7, 0.6], [0.66, 0.65, 0.62], [0.72, 0.68, 0.6]][Math.floor(H(8) * 5)];   // dirty grey-buff lime
     const pt = [limeTint[0] * tint[0], limeTint[1] * tint[1], limeTint[2] * tint[2], tint[3]];
@@ -524,6 +528,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       for (let k = 0; k < 1 + Math.floor(H(35) * 2); k++) M.clay.box(P[0] + u[0] * (k - 0.5) * 0.3, P[1] + u[1] * (k - 0.5) * 0.3, ch + 0.25, 0.09, 0.09, 0.17, u, v, 0.5, [0.75, 0.5, 0.4, 1]);
     }
   });
+  Mesh.cu = -1;
 
   // ---- back yards: fenced with pales or post and rail, a woodpile against the house, a
   // trough; nothing is put on a road, a path or in a house ----
@@ -531,7 +536,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   const oakC = (k) => [0.62 + 0.25 * hash(k), 0.56 + 0.2 * hash(k), 0.5 + 0.16 * hash(k), 0.6 + 0.4 * hash(k * 1.7)];
   // contact shadows: a soft dark patch on the ground under everything that stands on it
   const blobs = [];
-  const blob = (x, y, rx, ry = rx, ang = 0, k = 0.75) => blobs.push([x, y, rx, ry, ang, k]);
+  const blob = (x, y, rx, ry = rx, ang = 0, k = 0.75) => blobs.push([x, y, rx, ry, ang, k, Mesh.cu]);
   /// a round log (eight-sided) or split billet (five-sided): barked body and pale sawn end grain at both ends
   function log(C, ax, r, len, k) {
     const n = r < 0.1 ? 5 : 8, ref = Math.abs(ax[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], uq = nrm(crs(ax, ref)), wq = crs(ax, uq), t0 = hash(k) * 2;
@@ -811,6 +816,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   if (landmark) {
     const cx = landmark.c[0], cy = landmark.c[1];
     for (let k = 0; k < 900; k++) {
+      Mesh.cu = 20000 + k;   // each piece of clutter its own unit, for the editor
       const a = hash(k * 3.17 + 0.5) * 6.283, rr = 8 + Math.pow(hash(k * 1.93 + 0.2), 0.8) * 62, x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
       if (onHouse(x, y, 1.2) || onRoad(x, y, 0.3)) continue;
       const nearLane = onRoad(x, y, 6), h = hash(k * 4.7 + 1.1);
@@ -826,6 +832,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           M.stone.box(P[0], P[1], z + sz * 0.6 + (q > 3 ? 0.25 : 0) - 0.04, sz * 1.3, sz, sz * 0.7, ex, ey, 1.0, stoneC(k + q)); } blob(x, y, 1.0, 1.0, 0, 0.8); take(x, y, 0.9); }          // a stone pile
       else if (h < 0.58 && nearLane && clear(x, y, 2.4)) { loadedCart([x, y], ex, k); take(x, y, 2.4); }
     }
+    Mesh.cu = -1;
   }
 
   // ---- the church on the landmark block: a tall nave of dark rubble under steep slate, lean-to
@@ -842,6 +849,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const gs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => hAt(...L(i * A, j * B, 0).slice(0, 2)));
     const g0 = Math.min(...gs) - 0.4, gT = Math.max(...gs);
     for (const m of Object.values(M)) m.cb = g0 + 0.4;
+    Mesh.cu = 9999;   // the church, one unit for the editor
     const stoneC = [0.62, 0.58, 0.52, 0.85], darkC = [0.5, 0.47, 0.43, 0.9], slateC = [0.31, 0.3, 0.29, 1], tileC = [0.8, 0.52, 0.38, 0.8], paleC = [0.76, 0.72, 0.66, 1];
     const ST = 3.5;
     const wallBox = (s0, s1, t0, t1, z0, z1, col = stoneC) => {
@@ -1051,6 +1059,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     }
   }
 
+  Mesh.cu = -1;
   // ---- the town beyond the corner: each map house as a plain block with a steep gabled roof,
   // a row of dark windows; seen only through haze, it shares the near houses' draw calls ----
   // a long or big footprint (a terrace, a hall) is drawn as a row of gabled houses, each its own
@@ -1262,14 +1271,14 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   mats.shutter = mk("shutter", art.shutter);
   mats.glass = new THREE.MeshStandardMaterial({ color: 0x0c0d10, roughness: 0.08, metalness: 0.0, envMapIntensity: 1.4 });
   if (blobs.length) {
-    const P = [], C = [], UV = [], I = [];
-    for (const [x, y, rx, ry, an, k] of blobs) {
+    const P = [], C = [], UV = [], I = [], UN = [];
+    for (const [x, y, rx, ry, an, k, un] of blobs) {
       const c = Math.cos(an), sn = Math.sin(an), b = P.length / 3;
-      for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const X = x + i * rx * c - j * ry * sn, Y = y + i * rx * sn + j * ry * c; P.push(X, hAt(X, Y) + 0.03, -Y); UV.push((i + 1) / 2, (j + 1) / 2); C.push(1, 1, 1, k); }
+      for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const X = x + i * rx * c - j * ry * sn, Y = y + i * rx * sn + j * ry * c; P.push(X, hAt(X, Y) + 0.03, -Y); UV.push((i + 1) / 2, (j + 1) / 2); C.push(1, 1, 1, k); UN.push(un); }
       I.push(b, b + 2, b + 1, b, b + 3, b + 2);
     }
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); g.computeBoundingSphere();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); g.computeBoundingSphere(); g.userData.unit = Float32Array.from(UN);
     const N = 64, d = new Uint8Array(N * N * 4);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const r = Math.hypot((i + 0.5) / N * 2 - 1, (j + 0.5) / N * 2 - 1), a = Math.pow(Math.max(0, 1 - Math.min(1, Math.max(0, (r - 0.25) / 0.75))), 1.6); d.set([255, 255, 255, Math.round(a * 255)], (j * N + i) * 4); }
     const tx = new THREE.DataTexture(d, N, N); tx.needsUpdate = true; tx.magFilter = tx.minFilter = THREE.LinearFilter;
@@ -1284,5 +1293,5 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     tris += m.i.length / 3;
     group.add(mesh);
   }
-  return { group, update: () => false, stats: () => ({ houseTris: tris, houseUnits: rects.length }), rects, occBoxes, doors, chimneys, glass: mats.glass, fronts, propSpots, inFront };
+  return { group, update: () => false, stats: () => ({ houseTris: tris, houseUnits: rects.length }), rects, occBoxes, doors, chimneys, glass: mats.glass, fronts, propSpots, inFront, mats };
 }

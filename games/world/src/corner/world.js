@@ -284,10 +284,9 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
 
   // ---- computed light: sky seen and light thrown back over the ground, traced once (bake.js) ----
   let bake = null;
-  if (mode !== "trees" && q.get("bake") !== "0") {
-    const crowns = spots.slice(0, nearSpots).map((t) => ({ x: t.x, y: t.y, z: t.z + t.h * (t.wide ? 0.58 : 0.6), r: t.h * 0.42 * (t.wide || 1), h: t.h * 0.36 }));
-    bake = buildBake({ occ: { boxes: houses.occBoxes || [], crowns }, hAt, S: R + 40, texelsPerM: phone ? 2 : 3 });
-  }
+  // (the occluders are kept, so the editor can change them before a re-bake: edit.js)
+  const occ = { boxes: houses.occBoxes || [], crowns: spots.slice(0, nearSpots).map((t) => ({ x: t.x, y: t.y, z: t.z + t.h * (t.wide ? 0.58 : 0.6), r: t.h * 0.42 * (t.wide || 1), h: t.h * 0.36 })) };
+  if (mode !== "trees" && q.get("bake") !== "0") bake = buildBake({ occ, hAt, S: R + 40, texelsPerM: phone ? 2 : 3 });
 
   // ---- how low the eye may go: over roofs and crowns, with room to spare ----
   const CS = 2, CN = Math.ceil((2 * (R + 60)) / CS), clearMap = new Float32Array(CN * CN).fill(0);
@@ -344,6 +343,8 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
   }
   return {
     group, update, clear, sunlit, view, landmark, bake, doors: houses.doors || [],
+    // what the editor (edit.js) works on: the parts as built, their art, the occluders and masks
+    parts: { spots, nearSpots, trees, houses, props, plants, ground: groundPart, occ, art, propArt, plantArt, treeArt, R, groundR: R + 40, lines, walls, onHouse, onRoad, stamp, hAt, U, phone, renderer, landmark },
     stats: () => ({ bakeMs: bake ? Math.round(bake.ms) : 0, bakeKB: bake ? Math.round(bake.bytes / 1024) : 0, bakeTiles: bake ? bake.tiles : 0, trees: nearSpots, farTrees: spots.length - nearSpots, farHouses: farWalls.length, treeTris: trees.triangles(), treeTally: trees.tally(), houses: walls.length, ...houses.stats(), ...props.stats(), ...plants.stats(), ...(life ? life.stats() : {}) }),
   };
 }
