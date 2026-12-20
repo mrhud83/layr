@@ -76,7 +76,8 @@ export function figureGeometry() {
   // Carried things, in the right hand (or on the back).
   prism(6, 0.26, 0.02, 0.6, 0.11, 0.83, 0.15, 5, 6, 11, { cap0: true });                 // basket
   prism(6, 0.26, 0.0, 0.58, 0.095, 0.8, 0.11, 5, 7, 12, { cap0: true });                 // bucket
-  box(0, 1.0, -0.21, 0.34, 0.46, 0.2, 0, 8, 13);                                           // sack on the back
+  prism(6, 0, -0.25, 0.84, 0.12, 1.08, 0.16, 0, 8, 13, { d: 0.62, cap0: true });            // sack on the back,
+  prism(6, 0, -0.25, 1.08, 0.16, 1.36, 0.07, 0, 8, 13, { d: 0.62, cap1: true });            // tied at the neck
   prism(3, 0.25, 0.1, 0.02, 0.022, 1.8, 0.02, 5, 7, 14);                                   // staff
   prism(3, 0.25, 0.05, 0.88, 0.02, 1.0, 0.02, 5, 7, 15);                                  // tool: grip above the hand
   { const n = [0, 0, 1]; for (const [y0, z0, y1, z1] of [[0.88, 0.05, 0.08, 0.72]]) { const w = 0.022; tri([0.25 - w, y0, z0], [0.25 + w, y0, z0], [0.25 + w, y1, z1], n, 5, 7, 15); tri([0.25 - w, y0, z0], [0.25 + w, y1, z1], [0.25 - w, y1, z1], n, 5, 7, 15); tri([0.25, y0, z0 - w], [0.25, y0, z0 + w], [0.25, y1, z1 + w], [1, 0, 0], 5, 7, 15); tri([0.25, y0, z0 - w], [0.25, y1, z1 + w], [0.25, y1, z1 - w], [1, 0, 0], 5, 7, 15); } }
@@ -91,16 +92,23 @@ export function figureGeometry() {
 
 const lin = (h) => { const c = new THREE.Color(h); return c; };
 // Undyed wool and linen, and the cheap dyes: madder, woad, weld, walnut - faded and dirty.
-const CLOTH = [0xa89c86, 0xa49880, 0xb0a48c, 0x9a8c74, 0x8a7a62, 0xa89878, 0x9a6a50, 0x8a5a48, 0x6a7a8a, 0x7a8898, 0x7a8660, 0x9a9060, 0x6a5e52, 0xa09480, 0x5a524a].map(lin);
-const SECOND = [0x6a5e50, 0x7a6e5a, 0x4a4038, 0x8a7c66, 0x5e564c, 0x7a5e48, 0x56606e, 0x3e3832, 0xa89a80].map(lin);
-const SKIN = [0xc89a7e, 0xb8866a, 0xd8ae92, 0xa87a5e, 0xc49076].map(lin);
-const HAIR = [0x3a2a1e, 0x5a4028, 0x8a6a40, 0x2a2018, 0x9a8a78, 0x6a4a2a, 0xb09a70].map(lin);
-const FIXED = [0xb8ac94, 0x9a7a4a, 0x4a3626, 0x8e7a5a, 0x3a3a3c, 0xffc878].map(lin);   // linen, wicker, wood, sacking, iron, lamp
+// (sRGB values; most of a crowd is undyed brown and grey wool, the dyed few faded and dirty.)
+const CLOTH = [
+  0x5e4e3c, 0x4e4234, 0x66584a, 0x6a665e, 0x585450, 0x4a4640,           // undyed brown and grey wool
+  0x7a3a28, 0x8a4a34, 0x6e3424,                                           // madder
+  0x3e4a5e, 0x56627a, 0x34405a,                                           // woad
+  0x8a7a3a, 0x7a6c34, 0x4e5a34,                                           // weld; weld over woad (green)
+  0x6e4a30, 0x5a3e2a, 0x7e6e56, 0x2e2a26,                                 // russet, walnut, oatmeal, black
+].map(lin);
+const SECOND = [0x4a3e32, 0x3a3028, 0x5a5248, 0x2e2822, 0x5e3a2a, 0x3a4250, 0x4a4a3a, 0x6a5a44, 0x433c34].map(lin);
+const SKIN = [0xb08066, 0x9a6a50, 0xb88e72, 0x8a5e44, 0xa4785c].map(lin);
+const HAIR = [0x2a1e16, 0x4a3220, 0x6e5232, 0x1e1812, 0x7a6e62, 0x553a22, 0x8a7650].map(lin);
+const FIXED = [0x9a8e78, 0x7a5e36, 0x3a2a1e, 0x6e5e44, 0x34343a, 0xffc878].map(lin);   // linen, wicker, wood, sacking, iron, lamp
 
 const folkVS = /* glsl */`
   attribute vec3 folk; attribute vec3 iC1; attribute vec3 iC2; attribute vec4 iLook; attribute vec4 iAct;
   uniform float uTime; uniform vec3 uSkin[5]; uniform vec3 uHair[7]; uniform vec3 uFixed[6];
-  varying vec3 vFolkC; varying float vLamp;
+  varying vec3 vFolkC; varying float vLamp; varying vec3 vFolkL; varying vec3 vFolkK;
   mat3 rotX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
   mat3 rotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
   mat3 rotZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0); }
@@ -122,7 +130,7 @@ const folkBegin = /* glsl */`
   bool inHand = carry > 0.5 && carry < 2.5 || carry > 5.5;
   if (act < 0.5) {             // walking
     float s = sin(t);
-    legL = s * 0.5; legR = -s * 0.5; armL = -s * 0.42; armR = s * 0.42;
+    legL = s * 0.55; legR = -s * 0.55; armL = -s * 0.62; armR = s * 0.62;
     bob = abs(cos(t)) * 0.035; bend = 0.06;
     if (inHand) { armR = 0.08 + s * 0.06; armOut = 0.14 + carry * 0.0; }
     if (carry > 3.5 && carry < 5.5) armR = 0.35 + s * 0.08;
@@ -157,6 +165,44 @@ const folkBegin = /* glsl */`
   vec3 c = slot < 0.5 ? iC1 : slot < 1.5 ? iC2 : slot < 2.5 ? uSkin[int(iLook.w)] : slot < 3.5 ? uHair[int(mod(iLook.w * 3.0 + flags, 7.0))] : uFixed[int(clamp(slot - 5.0, 0.0, 5.0))];
   if (slot > 3.5 && slot < 4.5) c = vec3(0.12, 0.09, 0.07);
   vFolkC = c; vLamp = slot > 9.5 ? 1.0 : 0.0;
+  // For the fragment: where on the figure (rest pose), which part and slot, and a beard.
+  vFolkL = position; vFolkK = vec3(part, slot, (!bit(flags, 1.0) && !hood && mod(iLook.w + flags, 3.0) < 1.0) ? 1.0 : 0.0);
+  if (vFolkK.z > 0.5) vFolkC = slot > 1.5 && slot < 2.5 && part > 0.5 && part < 1.5 && position.y < 1.565 && position.z > 0.02 ? uHair[int(mod(iLook.w * 3.0 + flags, 7.0))] : vFolkC;
+`;
+
+// Cloth and faces up close: a face (eye shadows, brow, nose and mouth shade), hems dark with
+// mud, cloth folds down the skirt, the shade of the hood's opening, rough weave.
+const FOLK_FRAG = /* glsl */`
+  vec3 fc = vFolkC;
+  float part = vFolkK.x, slot = vFolkK.y;
+  vec3 L = vFolkL;
+  if (part > 0.5 && part < 1.5 && slot > 1.5 && slot < 2.5) {
+    // The face looks out along +z.
+    float front = smoothstep(0.0, 0.05, L.z);
+    vec2 e = vec2(abs(L.x) - 0.036, L.y - 1.625);
+    float eye = smoothstep(0.022, 0.008, length(e * vec2(1.0, 1.7))) * front;
+    float brow = smoothstep(0.012, 0.0, abs(L.y - 1.648)) * step(abs(L.x), 0.07) * front;
+    float mouth = smoothstep(0.008, 0.0, abs(L.y - 1.572)) * step(abs(L.x), 0.03) * front;
+    float under = smoothstep(1.56, 1.5, L.y);
+    fc *= 1.0 - eye * 0.6 - brow * 0.25 - mouth * 0.35 - under * 0.25;
+    fc *= 1.0 + smoothstep(0.03, 0.0, abs(L.x)) * smoothstep(0.03, 0.0, abs(L.y - 1.6)) * front * 0.15;
+  }
+  if (slot < 1.5) {
+    // Weave, folds, and mud at the hem.
+    float fold = sin(atan(L.z, L.x) * 9.0 + L.y * 2.0) * 0.5 + 0.5;
+    fc *= mix(1.0, 0.82 + 0.18 * fold, step(6.5, part) + step(L.y, 0.9) * step(part, 0.5));
+    fc *= 0.94 + 0.12 * fract(sin(dot(floor(L.xy * 260.0), vec2(12.9, 78.2))) * 43758.5);
+    float hem = smoothstep(0.3, 0.06, L.y) * step(6.5, part) + smoothstep(0.66, 0.58, L.y) * step(0.56, L.y) * step(6.5, part) * 0.5;
+    fc = mix(fc, fc * vec3(0.5, 0.42, 0.34), hem * 0.7);
+    if (part > 0.5 && part < 1.5) fc *= mix(0.45, 1.0, smoothstep(0.03, 0.1, length(vec2(L.x, L.y - 1.62))) + step(L.z, 0.0));
+  }
+  diffuseColor.rgb *= fc;
+`;
+// Rim of light round each figure from the low sun and sky, so people stand off the mud.
+const FOLK_RIM = /* glsl */`
+  totalEmissiveRadiance += vFolkC * vLamp * (0.3 + uNight * 3.0);
+  { float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 3.0);
+    totalEmissiveRadiance += vec3(1.0, 0.78, 0.52) * rim * 0.06 * (1.0 - uNight); }
 `;
 
 // ---- the lanes as a graph ----
@@ -428,6 +474,23 @@ export function buildFolk(town, { phone = false } = {}) {
     for (let k = 0; k < 6; k++) { const a = r() * TAU, d = spread * (0.4 + 0.6 * r()) * Math.min(2, n * 0.7); const x = j.x + Math.cos(a) * d, y = j.y + Math.sin(a) * d; if (!blocked(x, y)) { p.x = x; p.y = y; break; } }
     if (j.face) p.face = Math.atan2(j.face[0] - p.x, -(j.face[1] - p.y));
     if (p.act === 1 && j.kind !== "market") p.carry = p.carry === CARRY.tool ? 0 : p.carry;
+    // Neighbours who meet at a corner (or a stall) turn to talk to each other.
+    if (j.kind === "chat" || j.kind === "market" || j.kind === "well") {
+      let best = null, bd = 4;
+      for (const q of people) if (q !== p && q.state === "work" && q.at === j) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = q; } }
+      if (best && (j.kind === "chat" || r() < 0.5)) { faceEach(p, best); if (best.act !== 1 && j.kind === "chat") best.act = 1; }
+    }
+  }
+  function faceEach(a, b) {
+    // Not nose to nose: a step apart.
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (d < 0.9 && d > 0.01) { const k = (0.95 - d) / 2 / d, dx = (a.x - b.x) * k, dy = (a.y - b.y) * k; if (!blocked(a.x + dx, a.y + dy)) { a.x += dx; a.y += dy; } }
+    a.face = Math.atan2(b.x - a.x, -(b.y - a.y)); b.face = Math.atan2(a.x - b.x, -(a.y - b.y));
+  }
+  /// Two walking past each other sometimes stop for a word, then go on their ways.
+  function meet(a, b, dur) {
+    a.talk = b.talk = dur; a.met = b.met = 40 + r() * 60;
+    faceEach(a, b);
   }
   function goHome(p) { free(p); p.prev = p.job; if (!start(p, { kind: "home" })) { p.state = "in"; p.t = 30; } }
   function step(p, dt) {
@@ -447,7 +510,9 @@ export function buildFolk(town, { phone = false } = {}) {
       if (p.t <= 0) { if (p.state === "inside") { p.x = p.at.x; p.y = p.at.y; } if (!wantsOut(p) || r() < 0.6) goHome(p); else { free(p); p.prev = p.job; const j = choose(p); if (!j || !start(p, j)) goHome(p); } }
       return;
     }
-    // Walking.
+    // Walking (or stopped on the way for a word).
+    if (p.met > 0) p.met -= dt;
+    if (p.talk > 0) { p.talk -= dt; return; }
     const sp = p.speed * (sky.weather === "rain" || sky.weather === "storm" ? 1.25 : 1) * (p.carry === CARRY.bucket || p.carry === CARRY.sack ? 0.85 : 1);
     let move = sp * dt;
     while (move > 0 && p.path) {
@@ -473,7 +538,7 @@ export function buildFolk(town, { phone = false } = {}) {
     if (next) sky = { ...sky, ...next };
     busy.clear();
     for (const p of people) {
-      p.carry = 0; p.state = "in"; p.t = r() * 40;
+      p.carry = 0; p.state = "in"; p.t = r() * 40; p.talk = 0; p.met = 0;
       if (gone(p.home.o)) { p.state = "gone"; continue; }
       if (!wantsOut(p)) continue;
       const j = choose(p); if (!j) continue;
@@ -491,8 +556,25 @@ export function buildFolk(town, { phone = false } = {}) {
         p.x = ax + (bx - ax) * f; p.y = ay + (by - ay) * f; p.face = Math.atan2(bx - ax, -(by - ay));
       }
     }
+    pairUp();
   }
   settle();
+  /// After settling: some walkers near each other are caught mid-conversation.
+  function pairUp() {
+    const w = people.filter((p) => p.state === "walk" && p.path);
+    for (let i = 0; i < w.length; i++) {
+      const a = w[i]; if (a.talk > 0) continue;
+      for (let j = i + 1; j < w.length; j++) {
+        const b = w[j]; if (b.talk > 0) continue;
+        if (Math.abs(a.x - b.x) < 6 && Math.abs(a.y - b.y) < 6 && r() < 0.5) {
+          // b steps up beside a.
+          const ang = r() * TAU, x = a.x + Math.cos(ang) * 1.0, y = a.y + Math.sin(ang) * 1.0;
+          if (blocked(x, y)) continue;
+          b.x = x; b.y = y; meet(a, b, 8 + r() * 20); break;
+        }
+      }
+    }
+  }
 
   // ---- drawing ----
   const geo = figureGeometry();
@@ -507,9 +589,9 @@ export function buildFolk(town, { phone = false } = {}) {
     sh.uniforms.uSkin = { value: SKIN }; sh.uniforms.uHair = { value: HAIR }; sh.uniforms.uFixed = { value: FIXED };
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + folkVS)
       .replace("#include <beginnormal_vertex>", folkBegin).replace("#include <begin_vertex>", "");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vFolkC; varying float vLamp; uniform float uNight;")
-      .replace("#include <color_fragment>", "diffuseColor.rgb *= vFolkC;")
-      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vFolkC * vLamp * (0.3 + uNight * 3.0);");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vFolkC; varying float vLamp; varying vec3 vFolkL; varying vec3 vFolkK; uniform float uNight;")
+      .replace("#include <color_fragment>", FOLK_FRAG)
+      .replace("#include <emissivemap_fragment>", FOLK_RIM);
   };
   mat.customProgramCacheKey = () => "folk";
   const mesh = new THREE.InstancedMesh(geo, mat, DRAW);
@@ -544,6 +626,16 @@ export function buildFolk(town, { phone = false } = {}) {
     }
     order.sort((a, b) => a[0] - b[0]);
     const n = Math.min(DRAW, order.length);
+    // Those near enough to see: two walkers passing close may stop and face each other.
+    for (let a = 0; a < n; a++) {
+      const p = people[order[a][1]];
+      if (p.state !== "walk" || p.talk > 0 || p.met > 0) continue;
+      for (let b = a + 1; b < n; b++) {
+        const q = people[order[b][1]];
+        if (q.state !== "walk" || q.talk > 0 || q.met > 0) continue;
+        if (Math.abs(p.x - q.x) < 1.5 && Math.abs(p.y - q.y) < 1.5) { if (r() < 0.3) meet(p, q, 5 + r() * 9); else p.met = q.met = 20; break; }
+      }
+    }
     for (let k = 0; k < n; k++) {
       const [, i, z] = order[k], p = people[i];
       dummy.position.set(p.x, z, -p.y); dummy.rotation.set(0, p.face, 0); dummy.scale.setScalar(p.height * 1.1); dummy.updateMatrix();
@@ -551,8 +643,8 @@ export function buildFolk(town, { phone = false } = {}) {
       iC1.setXYZ(k, p.c1.r, p.c1.g, p.c1.b); iC2.setXYZ(k, p.c2.r, p.c2.g, p.c2.b);
       const hood = sky.weather === "rain" || sky.weather === "storm" ? 2 : 0;
       iLook.setXYZW(k, p.flags | hood, p.carry, p.girth, p.skin);
-      const walking = p.state === "walk";
-      iAct.setXYZW(k, walking ? 0 : p.act, p.phase, walking ? p.speed * 4.6 / p.height : p.act === 1 ? 1 : p.act === 2 ? 2.2 : 3.4, 0);
+      const walking = p.state === "walk" && !(p.talk > 0);
+      iAct.setXYZW(k, walking ? 0 : p.talk > 0 ? 1 : p.act, p.phase, walking ? p.speed * 4.6 / p.height : p.act === 1 ? 1 : p.act === 2 ? 2.2 : 3.4, 0);
     }
     mesh.count = shadow.count = n;
     for (const a of [mesh.instanceMatrix, iC1, iC2, iLook, iAct]) a.needsUpdate = true;

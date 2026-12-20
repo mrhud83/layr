@@ -530,13 +530,22 @@ function weathered(mat, noiseTex, { roof = false, tiles = 8, key, windows = fals
         // Rain has run down it in dark streaks; the straw lies in long combed bands.
         float runs = texture2D(tNoise, vec2(tu.x * 0.45, tu.y * 0.035) + vColor.g).g, runs2 = texture2D(tNoise, vec2(tu.x * 0.11, tu.y * 0.012) + vColor.g * 3.0).r;
         th *= mix(1.15, 0.6, smoothstep(0.42, 0.68, runs)) * mix(1.15, 0.55, smoothstep(0.4, 0.7, runs2));
-        th *= 0.7 + 0.6 * texture2D(tNoise, vWorld.xz / 2.9 + vWorld.y * 0.1).r;
+        th *= 0.86 + 0.28 * texture2D(tNoise, vWorld.xz / 2.9 + vWorld.y * 0.1).r;
         th *= 0.88 + 0.24 * texture2D(tNoise, vec2(tu.x * 0.12, tu.y * 0.6) + 0.3).b;
+        // Close up: single straws and bundles running down the slope, each course of bundles
+        // ending in a shaded butt edge. (Faded to their mean where they would shimmer.)
+        { float sx = tu.x * 130.0 + texture2D(tNoise, vec2(tu.x * 0.4, tu.y * 0.06)).r * 24.0;
+          float cid = floor(tu.y / 0.42), sh = fract(sin(floor(sx) * 91.3 + cid * 17.1) * 43758.5);
+          float bx = tu.x * 24.0 + texture2D(tNoise, vec2(tu.x * 0.2, tu.y * 0.03) + 0.5).g * 6.0, bh = fract(sin(floor(bx) * 37.7 + cid * 5.3) * 43758.5);
+          float fine = 1.0 - smoothstep(0.25, 0.8, fwidth(sx));
+          float cf = fract(tu.y / 0.42);
+          float butt = smoothstep(0.0, 0.12, cf) * (0.8 + 0.2 * smoothstep(0.6, 1.0, cf));
+          th *= mix(1.0, (0.72 + 0.56 * sh) * (0.85 + 0.3 * bh) * mix(0.55, 1.0, butt), fine); }
         float pn = texture2D(tNoise, vWorld.xz / 8.0 + vec2(0.2, vWorld.y * 0.05)).b;
-        th = mix(th, vec3(0.3, 0.22, 0.11) * (0.8 + 0.3 * strand), smoothstep(0.68, 0.74, pn) * 0.75);
+        th = mix(th, th * vec3(1.35, 1.25, 1.05), smoothstep(0.6, 0.85, pn) * 0.5);
         float lowR = 1.0 - smoothstep(0.0, 2.8, tu.y);
-        float mossT = smoothstep(0.5, 0.8, texture2D(tNoise, vWorld.xz / 3.7).g + lowR * 0.3);
-        th = mix(th, vec3(0.05, 0.058, 0.025), mossT * 0.6);
+        float mossT = smoothstep(0.5, 0.95, texture2D(tNoise, vWorld.xz / 3.7).g * 0.8 + texture2D(tNoise, vWorld.xz / 0.9).b * 0.2 + lowR * 0.3);
+        th = mix(th, vec3(0.05, 0.058, 0.025), mossT * 0.4);
         th *= mix(0.55, 1.0, smoothstep(0.0, 0.5, tu.y));
         diffuseColor.rgb = th * vColor.g * (1.0 - uWet * 0.3);
       }
@@ -1915,6 +1924,9 @@ export function buildTown(scene0, opts = {}) {
   root.add(ground.mesh);
   if (ground.water) root.add(ground.water);
 
+  const near = nearScatter({ ground, hAt, half, phone, onBuilding: (x, y) => houses.at(x, y) === 1, inside, mats: clutter.mats });
+  root.add(near.group);
+
   // ---- light and air ----
   const sun = new THREE.DirectionalLight(LIGHT.sun, LIGHT.sunPower);
   sun.castShadow = true;
@@ -2067,6 +2079,7 @@ export function buildTown(scene0, opts = {}) {
     /// Call before drawing: tree detail by distance; returns true when shadows need redrawing.
     update(camera, force = false) {
       trees.lod(camera);
+      near.update(camera);
       // Shutters, boxes and hoods only near the eye.
       const far = phone ? 80 : 100;
       const lit = U.uNight.value > 0.02;
@@ -2358,7 +2371,8 @@ function vegGeo() {
 }
 function washGeo() {
   const parts = [boxAt(0.08, 2.2, 0.08, -2.4, 1.1, 0, [0.7, 0.62, 0.52]), boxAt(0.08, 2.2, 0.08, 2.4, 1.1, 0, [0.7, 0.62, 0.52]), boxAt(4.8, 0.015, 0.015, 0, 2.05, 0, [0.5, 0.48, 0.45])];
-  const cloth = [[1.6, 1.55, 1.45], [1.5, 1.4, 1.2], [1.2, 0.5, 0.4], [1.45, 1.45, 1.5], [0.6, 0.7, 1.1]];
+  // Undyed linen greys and a few faded dyes (not white: from above, a bright sheet reads as a stray quad).
+  const cloth = [[0.44, 0.41, 0.36], [0.4, 0.36, 0.3], [0.36, 0.15, 0.1], [0.38, 0.37, 0.36], [0.17, 0.2, 0.3]];
   for (let k = 0; k < 5; k++) { const w = 0.5 + (k % 3) * 0.2, h = 0.6 + (k % 2) * 0.35; const g = new THREE.PlaneGeometry(w, h); g.translate(-1.8 + k * 0.9, 2.04 - h / 2, 0); parts.push(colored(g, cloth[k])); }
   return mergeGeometries(parts);
 }
@@ -2384,7 +2398,7 @@ function brazierGeo() {
 function stallGeo() {
   const parts = [];
   for (const [x, z] of [[-1.2, -0.8], [1.2, -0.8], [-1.2, 0.8], [1.2, 0.8]]) parts.push(boxAt(0.08, z < 0 ? 2.5 : 2.1, 0.08, x, (z < 0 ? 2.5 : 2.1) / 2, z, [0.5, 0.42, 0.34]));
-  const cloth = [[1.0, 0.93, 0.78], [0.78, 0.36, 0.26]];
+  const cloth = [[0.5, 0.46, 0.38], [0.5, 0.2, 0.13]];
   for (let k = 0; k < 6; k++) { const g = new THREE.PlaneGeometry(0.44, 1.9); g.rotateX(-Math.PI / 2 + 0.21); g.translate(-1.1 + k * 0.44, 2.33, 0); parts.push(colored(g, cloth[k % 2])); }
   parts.push(boxAt(2.4, 0.06, 1.0, 0, 0.85, 0.25, [0.75, 0.62, 0.48]));
   for (const x of [-1.0, 1.0]) parts.push(boxAt(0.06, 0.85, 0.9, x, 0.42, 0.25, [0.45, 0.38, 0.3]));
@@ -2411,7 +2425,8 @@ function walkGeo() {
 export const PROP_KINDS = ["barrel", "crate", "cart", "woodpile", "fence", "sack", "rock", "haystack", "trough", "wattle", "ladder", "bench", "coop", "veg", "washing", "hitch", "walkway", "reed", "butts", "fire", "brazier", "stall"];
 function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plots = [], hAt, U, inside, rings, markets = [], gates = [] }) {
   const woodTex = art.wood ? tex(art.wood) : null;
-  const wood = weathered(new THREE.MeshStandardMaterial({ map: woodTex, vertexColors: true, roughness: 0.9 }), noiseTex, { key: "prop", U });
+  // (The wood picture is dark, ~0.08 linear; with the palettes on top props read near black.)
+  const wood = weathered(new THREE.MeshStandardMaterial({ map: woodTex, vertexColors: true, roughness: 0.9, color: new THREE.Color(2.3, 2.15, 2.0) }), noiseTex, { key: "prop", U });
   const rock = weathered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), noiseTex, { key: "rock", U });
   const grassMat = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, color: 0x8a9a50 }), U, {
     vhead: "uniform float uTime, uWind;",
@@ -2428,14 +2443,14 @@ function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plo
     rock: { geo: rockGeo(3), mat: rock, list: [], pal: [0x8a8478, 0x9c9488, 0x6c665e, 0xb0a898], blot: 0.6 },
     haystack: { geo: haystackGeo(), mat: rock, list: [], pal: [0xa08a60, 0x8e7c58, 0x7c6c4c], blot: 1.6 },
     trough: { geo: troughGeo(), mat: wood, list: [], pal: [0x8a7a64, 0x7a6a56], blot: 1.0 },
-    pebble: { geo: rockGeo(7), mat: rock, list: [], pal: [0x8a8274, 0x7a7266, 0x9a9282, 0x6a645a], small: true },
+    pebble: { geo: rockGeo(7), mat: rock, list: [], pal: [0x5a5448, 0x4e483e, 0x625a4c, 0x45403a], small: true },
     ladder: { geo: ladderGeo(), mat: wood, list: [], pal: [0x9a7a58, 0x8a6a48], blot: 0.5 },
     bench: { geo: benchGeo(), mat: wood, list: [], pal: [0x9a7a58, 0x8a6a48, 0xa08060], blot: 0.6 },
     coop: { geo: coopGeo(), mat: wood, list: [], pal: [0xa08868, 0x8a7458], blot: 0.9 },
     veg: { geo: vegGeo(), mat: rock, list: [], pal: [0xffffff, 0xf0f0e0], blot: 0 },
     washing: { geo: washGeo(), mat: rock, list: [], pal: [0xffffff, 0xf4efe6], blot: 0.3 },
     hitch: { geo: hitchGeo(), mat: wood, list: [], pal: [0x8a7a64, 0x7a6a56], blot: 0.5 },
-    walkway: { geo: walkGeo(), mat: wood, list: [], pal: [0x9a8468, 0x8a7458, 0xa08c70], blot: 0 },
+    walkway: { geo: walkGeo(), mat: wood, list: [], pal: [0xa89a88, 0x9a8c7a, 0xb0a490], blot: 0 },
     ivy: { geo: ivyGeo(3), mat: rock, list: [], pal: [0xffffff, 0xe8f0e0, 0xd8e0c8], small: true, noShadow: true },
     sign: { geo: signGeo(), mat: wood, list: [], pal: [0xb08040, 0x8a5a3a, 0x6a7a8a, 0x9a3a2a], small: true },
     tuft: { geo: tuftGeo(5), mat: grassMat, list: [], pal: [0x7a8448, 0x6a7a40, 0x8a8a50, 0x5a6a38, 0x807a48], small: true, noShadow: true },
@@ -2647,7 +2662,7 @@ function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plo
   }
   let addN = 0;
   return {
-    group, count, items, pickables: pick,
+    group, count, items, pickables: pick, mats: { rock, grass: grassMat },
     add(kind, x, y, src) {
       const name = src ? src.kind : kind, m = meshes[name];
       if (!m || m.count >= m.instanceMatrix.count) return null;
@@ -2661,6 +2676,61 @@ function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plo
       return o;
     },
   };
+}
+
+// ---- close up -------------------------------------------------------------------------------------
+/// Stones and grass tufts strewn round the spot the eye is looking at, only when it is close:
+/// laid out per 2 m cell by hash (so nothing jumps as the eye moves), from the ground's own
+/// mud/grass/wet pictures. Two draw calls when close; nothing at all from the opening height.
+function nearScatter({ ground, hAt, half, phone, onBuilding, inside, mats }) {
+  const group = new THREE.Group(), C = 2, R = phone ? 18 : 26, MAXS = phone ? 700 : 1600, MAXT = phone ? 900 : 2200;
+  const stoneGeo = mergeGeometries([0, 1, 2].map((k) => { const g = rockGeo(11 + k); const q = [0.22, 0.15, 0.11][k]; g.scale(q, q, q); g.translate((k - 1) * 0.13, 0, (k % 2) * 0.1 - 0.04); return g; }));
+  const stones = new THREE.InstancedMesh(stoneGeo, mats.rock, MAXS), tufts = new THREE.InstancedMesh(tuftGeo(23), mats.grass, MAXT);
+  for (const m of [stones, tufts]) { m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false; m.visible = false; m.setColorAt(0, new THREE.Color(1, 1, 1)); group.add(m); }
+  const dummy = new THREE.Object3D(), col = new THREE.Color(), dir = new THREE.Vector3();
+  let at = null;
+  const h1 = (a, b, k) => { const s = Math.sin(a * 127.1 + b * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
+  function update(camera) {
+    const gy = hAt(camera.position.x, -camera.position.z), up = camera.position.y - gy;
+    const on = up < (phone ? 30 : 42);
+    stones.visible = tufts.visible = on;
+    if (!on) return;
+    camera.getWorldDirection(dir);
+    const L = Math.hypot(dir.x, dir.z) || 1, ahead = Math.min(R * 0.7, up * Math.hypot(dir.x, dir.z) / Math.max(0.2, -dir.y));
+    const cx = camera.position.x + (dir.x / L) * ahead, cy = -(camera.position.z + (dir.z / L) * ahead);
+    if (at && Math.hypot(at[0] - cx, at[1] - cy) < 3) return;
+    at = [cx, cy];
+    let ns = 0, nt = 0;
+    for (let gx = Math.floor((cx - R) / C); gx <= Math.floor((cx + R) / C); gx++) for (let gz = Math.floor((cy - R) / C); gz <= Math.floor((cy + R) / C); gz++) {
+      const x0 = gx * C, y0 = gz * C;
+      if (Math.hypot(x0 + 1 - cx, y0 + 1 - cy) > R || Math.abs(x0) > half || Math.abs(y0) > half) continue;
+      const [mr, mg, mb, foot] = ground.sample(x0 + 1, y0 + 1);
+      if (mb > 0.55 || !inside(x0 + 1, y0 + 1, 4)) continue;
+      // Stones: in trodden earth, more at the verges and wall feet than in the lane's middle.
+      const nS = Math.floor((mr * (1 - mg) * (mr > 0.7 ? 1.2 : 2.6) + foot * 3) * h1(gx, gz, 1) * 2.2);
+      for (let k = 0; k < nS && ns < MAXS; k++) {
+        const x = x0 + h1(gx, gz, 10 + k) * C, y = y0 + h1(gx, gz, 20 + k) * C;
+        if (onBuilding(x, y)) continue;
+        const s = 0.25 + h1(gx, gz, 30 + k) ** 2 * 0.9;
+        dummy.position.set(x, hAt(x, y) - 0.02 * s, -y); dummy.rotation.set(h1(gx, gz, 40 + k) * 0.6, h1(gx, gz, 50 + k) * 6.3, 0); dummy.scale.set(s, s * (0.6 + h1(gx, gz, 60 + k) * 0.5), s); dummy.updateMatrix();
+        stones.setMatrixAt(ns, dummy.matrix);
+        const v = 0.06 + h1(gx, gz, 70 + k) * 0.08; stones.setColorAt(ns, col.setRGB(v * 1.08, v, v * 0.86)); ns++;
+      }
+      // Tufts: where grass gives out at the edge of the mud, and along the wall feet.
+      const edge = mg * (1 - mg) * 4, nT = Math.floor((edge * 4 + foot * 2.5 + mg * 0.6) * (1 - Math.max(0, mr - 0.6) * 2) * h1(gx, gz, 2) * 2.4);
+      for (let k = 0; k < nT && nt < MAXT; k++) {
+        const x = x0 + h1(gx, gz, 80 + k) * C, y = y0 + h1(gx, gz, 90 + k) * C;
+        if (onBuilding(x, y)) continue;
+        const s = 0.5 + h1(gx, gz, 100 + k) * 0.9;
+        dummy.position.set(x, hAt(x, y) - 0.03, -y); dummy.rotation.set(0, h1(gx, gz, 110 + k) * 6.3, 0); dummy.scale.set(s, s * (0.7 + h1(gx, gz, 120 + k) * 0.8), s); dummy.updateMatrix();
+        tufts.setMatrixAt(nt, dummy.matrix);
+        const t = h1(gx, gz, 130 + k); tufts.setColorAt(nt, col.setHex(t < 0.3 ? 0x6a7038 : t < 0.6 ? 0x5a6630 : t < 0.85 ? 0x7a7440 : 0x8a7a48)); nt++;
+      }
+    }
+    stones.count = ns; tufts.count = nt;
+    for (const m of [stones, tufts]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+  }
+  return { group, update };
 }
 
 // ---- the ground ----------------------------------------------------------------------------------
@@ -2775,16 +2845,14 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
     channel("#ff0000");
 
     // Wet: ruts down every lane, puddles in the ruts where the lane dips, the stream's banks.
-    const puddles = [];
+    const puddles = [], rutLines = [];
     scene.lines.forEach((l, li) => {
       const pts = densify(l.p), track = l.k === "trail" ? 0.45 : Math.min(l.w / 2 - 0.3, 0.9);
       const ruts = l.k === "trail" ? [-track, track] : [-track, track, (r() - 0.5) * 2.4, (r() - 0.5) * 1.6];
       ruts.forEach((o, ri) => {
-        wc.strokeStyle = `rgba(255,255,255,${(l.k === "trail" ? 0.3 : 0.5) * (ri < 2 ? 1 : 0.6)})`;
-        wc.lineWidth = (ri < 2 ? 0.45 : 0.32) * k;
-        if (ri >= 2) { wc.setLineDash([(6 + r() * 14) * k, (1 + r() * 6) * k]); wc.lineDashOffset = r() * 50 * k; }
-        run(wc, offsetLine(pts, o, ri < 2 ? 0.22 : 0.8, li * 7 + ri)); wc.stroke();
-        wc.setLineDash([]);
+        // Soft troughs, not ruled lines: drawn wide and blurred (see below), so the shader gets a
+        // gentle slope to shade as a pressed-in channel.
+        rutLines.push({ a: (l.k === "trail" ? 0.3 : 0.5) * (ri < 2 ? 1 : 0.6), w: (ri < 2 ? 0.8 : 0.55), dash: ri >= 2 ? [(6 + r() * 14) * k, (1 + r() * 6) * k, r() * 50 * k] : null, pts: offsetLine(pts, o, ri < 2 ? 0.22 : 0.8, li * 7 + ri) });
       });
       if (l.k === "trail") return;
       for (let i = 0; i < pts.length; i++) {
@@ -2794,6 +2862,13 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
         if (dip > 0.05 && r() < 0.6) continue;
         const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), nx = -(b[1] - a[1]) / L, ny = (b[0] - a[0]) / L, o = (r() < 0.6 ? (r() < 0.5 ? -track : track) : (r() - 0.5) * l.w * 0.8);
         puddles.push([pts[i][0] + nx * o, pts[i][1] + ny * o, 0.8 + r() * 2.8, 0.4 + r() * 0.8, ang]);
+      }
+    });
+    soft(2, (tc) => {
+      for (const R of rutLines) {
+        tc.strokeStyle = `rgba(255,255,255,${R.a})`; tc.lineWidth = R.w * k;
+        if (R.dash) { tc.setLineDash([R.dash[0], R.dash[1]]); tc.lineDashOffset = R.dash[2]; }
+        run(tc, R.pts); tc.stroke(); tc.setLineDash([]);
       }
     });
     for (const [x, y, a, b, ang] of puddles) {
@@ -2822,18 +2897,21 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
     {
       const f = 3, w = Math.ceil(A / f), t = canvas(w), tc = t.getContext("2d");
       tc.fillStyle = "#fff"; tc.fillRect(0, 0, w, w); tc.scale(1 / f, 1 / f);
-      tc.strokeStyle = "rgba(40,30,20,0.6)"; tc.fillStyle = "rgba(40,30,20,0.85)"; tc.lineWidth = 2.4 * ka; tc.lineJoin = "round";
+      tc.strokeStyle = "rgba(40,30,255,0.6)"; tc.fillStyle = "rgba(40,30,255,0.85)"; tc.lineWidth = 2.4 * ka; tc.lineJoin = "round";
       trace(tc, rings.map((rg) => [rg]), XA, YA); tc.stroke(); tc.fill();
+      // Blue holds the foot of every wall: earth banked up and kept damp against it.
+      tc.globalCompositeOperation = "multiply"; tc.strokeStyle = "rgba(255,255,0,0.85)"; tc.lineWidth = 2.6 * ka;
+      trace(tc, rings.map((rg) => [rg]), XA, YA); tc.stroke(); tc.globalCompositeOperation = "source-over";
       ac.drawImage(t, 0, 0, A, A);
     }
     for (const [x, y, s] of trees) {
       const R = Math.max(2, s * 0.55 * ka), g = ac.createRadialGradient(XA(x), YA(y), 0, XA(x), YA(y), R);
-      g.addColorStop(0, "rgba(30,26,16,0.5)"); g.addColorStop(1, "rgba(30,26,16,0)");
+      g.addColorStop(0, "rgba(30,26,255,0.5)"); g.addColorStop(1, "rgba(30,26,255,0)");
       ac.fillStyle = g; ac.fillRect(XA(x) - R, YA(y) - R, 2 * R, 2 * R);
     }
     for (const [x, y, s] of blots) {
       const R = Math.max(1.2, s * 1.7 * ka), g = ac.createRadialGradient(XA(x), YA(y), 0, XA(x), YA(y), R);
-      g.addColorStop(0, "rgba(30,22,14,0.6)"); g.addColorStop(1, "rgba(30,22,14,0)");
+      g.addColorStop(0, "rgba(30,22,255,0.6)"); g.addColorStop(1, "rgba(30,22,255,0)");
       ac.fillStyle = g; ac.fillRect(XA(x) - R, YA(y) - R, 2 * R, 2 * R);
     }
     if (maskTex) { maskTex.needsUpdate = true; aoTex.needsUpdate = true; }
@@ -2849,7 +2927,7 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
     ...U,
   };
   const mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.95, color: 0xffffff }), u, {
-    head: "uniform sampler2D tMask, tAO, tNoise, tRoad, tYard, tGrass, tMeadow, tRock; uniform float uHalf, uWet, uRain, uTime; uniform vec3 uRoad, uYard, uSky, uSkyC; uniform float uNight; float gWet, gPud, gRut = 0.0;" + NO_TILE,
+    head: "uniform sampler2D tMask, tAO, tNoise, tRoad, tYard, tGrass, tMeadow, tRock; uniform float uHalf, uWet, uRain, uTime; uniform vec3 uRoad, uYard, uSky, uSkyC; uniform float uNight; float gWet, gPud, gRut = 0.0, gDH = 0.0; vec3 gh3(vec2 p) { return fract(sin(vec3(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)), dot(p, vec2(419.2, 371.9)))) * 43758.5453); }" + NO_TILE,
     map_fragment: `{
       vec2 muv = vec2((vWorld.x + uHalf) / (2.0 * uHalf), 1.0 - (vWorld.z + uHalf) / (2.0 * uHalf));
       vec3 m = texture2D(tMask, muv).rgb;
@@ -2886,7 +2964,7 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
       col = mix(col, col * vec3(1.7, 1.6, 1.45), rd * smoothstep(160.0, 700.0, distance(vWorld, cameraPosition)));
       float wet = m.b + (nS - 0.5) * 0.18 + uWet * 0.15;
       float rut = smoothstep(0.12, 0.42, wet) * (0.55 + 0.45 * smoothstep(0.3, 0.6, nM));
-      col = mix(col, col * vec3(0.42, 0.34, 0.27), rut * 0.9);
+      col = mix(col, col * vec3(0.5, 0.42, 0.34), rut * 0.6);
       // Ruts are pressed in: a dark trough with a lighter, drier crest of squeezed-up mud
       // either side, picked out again in the normal below.
       float rutEdge = smoothstep(0.04, 0.12, wet) * (1.0 - smoothstep(0.12, 0.3, wet));
@@ -2903,6 +2981,65 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
       col = mix(col, col * vec3(0.45, 0.4, 0.36), rim * 0.85);
       col = mix(col, col * 0.05, gPud);
       gWet = max(rut * (0.5 + uWet * 0.4), max(max(gPud, rim * 0.8), uWet * 0.45));
+      // Earth banked up against the foot of every wall (the AO picture's blue): darker, damper,
+      // a little raised so it catches the light along its top.
+      float foot = (1.0 - texture2D(tAO, muv).b) * (1.0 - g * 0.5);
+      col = mix(col, col * vec3(0.66, 0.6, 0.54), foot * 0.55);
+      gWet = max(gWet, foot * 0.3);
+      gDH = foot * 0.22 - gRut * 0.07;
+      // ---- Close up only: what a foot meets. Faded in near the eye, so it costs nothing
+      // from the height of the opening view (the branch is skipped there). Clods and crumbs of
+      // mud, stones pressed in, foot and hoof prints along the lanes, straw, wet patches. ----
+      float camD = distance(vWorld, cameraPosition), nearK = 1.0 - smoothstep(22.0, 56.0, camD), fineK = 1.0 - smoothstep(14.0, 34.0, camD);
+      if (nearK > 0.004) {
+        float mud = clamp(max(rd, 1.0 - g * 1.2), 0.0, 1.0);
+        float c1 = texture2D(tNoise, mat2(0.8, 0.6, -0.6, 0.8) * w * 1.27 + 0.31).r;
+        float c2 = texture2D(tNoise, mat2(0.28, -0.96, 0.96, 0.28) * w * 1.63 + 0.7).g;
+        float c3 = texture2D(tNoise, mat2(-0.6, 0.8, -0.8, -0.6) * w * 1.91 + 0.13).b;
+        float clod = c1 * 0.5 + c2 * 0.32 + c3 * 0.18;
+        float hN = (clod - 0.5) * 0.06 * mud;
+        vec3 nc = col * mix(0.7, 1.22, smoothstep(0.3, 0.7, clod));
+        // Wet patches: dark, and they shine softly (low roughness below).
+        float wp = smoothstep(0.6, 0.7, texture2D(tNoise, w / 4.3 + 0.2).g * 0.65 + c1 * 0.35 + uWet * 0.2) * mud;
+        nc *= 1.0 - wp * 0.38; hN -= wp * 0.01;
+        // Stones pressed into the mud, a few cm across, rounded, each its own grey.
+        vec2 pc = w * 4.0, pid = floor(pc), pf = fract(pc);
+        vec3 ph = gh3(pid);
+        float pr = 0.14 + 0.22 * ph.z;
+        vec2 pcn = 0.5 + (ph.xy - 0.5) * (1.0 - 2.0 * pr);
+        float pd = length((pf - pcn) * vec2(1.0, 1.25 + ph.x * 0.5)) / pr;
+        float pdens = smoothstep(0.35, 0.75, texture2D(tNoise, w / 5.3 + 0.61).r * 0.7 + c2 * 0.3) * (0.3 + 0.7 * (1.0 - rd * 0.6)) + foot * 0.5;
+        float peb = step(fract(ph.z * 17.3 + ph.x), 0.22 * pdens * mud) * smoothstep(1.0, 0.8, pd) * fineK;
+        vec3 stoneC = mix(vec3(0.1, 0.095, 0.085), vec3(0.2, 0.17, 0.13), fract(ph.y * 11.7)) * (0.7 + 0.4 * (1.0 - pd));
+        nc = mix(nc, mix(stoneC, nc, 0.25 * smoothstep(0.5, 1.0, pd)), peb);
+        hN += peb * sqrt(max(0.0, 1.0 - pd * pd)) * 0.03;
+        // Foot and hoof prints along the lanes: shallow, darker, the wettest hold water.
+        vec2 fc = w / 0.6, fid = floor(fc);
+        vec3 fh = gh3(fid + 17.0);
+        float fa = fh.x * 6.2832;
+        vec2 fq = mat2(cos(fa), sin(fa), -sin(fa), cos(fa)) * ((fract(fc) - 0.5) * 0.6);
+        float isHoof = step(0.55, fh.z);
+        float fe = mix(length((fq + vec2(0.0, 0.03 * sign(fq.x))) / vec2(0.11, 0.045)), length(fq) / 0.06, isHoof);
+        float frog = isHoof * smoothstep(0.03, 0.015, abs(fq.x)) * step(0.0, fq.y);
+        float pr2 = step(fh.y, 0.6 * rd) * smoothstep(1.0, 0.75, fe) * (1.0 - frog) * fineK;
+        float rim2 = step(fh.y, 0.6 * rd) * smoothstep(1.35, 1.0, fe) * (1.0 - smoothstep(1.0, 0.9, fe)) * fineK;
+        nc *= 1.0 - pr2 * 0.45; nc *= 1.0 + rim2 * 0.15;
+        hN += rim2 * 0.006 - pr2 * 0.018;
+        gWet = max(gWet, pr2 * 0.45);
+        // Straw: single stalks lying about, more in the yards and by the walls.
+        vec2 sc = w / 0.2, sid = floor(sc);
+        vec3 sh = gh3(sid + 41.0);
+        float sa = sh.x * 3.1416;
+        vec2 sq = mat2(cos(sa), sin(sa), -sin(sa), cos(sa)) * ((fract(sc) - 0.5) * 0.2 + (sh.yz - 0.5) * 0.06);
+        float fw2 = fwidth(w.x) * 0.7;
+        float stalk = step(sh.z, (0.03 + foot * 0.25 + (1.0 - rd) * 0.06) * mud * smoothstep(0.4, 0.7, c1 + 0.2)) * fineK * (1.0 - smoothstep(0.004 - fw2, 0.004 + fw2, abs(sq.y))) * step(abs(sq.x), 0.055 + sh.y * 0.04);
+        nc = mix(nc, vec3(0.3, 0.24, 0.13) * (0.7 + 0.5 * sh.x), stalk * 0.75);
+        hN += stalk * 0.004;
+        float nk = nearK * (1.0 - gPud);
+        col = mix(col, nc, nk);
+        gWet = max(gWet, wp * 0.65 * nk);
+        gDH += hN * nk;
+      }
       // Stone where the ground is steep: the cliffs. Bedded rock in uneven courses with dark
       // breaks under each bed, vertical clefts and rain streaks, scrub and scree on the ledges.
       float steep = smoothstep(0.75, 0.55, vWorldN.y);
@@ -2957,14 +3094,17 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
       normal = normalize(normal + (viewMatrix * vec4(rip.x, 0.0, rip.y, 0.0)).xyz * gPud);
       // The rut's trough and crests, from the wet channel's slope.
       { vec2 g2 = vec2(dFdx(gRut), dFdy(gRut)); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx);
-        float det = dot(sx, R1); normal = normalize(abs(det) * normal + sign(det) * (g2.x * R1 + g2.y * R2) * 0.1 * (1.0 - gPud)); }
+        float det = dot(sx, R1); normal = normalize(abs(det) * normal + sign(det) * (g2.x * R1 + g2.y * R2) * 0.1 * (1.0 - gPud));
+        // Close-up relief (clods, stones, prints) and the banked wall feet, in metres.
+        vec2 dB = vec2(dFdx(gDH), dFdy(gDH)) * (1.0 - gPud);
+        normal = normalize(abs(det) * normal - sign(det) * (dB.x * R1 + dB.y * R2)); }
     }`,
     emissivemap_fragment: `{
       // Still water holds the sky: more of it the more grazing the view, and a hot glint where
       // it faces the low sun (the sun's own highlight comes from the light).
       vec3 vd = normalize(vViewPosition);
       float fres = pow(1.0 - clamp(dot(normal, vd), 0.0, 1.0), 4.0);
-      totalEmissiveRadiance += uSkyC * (0.008 + 0.5 * fres) * gPud * (1.0 - uNight * 0.85);
+      totalEmissiveRadiance += uSkyC * (0.05 + 0.5 * fres) * gPud * (1.0 - uNight * 0.85);
     }`,
   }, "ground");
 
@@ -3016,5 +3156,19 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
     water = new THREE.Mesh(tri.geometry(), wm);
     water.receiveShadow = true;
   }
-  return { mesh, water, repaint: paint, material: mat };
+  // The painted pictures, read back small, only when something near the eye asks (close-up
+  // scatter); forgotten whenever they are repainted.
+  let maps = null;
+  const paint2 = (o) => { maps = null; paint(o); };
+  function sample(x, y) {
+    if (!maps) {
+      const MS = Math.min(1024, S), c = canvas(MS), cx = c.getContext("2d", { willReadFrequently: true });
+      cx.drawImage(mask, 0, 0, MS, MS); const m = cx.getImageData(0, 0, MS, MS).data;
+      cx.drawImage(ao, 0, 0, MS, MS); const a = cx.getImageData(0, 0, MS, MS).data;
+      maps = { MS, m, a };
+    }
+    const { MS, m, a } = maps, i = clamp(Math.floor(((x + half) / (2 * half)) * MS), 0, MS - 1), j = clamp(Math.floor(((half - y) / (2 * half)) * MS), 0, MS - 1), o = (j * MS + i) * 4;
+    return [m[o] / 255, m[o + 1] / 255, m[o + 2] / 255, 1 - a[o + 2] / 255, a[o] / 255];
+  }
+  return { mesh, water, repaint: paint2, material: mat, sample };
 }
