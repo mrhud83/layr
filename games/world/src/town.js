@@ -648,7 +648,7 @@ export function buildTown(scene0, opts = {}) {
   const noiseTex = tex(noiseCanvas(), { srgb: false, aniso: 1 });
 
   // What stands where, a cell a metre. Clutter keeps off all of it. Outside the wall is off.
-  const occ = new Grid(half), houses = new Grid(half), extraTrees = [], bushes = [], plots = [], smoke = [], glows = [];
+  const occ = new Grid(half), houses = new Grid(half), extraTrees = [], bushes = [], plots = [], smoke = [], glows = [], wheels = [];
   const wood = new Grid(half); for (const p of scene.wood) wood.fill(p);
   {
     const inG = new Grid(half); inG.fill([area]);
@@ -992,6 +992,10 @@ export function buildTown(scene0, opts = {}) {
       const toS = best ? Math.sign(((best[0] + best[2]) / 2 - q.c[0]) * vx + ((best[1] + best[3]) / 2 - q.c[1]) * vy) || 1 : 1;
       const [wx, wy] = C(0, toS * (q.b + 0.7)), R = 2.6, ax = Math.atan2(uy, ux);
       const hub = Math.max(1.2, R - 0.6 + Math.min(0, cur.drop));
+      // A wheel that turns where the mill stands on running water (drawn by the life layer);
+      // a mill away from water has none.
+      if (bd < 30) { wheels.push({ x: wx, y: wy, z: hub + LIFT, ang: ax, R, owner: cur?.id }); T.trim.box(wx, wy, hub - 0.3, hub + 0.3, 0.3, 0.6, ax, lin(0x3a2c20)); return; }
+      if (bd >= 30) return;
       for (let k = 0; k < 12; k++) {
         const a = (k / 12) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
         T.trim.box(wx + ux * c * R, wy + uy * c * R, hub + s * R - 0.08, hub + s * R + 0.5, 0.55, 0.06, ax + Math.PI / 2, lin(0x5a4430));
@@ -1850,7 +1854,7 @@ export function buildTown(scene0, opts = {}) {
   stats.trees = trees.count;
 
   // ---- clutter ----
-  const clutter = buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plots, hAt, U, inside, rings: houseRings });
+  const clutter = buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plots, hAt, U, inside, rings: houseRings, markets: objects.filter((o) => o.type === "market" || o.type === "covered"), gates: wallInfo?.gates || [] });
   root.add(clutter.group);
   stats.clutter = clutter.count;
   for (const it of [...trees.items, ...clutter.items]) { objects.push(it); byId.set(it.id, it); }
@@ -2051,6 +2055,9 @@ export function buildTown(scene0, opts = {}) {
     commit({ ground: repaintGround = true } = {}) { refreshBounds(); if (repaintGround) ground.repaint(groundIn()); },
     smokeNow() {
       return smoke.map((s) => { const o = s.owner && byId.get(s.owner); if (!o || !o.edit) return s; if (o.edit.del) return null; const [x, y] = moved(o, [s.x, s.y]); return { ...s, x, y, z: s.z + hAt(x, y) - hAt(s.x, s.y) }; }).filter(Boolean);
+    },
+    wheelsNow() {
+      return wheels.map((s) => { const o = s.owner && byId.get(s.owner); if (!o || !o.edit) return s; if (o.edit.del) return null; const [x, y] = moved(o, [s.x, s.y]); return { ...s, x, y, z: s.z + hAt(x, y) - hAt(s.x, s.y), ang: s.ang + (o.edit.rot || 0), R: s.R * (o.edit.s ?? 1) }; }).filter(Boolean);
     },
     glowsNow() {
       return glows.map((s) => { const o = s.owner && byId.get(s.owner); if (!o || !o.edit) return s; if (o.edit.del) return null; const [x, y] = moved(o, [s.x, s.y]); return { ...s, x, y, z: s.z + hAt(x, y) - hAt(s.x, s.y) }; }).filter(Boolean);
@@ -2310,6 +2317,37 @@ function washGeo() {
   for (let k = 0; k < 5; k++) { const w = 0.5 + (k % 3) * 0.2, h = 0.6 + (k % 2) * 0.35; const g = new THREE.PlaneGeometry(w, h); g.translate(-1.8 + k * 0.9, 2.04 - h / 2, 0); parts.push(colored(g, cloth[k])); }
   return mergeGeometries(parts);
 }
+/// A cooking fire in a yard: a ring of stones, burnt logs, a tripod with a pot.
+function fireGeo() {
+  const parts = [];
+  for (let k = 0; k < 9; k++) { const a = (k / 9) * Math.PI * 2, g = new THREE.DodecahedronGeometry(0.17, 0); g.scale(1.2, 0.7, 1); g.translate(Math.cos(a) * 0.62, 0.08, Math.sin(a) * 0.62); parts.push(colored(g, [0.26 + (k % 3) * 0.04, 0.24, 0.22])); }
+  for (let k = 0; k < 3; k++) { const g = new THREE.CylinderGeometry(0.06, 0.07, 0.9, 5); g.rotateZ(Math.PI / 2 - 0.25); g.rotateY((k / 3) * Math.PI * 2); g.translate(0, 0.16, 0); parts.push(colored(g, [0.12, 0.09, 0.07])); }
+  parts.push(colored(new THREE.CylinderGeometry(0.4, 0.45, 0.05, 8).translate(0, 0.03, 0), [0.08, 0.06, 0.05]));
+  for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 + 0.5, g = new THREE.CylinderGeometry(0.025, 0.03, 1.5, 4); g.rotateX(0.32); g.translate(0, 0.72, 0.24); g.rotateY(a); parts.push(colored(g, [0.42, 0.34, 0.26])); }
+  parts.push(colored(new THREE.CylinderGeometry(0.2, 0.15, 0.24, 8).translate(0, 0.6, 0), [0.16, 0.15, 0.15]));
+  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { g.deleteAttribute("uv"); return g; }));
+}
+/// An iron brazier on three legs, a bed of coals in its bowl.
+function brazierGeo() {
+  const parts = [];
+  for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2, g = new THREE.CylinderGeometry(0.025, 0.03, 0.95, 4); g.rotateZ(0.18); g.translate(0.18, 0.47, 0); g.rotateY(a); parts.push(colored(g, [0.14, 0.13, 0.13])); }
+  const bowl = new THREE.CylinderGeometry(0.36, 0.2, 0.26, 10, 1, true); bowl.translate(0, 1.0, 0); parts.push(colored(bowl, [0.16, 0.14, 0.13]));
+  parts.push(colored(new THREE.CylinderGeometry(0.33, 0.33, 0.04, 10).translate(0, 1.08, 0), [0.35, 0.12, 0.05]));
+  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { g.deleteAttribute("uv"); return g; }));
+}
+/// A market stall: four posts, a cloth awning, a trestle of goods.
+function stallGeo() {
+  const parts = [];
+  for (const [x, z] of [[-1.2, -0.8], [1.2, -0.8], [-1.2, 0.8], [1.2, 0.8]]) parts.push(boxAt(0.08, z < 0 ? 2.5 : 2.1, 0.08, x, (z < 0 ? 2.5 : 2.1) / 2, z, [0.5, 0.42, 0.34]));
+  const cloth = [[1.0, 0.93, 0.78], [0.78, 0.36, 0.26]];
+  for (let k = 0; k < 6; k++) { const g = new THREE.PlaneGeometry(0.44, 1.9); g.rotateX(-Math.PI / 2 + 0.21); g.translate(-1.1 + k * 0.44, 2.33, 0); parts.push(colored(g, cloth[k % 2])); }
+  parts.push(boxAt(2.4, 0.06, 1.0, 0, 0.85, 0.25, [0.75, 0.62, 0.48]));
+  for (const x of [-1.0, 1.0]) parts.push(boxAt(0.06, 0.85, 0.9, x, 0.42, 0.25, [0.45, 0.38, 0.3]));
+  const goods = [[0.9, 0.55, 0.25], [0.55, 0.62, 0.3], [0.95, 0.85, 0.6], [0.7, 0.32, 0.22], [0.6, 0.5, 0.35]];
+  for (let k = 0; k < 7; k++) { const g = new THREE.CylinderGeometry(0.15, 0.12, 0.14 + (k % 3) * 0.05, 6); g.translate(-0.95 + k * 0.32, 0.95, 0.15 + (k % 2) * 0.25); parts.push(colored(g, goods[k % 5])); }
+  parts.push(boxAt(0.5, 0.35, 0.4, -0.6, 0.17, 0.9, [0.85, 0.75, 0.58]), boxAt(0.4, 0.3, 0.4, 0.7, 0.15, 0.95, [0.8, 0.72, 0.55]));
+  return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { if (g.getAttribute("uv")) g.deleteAttribute("uv"); return g; }));
+}
 function signGeo() {
   return mergeGeometries([boxAt(0.06, 0.06, 1.0, 0, 3.3, 0.5, [0.35, 0.3, 0.26]), boxAt(0.04, 0.5, 0.04, 0, 3.05, 0.95, [0.35, 0.3, 0.26]), boxAt(0.05, 0.55, 0.75, 0, 2.6, 0.75, [1.1, 0.9, 0.6])]);
 }
@@ -2325,8 +2363,8 @@ function walkGeo() {
 
 /// The props: barrels, crates, carts, woodpiles, fences, sacks, stones, tufts of grass. Each one
 /// that can be picked up is an object (type "prop"), drawn as an instance.
-export const PROP_KINDS = ["barrel", "crate", "cart", "woodpile", "fence", "sack", "rock", "haystack", "trough", "wattle", "ladder", "bench", "coop", "veg", "washing", "hitch", "walkway", "reed", "butts"];
-function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plots = [], hAt, U, inside, rings }) {
+export const PROP_KINDS = ["barrel", "crate", "cart", "woodpile", "fence", "sack", "rock", "haystack", "trough", "wattle", "ladder", "bench", "coop", "veg", "washing", "hitch", "walkway", "reed", "butts", "fire", "brazier", "stall"];
+function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plots = [], hAt, U, inside, rings, markets = [], gates = [] }) {
   const woodTex = art.wood ? tex(art.wood) : null;
   const wood = weathered(new THREE.MeshStandardMaterial({ map: woodTex, vertexColors: true, roughness: 0.9 }), noiseTex, { key: "prop", U });
   const rock = weathered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), noiseTex, { key: "rock", U });
@@ -2358,7 +2396,15 @@ function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plo
     tuft: { geo: tuftGeo(5), mat: grassMat, list: [], pal: [0x7a8448, 0x6a7a40, 0x8a8a50, 0x5a6a38, 0x807a48], small: true, noShadow: true },
     reed: { geo: reedGeo(9), mat: grassMat, list: [], pal: [0x9a9a70, 0x8a8a60, 0xa8a078], small: true, noShadow: true },
     butts: { geo: buttsGeo(), mat: rock, list: [], pal: [0xffffff, 0xf0ece0], blot: 1.4 },
+    fire: { geo: fireGeo(), mat: rock, list: [], pal: [0xffffff, 0xe8e0d8], blot: 0.9 },
+    brazier: { geo: brazierGeo(), mat: rock, list: [], pal: [0xffffff], blot: 0.4 },
+    stall: { geo: stallGeo(), mat: rock, list: [], pal: [0xffffff, 0xe8f0ff, 0xfff0d8, 0xe0ffe0], blot: 1.8 },
   };
+  // Washing moves in the wind: everything hung below the line swings out across it.
+  kinds.washing.mat = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), U, {
+    vhead: "uniform float uTime, uWind;",
+    vertex: "{ vec3 ip = vec3(instanceMatrix[3]); float hang = abs(position.x) < 2.2 ? max(0.0, 2.04 - position.y) : 0.0; float w = sin(uTime * 2.3 + ip.x * 0.7 + position.x * 1.7) * 0.6 + sin(uTime * 4.1 + position.x * 3.1) * 0.25 + 0.5; transformed.z += hang * w * 0.32 * min(uWind, 2.5); transformed.y += hang * abs(w) * 0.06 * min(uWind, 2.5); }",
+  }, "wash");
   const free = (x, y, rad = 0.6) => inside(x, y, 6) && !occ.at(x, y) && !occ.at(x + rad, y) && !occ.at(x - rad, y) && !occ.at(x, y + rad) && !occ.at(x, y - rad);
   const nearHouse = new Grid(scene.half);
   for (const rg of rings) nearHouse.stroke(rg, 9, true);
@@ -2463,7 +2509,8 @@ function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plo
       const x = (q() - 0.5) * 2 * scene.half, y = (q() - 0.5) * 2 * scene.half;
       if (!nearHouse.at(x, y) || !free(x, y, 2.2)) continue;
       const roll = q(), a = q() * 6.3;
-      if (roll < 0.25) put("coop", x, y, a, 0.9 + q() * 0.2);
+      if (roll < 0.035 && free(x, y, 3)) put("fire", x, y, a, 0.9 + q() * 0.2);
+      else if (roll < 0.25) put("coop", x, y, a, 0.9 + q() * 0.2);
       else if (roll < 0.6) put("veg", x, y, a, 0.8 + q() * 0.4);
       else if (roll < 0.85) put("washing", x, y, a, 0.9 + q() * 0.2);
       else put("hitch", x, y, a, 1);
@@ -2517,6 +2564,18 @@ function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plo
   }
   const group = new THREE.Group(), dummy = new THREE.Object3D(), tint = new THREE.Color(), items = [], pick = [];
   let count = 0;
+  // Stalls round each market, facing it, with a brazier or two; braziers at the gates.
+  for (const m of markets) {
+    const [mx, my] = [m.x, m.y], R = (m.r || 8) + 2.5;
+    let n = 0;
+    for (let i = 0; i < 40 && n < (phone ? 4 : 7); i++) {
+      const a = (i * 2.399) % (Math.PI * 2), d = R + (i % 3) * 2.2, x = mx + Math.cos(a) * d, y = my + Math.sin(a) * d;
+      if (!free(x, y, 1.9)) continue;
+      put("stall", x, y, Math.atan2(my - y, mx - x) + Math.PI / 2, 1); occ.fill([[[x - 1.6, y - 1.6], [x + 1.6, y - 1.6], [x + 1.6, y + 1.6], [x - 1.6, y + 1.6]]]); n++;
+      if (n % 3 === 1) { const bx = x + Math.cos(a + 0.5) * 2.4, by = y + Math.sin(a + 0.5) * 2.4; if (free(bx, by, 0.6)) put("brazier", bx, by, 0, 1); }
+    }
+  }
+  for (const g of gates) for (const s of [-1, 1]) { const x = g.x + s * (g.w / 2 + 2.2), y = g.y + 3; if (free(x, y, 0.5)) put("brazier", x, y, 0, 1); }
   const meshes = {};
   for (const [name, k] of Object.entries(kinds)) {
     const spare = k.small ? 0 : 48;

@@ -119,11 +119,13 @@ async function main() {
   const three = new THREE.Scene();
   three.fog = new THREE.FogExp2(LIGHT.fog, LIGHT.fogDensity);
   three.background = new THREE.Color(LIGHT.fog);
+  const ghosts = new THREE.Group(); three.add(ghosts);   // stand-ins for strokes not yet built
   let town = null, life = null, buildMs = 0, sky = null;
   const exaggerate = q.has("relief") ? +q.get("relief") : 1;
   function build() {
     const t0 = performance.now();
     if (town) { three.remove(town.root); three.remove(life.group); }
+    for (const g of [...ghosts.children]) { ghosts.remove(g); g.geometry.dispose(); }
     town = buildTown(scene, { art, tier: TIER.name, landmark, sunAzimuth, edits, boundary: edits.boundary, exaggerate, home: homeMode ? [0, 0] : null, impostors: q.get("imp") !== "0" });
     three.add(town.root);
     life = buildLife(town, { phone });
@@ -345,6 +347,7 @@ async function main() {
   three.add(drawLine);
   const DRAW_COL = { road: 0xd8b070, river: 0x70b8e0, lake: 0x70b8e0, wall: 0xe8e0d0 };
   function armDraw(k) {
+    if (k !== drawKind) flushRebuild();
     drawKind = k; document.body.classList.toggle("drawing", !!k);
     say(k ? `Draw a ${k} with one finger (two fingers move the view). Tap Done when finished.` : "");
     showDock();
@@ -356,23 +359,84 @@ async function main() {
     if (drawKind === "lake" && pts.length > 2) a.push(a[0], a[1], a[2]);
     drawLine.geometry.dispose(); drawLine.geometry = new THREE.BufferGeometry(); drawLine.geometry.setAttribute("position", new THREE.Float32BufferAttribute(a, 3));
   }
-  function commitDraw(pts) {
+  // A drawn road, river, wall or pond shows at once as a plain stand-in that unrolls along the
+  // stroke with dust and a thump; the town is grown again with it only when drawing stops (Done,
+  // another tool, or a few seconds' pause), behind a short cross-fade from the last picture.
+  const GHOST = {
+    road: new THREE.MeshStandardMaterial({ color: 0x7a6450, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
+    river: new THREE.MeshStandardMaterial({ color: 0x2e4652, roughness: 0.15, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
+    wall: new THREE.MeshStandardMaterial({ color: 0x6a6256, roughness: 0.95, flatShading: true }),
+  };
+  GHOST.lake = GHOST.river;
+  function ghostOf(kind, pts) {
+    const P = [], z = (x, y) => town.hAt(x, y);
+    if (kind === "lake") {
+      const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+      const g = new THREE.ShapeGeometry(shape); const pa = g.getAttribute("position"); let lo = 1e9;
+      for (const [x, y] of pts) lo = Math.min(lo, z(x, y));
+      for (let i = 0; i < pa.count; i++) { const x = pa.getX(i), y = pa.getY(i); pa.setXYZ(i, x, lo + 0.3, -y); }
+      g.computeVertexNormals(); g.computeBoundingSphere();
+      return new THREE.Mesh(g, GHOST.lake);
+    }
+    const w = kind === "road" ? 5 : kind === "river" ? 6 : 1.6, H = kind === "wall" ? 6 : 0;
+    const L = [], R = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1, nx = -dy / l * w / 2, ny = dx / l * w / 2, [x, y] = pts[i];
+      L.push([x + nx, y + ny, z(x + nx, y + ny)]); R.push([x - nx, y - ny, z(x - nx, y - ny)]);
+    }
+    const v = (p, h) => [p[0], p[2] + h, -p[1]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const q = (a, b, c, d) => P.push(...a, ...b, ...c, ...a, ...c, ...d);
+      if (!H) q(v(L[i], 0.25), v(R[i], 0.25), v(R[i + 1], 0.25), v(L[i + 1], 0.25));
+      else { q(v(L[i], -1), v(L[i + 1], -1), v(L[i + 1], H), v(L[i], H)); q(v(R[i + 1], -1), v(R[i], -1), v(R[i], H), v(R[i + 1], H)); q(v(L[i], H), v(L[i + 1], H), v(R[i + 1], H), v(R[i], H)); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, GHOST[kind]); m.material.side = THREE.DoubleSide; m.castShadow = kind === "wall"; m.receiveShadow = true;
+    return m;
+  }
+  let pendingBuild = 0;
+  const fadeEl = document.createElement("canvas");
+  fadeEl.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:none;z-index:1";
+  document.body.append(fadeEl);
+  /// Run fn (a rebuild) behind the picture as it was, then fade that picture away.
+  function crossFade(fn) {
+    if (shot) { fn(); return; }
+    draw();
+    fadeEl.width = canvas.width; fadeEl.height = canvas.height;
+    fadeEl.getContext("2d").drawImage(canvas, 0, 0);
+    fadeEl.style.transition = "none"; fadeEl.style.opacity = "1";
+    fn(); draw();
+    requestAnimationFrame(() => { fadeEl.style.transition = "opacity 0.35s ease-out"; fadeEl.style.opacity = "0"; });
+  }
+  function flushRebuild() {
+    clearTimeout(pendingBuild); pendingBuild = 0;
+    if (!ghosts.children.length) return;
+    const t0 = performance.now();
+    crossFade(() => rebuild());
+    lastDrawBuildMs = Math.round(performance.now() - t0);
+    say(drawKind ? `Draw another ${drawKind}, or tap Done.` : "");
+  }
+  let lastDrawBuildMs = 0, lastGhostMs = 0;
+  function commitDraw(pts, { now: flush = false } = {}) {
     drawLine.visible = false;
     if (pts.length < 2) return;
     if (drawKind === "lake") { let A = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q2 = pts[(i + 1) % pts.length]; A += p[0] * q2[1] - q2[0] * p[1]; } if (pts.length < 3 || Math.abs(A) < 60) return; }
+    const t0 = performance.now();
     const d = { k: drawKind, p: pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]) };
     if (drawKind === "road") d.w = 5; if (drawKind === "river") d.w = 6;
     (edits.drawn ||= []).push(d); save();
-    say("Building");
-    const k0 = juice.act();
-    setTimeout(() => {
-      rebuild();
-      // Dust where it went in: along the line, and a thump at each step.
-      const step = Math.max(1, Math.floor(pts.length / 10));
-      pts.forEach(([x, y], i) => { if (i % step === 0) setTimeout(() => juice.puff(x, y, town.hAt(x, y), drawKind === "wall" ? 3 : 2, 6), i * 18); });
-      juice.sound(drawKind === "wall" ? "place" : "thud", k0); juice.haptic("place");
-      say(drawKind ? `Drawn. Draw another ${drawKind}, or tap Done.` : "");
-    }, 30);
+    // At once: the stand-in, unrolling along the stroke (a wall rises), dust and a thump.
+    const kind = drawKind, g = ghostOf(kind, pts), k0 = juice.act();
+    ghosts.add(g);
+    const n = g.geometry.getAttribute("position").count;
+    juice.tween(0.28, (k) => { if (kind === "wall") { g.scale.y = 0.05 + 0.95 * k; g.position.y = 0; } else if (kind !== "lake") g.geometry.setDrawRange(0, Math.ceil((n * k) / 6) * 6); else g.scale.setScalar(1); }, () => { g.scale.y = 1; g.geometry.setDrawRange(0, Infinity); renderer.shadowMap.needsUpdate = true; });
+    const step = Math.max(1, Math.floor(pts.length / 10));
+    pts.forEach(([x, y], i) => { if (i % step === 0) juice.puff(x, y, town.hAt(x, y), kind === "wall" ? 3 : 2, 6); });
+    juice.sound(kind === "wall" ? "place" : "thud", k0); juice.haptic("place");
+    lastGhostMs = Math.round(performance.now() - t0);
+    say(`${cap(kind)} drawn. Draw more, or tap Done to build ${kind === "road" ? "it" : "it in"}.`);
+    clearTimeout(pendingBuild);
+    if (flush) flushRebuild(); else pendingBuild = setTimeout(flushRebuild, 4000);
   }
   let editing = false, chosen = null;   // chosen: { o } town object or game piece, or { line }
   const isCtf = (o) => o && o.type === "ctf";
@@ -566,7 +630,7 @@ async function main() {
   function setEditing(on) {
     editing = on; document.body.classList.toggle("editing", on);
     if (editBtn) editBtn.classList.toggle("on", on);
-    if (!on) { chosen = null; drawKind = null; document.body.classList.remove("drawing"); }
+    if (!on) { chosen = null; drawKind = null; document.body.classList.remove("drawing"); flushRebuild(); }
     showDock();
   }
 
@@ -767,12 +831,12 @@ async function main() {
   // For the headless checks and for whatever drives the game: draw on demand, report what a
   // frame costs, and the handles to time, weather, the play area and the pieces.
   window.__town = {
-    ready: true, home: homeMode, drawShape(kind, pts) { const k0 = drawKind; drawKind = kind; commitDraw(pts); drawKind = k0; return (edits.drawn || []).length; }, armDraw, undo: doUndo, redo: doRedo, canUndo: () => undo.length > 0, exportWorld, importWorld, homeMarker(on) { if (!homeMark) return false; if (on !== undefined) { edits.homeMarker = !!on; save(); placeHomeMarker(); } return homeMark.visible; },
+    ready: true, home: homeMode, drawShape(kind, pts, defer = false) { const k0 = drawKind; drawKind = kind; commitDraw(pts, { now: !defer }); drawKind = k0; return (edits.drawn || []).length; }, armDraw, undo: doUndo, redo: doRedo, canUndo: () => undo.length > 0, exportWorld, importWorld, homeMarker(on) { if (!homeMark) return false; if (on !== undefined) { edits.homeMarker = !!on; save(); placeHomeMarker(); } return homeMark.visible; },
     get buildMs() { return buildMs; }, bakeMs, tier: TIER.name, landmark, view: view0, key: KEY,
     draw() { draw(); return true; },
     stats() {
       const i = renderer.info;
-      return { calls: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries, ratio, slow, ...town.stats, impostor: town.trees.stats, ctf: ctf.items.length, repaintMs: lastRepaintMs, folk: life.folk.stats };
+      return { calls: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries, ratio, slow, ...town.stats, impostor: town.trees.stats, ctf: ctf.items.length, repaintMs: lastRepaintMs, folk: life.folk.stats, ghostMs: lastGhostMs, drawBuildMs: lastDrawBuildMs };
     },
     /// Time n frames; each is read back (a pixel) so the graphics work is really finished.
     time(n = 20) {
@@ -802,6 +866,8 @@ async function main() {
     add: (kind) => { const o = addThing(kind); return o ? o.id : null; },
     edits: () => JSON.parse(JSON.stringify(edits)),
     impostors(on) { town.trees.setImpostors(on); draw(); return true; },
+    /// Things of one kind in the town (a prop kind or a building type), where they stand.
+    things: (kind) => town.objects.filter((o) => (o.kind === kind || o.type === kind) && !o.edit?.del).map((o) => { const [x, y] = centreOf(o); return { id: o.id, x, y }; }),
     /// The townsfolk out of doors: where each is and what doing.
     folk: () => life.folk.people.filter((p) => p.state === "walk" || p.state === "work").map((p) => ({ x: p.x, y: p.y, state: p.state, act: p.act, carry: p.carry })),
   };

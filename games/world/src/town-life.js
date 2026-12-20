@@ -34,6 +34,7 @@ export function buildLife(town, { phone }) {
   const group = new THREE.Group(), U = town.U;
   const shared = { uTime: U.uTime, uWind: U.uWind, uNight: U.uNight, uScale: { value: 600 }, uWindDir: { value: new THREE.Vector2(0.8, -0.3) } };
 
+  let fireSmoke = () => [];
   // Smoke: a column of puffs over every chimney, the forge darker.
   const smoke = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
     uniforms: { ...shared, uColor: { value: new THREE.Color(0xb2aea8) } }, vertexShader: smokeVS, fragmentShader: smokeFS,
@@ -41,7 +42,7 @@ export function buildLife(town, { phone }) {
   }));
   smoke.frustumCulled = false;
   function setSmoke() {
-    const list = town.smokeNow().filter((s, i) => s.dark || (i * 0.618) % 1 < 0.45).slice(0, phone ? 60 : 180), per = phone ? 10 : 16, P = [], S = [], D = [];
+    const list = town.smokeNow().filter((s, i) => s.dark || (i * 0.618) % 1 < 0.45).slice(0, phone ? 60 : 180).concat(fireSmoke().slice(0, phone ? 20 : 60)), per = phone ? 10 : 16, P = [], S = [], D = [];
     for (const s of list) for (let i = 0; i < per; i++) { P.push(s.x, s.z + 0.5, -s.y); S.push(i / per + Math.random() * 0.02); D.push(s.dark ? 1 : 0); }
     const g = smoke.geometry;
     g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
@@ -175,6 +176,99 @@ export function buildLife(town, { phone }) {
     }
   }
 
+  // Fire: cooking fires in the yards, braziers by the stalls and gates, the smiths' forges.
+  // Tongues of flame and a pool of warm light that flicker by day and glow at night, sparks
+  // carried up on the wind, and smoke (with the chimneys' above).
+  const fireMat = new THREE.ShaderMaterial({
+    uniforms: { ...shared }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute vec4 fx; uniform float uTime, uScale, uWind, uNight; uniform vec2 uWindDir; varying vec3 vC; varying float vA; varying float vK;
+      void main() {
+        float kind = fx.x, seed = fx.y, big = fx.z; vec3 p = position; float size; vK = kind;
+        if (kind < 0.5) {            // a tongue of flame: up, thinning, yellow to red
+          float t = fract(uTime * (1.4 + seed * 0.9) + seed * 7.0);
+          p.y += t * 1.1 * big; p.xz += (vec2(fract(seed * 13.1), fract(seed * 7.7)) - 0.5) * 0.35 * big * (1.0 - t) + uWindDir * t * t * 0.25 * uWind;
+          size = (0.7 - t * 0.45) * big; vC = mix(vec3(1.0, 0.78, 0.36), vec3(0.9, 0.25, 0.05), t); vA = (1.0 - t) * smoothstep(0.0, 0.15, t) * (0.55 + 0.45 * uNight);
+        } else if (kind < 1.5) {     // a spark: quick, high, drifting
+          float t = fract(uTime * (0.35 + seed * 0.3) + seed * 11.0);
+          p.y += t * (2.0 + seed * 3.0) * big; p.xz += uWindDir * t * t * 0.9 * uWind + vec2(sin(seed * 50.0 + t * 5.0), cos(seed * 31.0 + t * 4.0)) * t * 0.9;
+          size = 0.07; vC = vec3(1.0, 0.6, 0.2); vA = (1.0 - t) * step(0.4, fract(seed * 91.0 + uTime * 3.0)) * (0.6 + uNight);
+        } else {                     // the light it throws on the ground round it
+          float f = 0.85 + 0.15 * sin(uTime * 11.0 + seed * 20.0) * sin(uTime * 6.3 + seed * 9.0);
+          size = 5.5 * big * f; vC = vec3(1.0, 0.55, 0.22) * f; vA = 0.07 + uNight * 0.5;
+        }
+        vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp(uScale * size / -mv.z, 0.0, 160.0);
+        if (kind > 0.5 && kind < 1.5) gl_PointSize = max(gl_PointSize, 1.5);
+      }`,
+    fragmentShader: `varying vec3 vC; varying float vA; varying float vK;
+      void main() { vec2 d = gl_PointCoord - 0.5; float r = dot(d, d) * 4.0; if (r > 1.0) discard;
+        float a = vK > 1.5 ? exp(-r * 3.5) : vK > 0.5 ? 1.0 - r : (1.0 - r) * (1.0 - r);
+        gl_FragColor = vec4(vC * a * vA * (vK < 0.5 ? 1.6 : 1.0), 1.0); }`,
+  });
+  const fire = new THREE.Points(new THREE.BufferGeometry(), fireMat);
+  fire.frustumCulled = false;
+  const firesNow = () => {
+    const out = [];
+    for (const o of town.objects) {
+      if (o.type !== "prop" || (o.kind !== "fire" && o.kind !== "brazier") || o.edit?.del) continue;
+      const e = o.edit || {}, x = o.x + (e.dx || 0), y = o.y + (e.dy || 0), k = e.s ?? 1;
+      out.push({ x, y, z: town.hAt(x, y) + (o.kind === "brazier" ? 1.08 : 0.12) * k, big: (o.kind === "brazier" ? 0.7 : 1.0) * k });
+    }
+    for (const g of town.glowsNow()) if (g.kind === "forge") out.push({ x: g.x, y: g.y, z: g.z - 0.4, big: 0.8, forge: true });
+    return out;
+  };
+  function setFire() {
+    const P = [], F = [], list = firesNow();
+    for (const f of list) {
+      for (let i = 0; i < (phone ? 6 : 10); i++) { P.push(f.x, f.z, -f.y); F.push(0, Math.random(), f.big, 0); }
+      for (let i = 0; i < (phone ? 3 : 6); i++) { P.push(f.x, f.z, -f.y); F.push(1, Math.random(), f.big, 0); }
+      P.push(f.x, f.z + 0.3, -f.y); F.push(2, Math.random(), f.big, 0);
+    }
+    fire.geometry.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+    fire.geometry.setAttribute("fx", new THREE.Float32BufferAttribute(F, 4));
+    fire.visible = P.length > 0;
+    return list;
+  }
+  let fires = setFire();
+  group.add(fire);
+  fireSmoke = () => fires.filter((f) => !f.forge).map((f) => ({ x: f.x, y: f.y, z: f.z - 0.2, fire: true }));
+  setSmoke();
+
+  // Mill wheels turning in the stream: one instanced draw for all of them.
+  const wheelGeo = (() => {
+    const parts = [];
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      const pad = new THREE.BoxGeometry(0.06, 0.55, 0.62); pad.translate(0, 2.35, 0); pad.rotateZ(a); parts.push(pad);
+      const sp = new THREE.BoxGeometry(0.08, 2.4, 0.08); sp.translate(0, 1.2, 0.2); sp.rotateZ(a + 0.26); parts.push(sp);
+      const sp2 = sp.clone(); sp2.translate(0, 0, -0.4); parts.push(sp2);
+    }
+    for (const z of [-0.3, 0.3]) { const rim = new THREE.TorusGeometry(2.1, 0.06, 4, 24); rim.translate(0, 0, z); parts.push(rim); }
+    const g = new THREE.BufferGeometry(), all = parts.map((p) => p.toNonIndexed());
+    for (const name of ["position", "normal"]) { const arr = new Float32Array(all.reduce((n, p) => n + p.getAttribute(name).array.length, 0)); let o = 0; for (const p of all) { arr.set(p.getAttribute(name).array, o); o += p.getAttribute(name).array.length; } g.setAttribute(name, new THREE.BufferAttribute(arr, 3)); }
+    return g;
+  })();
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x4a3828, roughness: 0.9 });
+  wheelMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = U.uTime;
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;")
+      .replace("#include <beginnormal_vertex>", "float wa = -uTime * 0.9; mat3 wr = mat3(cos(wa), sin(wa), 0.0, -sin(wa), cos(wa), 0.0, 0.0, 0.0, 1.0); vec3 objectNormal = wr * normal;")
+      .replace("#include <begin_vertex>", "vec3 transformed = wr * position;");
+  };
+  wheelMat.customProgramCacheKey = () => "millwheel";
+  let wheelMesh = null;
+  function setWheels() {
+    if (wheelMesh) { group.remove(wheelMesh); wheelMesh.dispose(); wheelMesh = null; }
+    const list = town.wheelsNow ? town.wheelsNow() : [];
+    if (!list.length) return;
+    wheelMesh = new THREE.InstancedMesh(wheelGeo, wheelMat, list.length);
+    const d = new THREE.Object3D();
+    list.forEach((w, i) => { d.position.set(w.x, w.z, -w.y); d.rotation.set(0, w.ang, 0); d.scale.setScalar(w.R / 2.6); d.updateMatrix(); wheelMesh.setMatrixAt(i, d.matrix); });
+    wheelMesh.castShadow = true; wheelMesh.receiveShadow = true; wheelMesh.computeBoundingSphere();
+    group.add(wheelMesh);
+  }
+  setWheels();
+
   // The townsfolk.
   const folk = buildFolk(town, { phone });
   group.add(folk.group);
@@ -182,7 +276,7 @@ export function buildLife(town, { phone }) {
   return {
     group, folk,
     /// After an edit: smoke and glows follow their houses, people their homes.
-    refresh() { setSmoke(); setGlows(); folk.refresh(); },
+    refresh() { fires = setFire(); setWheels(); setSmoke(); setGlows(); folk.refresh(); },
     /// Everyone where they would be at this time and weather, at once.
     settle(sky) { folk.settle(sky); },
     frame(camera, heightPx, dt = 0.016, sky = null) {
