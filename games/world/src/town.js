@@ -491,8 +491,9 @@ function weathered(mat, noiseTex, { roof = false, tiles = 8, key, windows = fals
       float moss = smoothstep(0.56, 0.82, n2 * 0.7 + n3 * 0.35 + n1 * 0.2 + smoothstep(0.0, 0.6, -vWorldN.z) * 0.18);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.052, 0.022) * (0.7 + n3 * 0.6), moss * 0.45);
       // Lichen: pale grey-gold spots; rain streaks running down the slope.
-      float lich = smoothstep(0.66, 0.74, texture2D(tNoise, vWorld.xz / 2.3 + vWorld.y * 0.07).g);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.19, 0.14), lich * 0.45);
+      // (Small spots a hand across, gathered where a larger term allows, not big pale blotches.)
+      float lich = smoothstep(0.7, 0.78, texture2D(tNoise, vWorld.xz / 0.42 + vWorld.y * 0.13).g) * smoothstep(0.45, 0.65, n2);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.16, 0.12), lich * 0.35);
       #ifdef USE_MAP
       // (Offset per roof face, not by height: a height offset shears the streaks into long
       // diagonal stripes across the slope.)
@@ -1308,7 +1309,21 @@ export function buildTown(scene0, opts = {}) {
     } else {
       const eave = kind === "guildhall" ? 8.5 : kind === "greathall" ? 7.5 : 5.5;
       walls(ring, eave, stone, tint, hash(seed) * WALL_W, { quoins: high && stone === "stone" });
-      for (const q of footprintRects(ring)) roof({ c: q.c, u: q.u, a: q.a, b: q.b, eave, rise: Math.min(q.b * 1.25, 11), hip: kind !== "tithebarn" && hash(seed + q.a) < 0.5, mat, tint: rtint, wall: stone, gable: tint, oe: 0.5, og: 0.3, seed: seed + q.a, sag: kind === "tithebarn" ? 0.25 : 0.1, dormers: [], chimneys: kind === "tithebarn" ? [] : [{ s: q.a * 0.6, t: 0, up: 1 }] });
+      // Not one slab: the roof in two lengths of different height, sag and weathering, a cross
+      // gable partway along, a lean-to aisle down one side, as a hall grows over the years.
+      for (const q of footprintRects(ring)) {
+        const rise = Math.min(q.b * 1.25, 11), hipped = kind !== "tithebarn" && hash(seed + q.a) < 0.5;
+        const common = { b: q.b, mat, wall: stone, gable: tint, oe: 0.5, og: 0.3, dormers: [] };
+        if (q.a > 7) {
+          const [ux, uy] = q.u, k = 0.2 + hash(seed * 4.1) * 0.35, cut = -q.a + 2 * q.a * k;
+          const a1 = (cut + q.a) / 2, a2 = (q.a - cut) / 2, c1 = [q.c[0] + ux * (cut - a1), q.c[1] + uy * (cut - a1)], c2 = [q.c[0] + ux * (cut + a2), q.c[1] + uy * (cut + a2)];
+          const lowFirst = hash(seed * 5.7) < 0.5, dE = 0.7 + hash(seed * 6.1) * 0.9;
+          roof({ ...common, c: c1, u: q.u, a: a1 + 0.15, eave: eave - (lowFirst ? dE : 0), rise: rise * (lowFirst ? 0.86 : 1), hip: hipped && hash(seed * 2.9) < 0.5, tint: mul3(rtint, 0.9 + hash(seed * 7.3) * 0.2), seed: seed + q.a, sag: kind === "tithebarn" ? 0.3 : 0.14, chimneys: [] });
+          roof({ ...common, c: c2, u: q.u, a: a2 + 0.15, eave: eave - (lowFirst ? 0 : dE), rise: rise * (lowFirst ? 1 : 0.86), hip: hipped, tint: mul3(rtint, 0.92 + hash(seed * 8.9) * 0.18), seed: seed + q.a + 3, sag: kind === "tithebarn" ? 0.2 : 0.08, chimneys: kind === "tithebarn" ? [] : [{ s: a2 * 0.5, t: 0, up: 1 }] });
+          crossWing({ ...q, c: q.c }, eave - 0.4, rise, rad(52), stone, tint, mat, rtint, seed * 1.7);
+          if (hash(seed * 9.1) < 0.75) leanTo(q, eave, stone, tint, mat, mul3(rtint, 0.95), seed * 2.3);
+        } else roof({ ...common, c: q.c, u: q.u, a: q.a, eave, rise, hip: hipped, tint: rtint, seed: seed + q.a, sag: kind === "tithebarn" ? 0.25 : 0.1, chimneys: kind === "tithebarn" ? [] : [{ s: q.a * 0.6, t: 0, up: 1 }] });
+      }
       if (kind === "guildhall") {
         const [ux, uy] = fr.u, x = fr.c[0] + ux * (fr.a + 0.5) - uy * (fr.b * 0.5), y = fr.c[1] + uy * (fr.a + 0.5) + ux * (fr.b * 0.5);
         roundTower(x, y, 2.6, eave + 9, { cone: 6, coneTint: [0.5, 0.52, 0.58], slits: [4, 8, 12] });
@@ -1719,8 +1734,8 @@ export function buildTown(scene0, opts = {}) {
     // The nave roof in two lengths: the older one has sagged more and weathered darker.
     const cut = sX, Lw = (cut - (sNave - naveA)) / 2, Le = (sNave + naveA - cut) / 2;
     const nRise = Math.min(b * Math.tan(rad(56)), 11);
-    roof({ c: C(sNave - naveA + Lw, 0), u: fr.u, a: Lw, b, eave: naveEave, rise: nRise, hip: false, mat: "slate", tint: [0.47, 0.49, 0.53], wall: "stone", gable: stone, oe: 0.4, og: 0.1, seed: 3, sag: 0.35, dormers: Lw > 6 ? [{ s: -Lw * 0.35, side: 1 }] : [] });
-    roof({ c: C(cut + Le, 0), u: fr.u, a: Le, b, eave: naveEave, rise: nRise - 0.35, hip: false, mat: "slate", tint: [0.52, 0.53, 0.56], wall: "stone", gable: stone, oe: 0.4, og: 0.3, seed: 7, sag: 0.18, dormers: Le > 6 ? [{ s: Le * 0.3, side: -1 }] : [] });
+    roof({ c: C(sNave - naveA + Lw, 0), u: fr.u, a: Lw, b, eave: naveEave, rise: nRise, hip: false, mat: "slate", tint: [0.47, 0.49, 0.53], wall: "stone", gable: stone, oe: 0.4, og: 0.1, seed: 3, sag: 0.35, dormers: Lw > 6 ? [{ s: -Lw * 0.5, side: 1 }, { s: -Lw * 0.05, side: -1 }, { s: Lw * 0.45, side: 1 }] : [] });
+    roof({ c: C(cut + Le, 0), u: fr.u, a: Le, b, eave: naveEave, rise: nRise - 0.35, hip: false, mat: "slate", tint: [0.58, 0.56, 0.55], wall: "stone", gable: stone, oe: 0.4, og: 0.3, seed: 7, sag: 0.18, dormers: Le > 6 ? [{ s: -Le * 0.3, side: 1 }, { s: Le * 0.3, side: -1 }] : [] });
     // Cross gable: a transept standing out past the aisles, a little lower than the nave ridge.
     {
       const tA = out0 + 2.2, xE = naveEave - 1.2, xRise = Math.min(xA * Math.tan(rad(58)), nRise - 0.8);
@@ -2753,9 +2768,12 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
     });
     for (const [x, y, a, b, ang] of puddles) {
       wc.save(); wc.translate(X(x), Y(y)); wc.rotate(-ang);
-      const n = 2 + Math.floor(r() * 4);
+      // A chain of small narrow pools lying in the rut, not one oval.
+      const n = 3 + Math.floor(r() * 5);
+      let ox = -a * 0.8 * k;
       for (let i = 0; i < n; i++) {
-        const ox = (r() - 0.5) * a * 1.6 * k, oy = (r() - 0.5) * b * 0.9 * k, ra = a * (0.35 + r() * 0.5) * k, rb = b * (0.6 + r() * 0.6) * k;
+        ox += (0.25 + r() * 0.5) * a * 0.55 * k;
+        const oy = (r() - 0.5) * b * 0.5 * k, ra = (0.3 + r() * 0.6) * k * Math.min(1.4, a * 0.5), rb = (0.18 + r() * 0.3) * k * Math.min(1.3, b * 1.1);
         const g = wc.createRadialGradient(ox, oy, 0, ox, oy, ra);
         g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.7, "rgba(255,255,255,0.9)"); g.addColorStop(1, "rgba(255,255,255,0)");
         wc.fillStyle = g; wc.save(); wc.translate(ox, oy); wc.scale(1, rb / ra); wc.translate(-ox, -oy); wc.beginPath(); wc.arc(ox, oy, ra, 0, 7); wc.fill(); wc.restore();
@@ -2842,18 +2860,18 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
       // Ruts are pressed in: a dark trough with a lighter, drier crest of squeezed-up mud
       // either side, picked out again in the normal below.
       float rutEdge = smoothstep(0.04, 0.12, wet) * (1.0 - smoothstep(0.12, 0.3, wet));
-      col = mix(col, col * vec3(1.08, 1.05, 1.02), rutEdge * rd * 0.25 * smoothstep(0.35, 0.65, nS + (nM - 0.5) * 0.6));
+      col = mix(col, col * vec3(1.03, 1.02, 1.01), rutEdge * rd * 0.15 * smoothstep(0.35, 0.65, nS + (nM - 0.5) * 0.6));
       gRut = rut * rd;
       col *= 1.0 - uWet * rd * 0.35 - uWet * 0.12;
       // Puddles: ragged edges (fine noise eats into the painted blob), a dark wet rim round
       // each, and water that holds the sky (see the emissive term) instead of a grey blot.
       float pn = texture2D(tNoise, mat2(0.8, 0.6, -0.6, 0.8) * w / 1.9 + 0.17).r * 0.6 + texture2D(tNoise, w / 0.7 + 0.4).g * 0.4;
-      float pv = m.b + (nM - 0.5) * 0.2 + (pn - 0.5) * 0.28 + uWet * rd * (nS - 0.4) * 0.5;
+      float pv = m.b + (nM - 0.5) * 0.2 + (pn - 0.5) * 0.42 + uWet * rd * (nS - 0.4) * 0.5;
       float p0 = mix(0.76, 0.5, uWet);
       gPud = smoothstep(p0, p0 + 0.05, pv);
       float rim = smoothstep(p0 - 0.14, p0, pv) * (1.0 - gPud);
       col = mix(col, col * vec3(0.45, 0.4, 0.36), rim * 0.85);
-      col = mix(col, col * 0.08, gPud);
+      col = mix(col, col * 0.05, gPud);
       gWet = max(rut * (0.5 + uWet * 0.4), max(max(gPud, rim * 0.8), uWet * 0.45));
       // Stone where the ground is steep: the cliffs. Bedded rock in uneven courses with dark
       // breaks under each bed, vertical clefts and rain streaks, scrub and scree on the ledges.
@@ -2905,14 +2923,14 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
       normal = normalize(normal + (viewMatrix * vec4(rip.x, 0.0, rip.y, 0.0)).xyz * gPud);
       // The rut's trough and crests, from the wet channel's slope.
       { vec2 g2 = vec2(dFdx(gRut), dFdy(gRut)); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx);
-        float det = dot(sx, R1); normal = normalize(abs(det) * normal + sign(det) * (g2.x * R1 + g2.y * R2) * 0.25 * (1.0 - gPud)); }
+        float det = dot(sx, R1); normal = normalize(abs(det) * normal + sign(det) * (g2.x * R1 + g2.y * R2) * 0.1 * (1.0 - gPud)); }
     }`,
     emissivemap_fragment: `{
       // Still water holds the sky: more of it the more grazing the view, and a hot glint where
       // it faces the low sun (the sun's own highlight comes from the light).
       vec3 vd = normalize(vViewPosition);
       float fres = pow(1.0 - clamp(dot(normal, vd), 0.0, 1.0), 4.0);
-      totalEmissiveRadiance += uSkyC * (0.12 + 0.3 * fres) * gPud * (1.0 - uNight * 0.85);
+      totalEmissiveRadiance += uSkyC * (0.008 + 0.5 * fres) * gPud * (1.0 - uNight * 0.85);
     }`,
   }, "ground");
 
