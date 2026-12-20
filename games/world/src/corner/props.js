@@ -24,13 +24,15 @@ export async function loadProps(base) {
 }
 
 /// Groups of props: a few beside doors that open onto yards, and a few at house corners.
-export function buildProps({ art, doors, hAt, blocked }) {
+export function buildProps({ art, doors, hAt, blocked, extra = [] }) {
   const group = new THREE.Group(); group.name = "props";
   const spots = { barrel: [], crate: [], bucket: [], basket: [] };
   const taken = [];
   const free = (x, y, r) => !blocked(x, y, r) && taken.every((t) => Math.hypot(t[0] - x, t[1] - y) > t[2] + r);
   const put = (k, x, y, rot, s = 1) => { if (!free(x, y, 0.45 * s)) return false; taken.push([x, y, 0.45 * s]); spots[k].push({ x, y, rot, s }); return true; };
-  doors.forEach((d, i) => {
+  // the frontage props laid out with the houses (houses.js propSpots), some stacked on carts and trestles
+  for (const p of extra) if (spots[p.k]) spots[p.k].push(p);
+  if (!extra.length) doors.forEach((d, i) => {
     const h = hash(d.x * 0.37 + d.y * 1.91);
     if (h > 0.7) return;
     // to one side of the door, out of the way of the path to it
@@ -43,19 +45,37 @@ export function buildProps({ art, doors, hAt, blocked }) {
     });
   });
   let tris = 0;
+  const sets = [];
   for (const k of KINDS) {
     const list = spots[k];
     if (!list.length) continue;
     const m = new THREE.InstancedMesh(art[k].geo, art[k].mat, list.length);
-    const q = new THREE.Quaternion(), e = new THREE.Euler(), M = new THREE.Matrix4();
-    list.forEach((p, i) => {
+    const q = new THREE.Quaternion(), e = new THREE.Euler();
+    const mats4 = list.map((p) => {
       e.set(0, p.rot, 0); q.setFromEuler(e);
-      M.compose(new THREE.Vector3(p.x, hAt(p.x, p.y) - 0.02, -p.y), q, new THREE.Vector3(p.s, p.s, p.s));
-      m.setMatrixAt(i, M);
+      return new THREE.Matrix4().compose(new THREE.Vector3(p.x, p.z ?? hAt(p.x, p.y) - 0.02, -p.y), q, new THREE.Vector3(p.s, p.s, p.s));
     });
-    m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere();
+    mats4.forEach((M, i) => m.setMatrixAt(i, M));
+    m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
     group.add(m);
-    tris += (art[k].geo.index ? art[k].geo.index.count : art[k].geo.attributes.position.count) / 3 * list.length;
+    sets.push({ m, list, mats4, per: (art[k].geo.index ? art[k].geo.index.count : art[k].geo.attributes.position.count) / 3 });
   }
-  return { group, stats: () => ({ props: KINDS.reduce((n, k) => n + spots[k].length, 0), propTris: Math.round(tris) }) };
+  // only what is in view and within 110 m is drawn (the shadow map is refitted round the view)
+  const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), last = new THREE.Matrix4(), cam = new THREE.Vector3(), sph = new THREE.Sphere();
+  function update(camera, force) {
+    pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    if (!force && pm.equals(last)) return false;
+    last.copy(pm); fr.setFromProjectionMatrix(pm); camera.getWorldPosition(cam); tris = 0;
+    for (const st of sets) {
+      let n = 0;
+      st.list.forEach((p, i) => {
+        sph.center.set(p.x, st.mats4[i].elements[13] + 0.4, -p.y); sph.radius = 2.5;   // a little wide, for shadows cast into view
+        if (sph.center.distanceTo(cam) > 110 || !fr.intersectsSphere(sph)) return;
+        st.m.setMatrixAt(n++, st.mats4[i]);
+      });
+      st.m.count = n; st.m.instanceMatrix.needsUpdate = true; tris += n * st.per;
+    }
+    return true;
+  }
+  return { group, update, stats: () => ({ props: KINDS.reduce((n, k) => n + spots[k].length, 0), propTris: Math.round(tris) }) };
 }

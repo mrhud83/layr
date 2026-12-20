@@ -53,16 +53,17 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const world = await buildCorner({ scene, R, hAt, U, phone, base, trees, mode: q.get("corner") || "", renderer });
   three.add(world.group);
 
-  // the sun: low, from ahead and to the left of the first view, so shadows run toward the eye
-  // and leaves glow against it. The photographed sky is turned so its sun sits there too.
+  // the sun: low, from ahead and to the right of the first view, so the house fronts catch it,
+  // the lane in front of them is half in sun with shadows raking across it, and the haze glows
+  // toward it at the right of the picture. The photographed sky is turned so its sun sits there too.
   const view0 = world.view;
-  let sunAz = THREE.MathUtils.degToRad(view0.heading + +(q.get("sunaz") || -125));
+  let sunAz = THREE.MathUtils.degToRad(view0.heading + +(q.get("sunaz") || 50));
   const sunDir = new THREE.Vector3();
   const hdrSunU = 0.612;   // where the photographed sun is across the picture
   const hdrAz = (hdrSunU - 0.5) * Math.PI * 2;   // its angle in three's equirect mapping
   let wantAz = Math.atan2(-Math.cos(sunAz), Math.sin(sunAz));
   three.environmentRotation.set(0, hdrAz - wantAz, 0);
-  const envI = +(q.get("envi") || 0.38), sunI = +(q.get("suni") || 7.5);
+  const envI = +(q.get("envi") || 0.95), sunI = +(q.get("suni") || 7.5);
   const sun = new THREE.DirectionalLight(0xffffff, sunI);
   sun.castShadow = true;
   const ss = phone ? 2048 : 4096;
@@ -84,7 +85,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
     U.uNight.value = 1 - THREE.MathUtils.smoothstep(el, 3, 14); U.uSunEl.value = el;
     bounce.position.set(-sunDir.x, 0.35, -sunDir.z); bounce.target.position.set(0, 0, 0);
-    bounce.intensity = sun.intensity * 0.09; bounce.color.copy(sun.color).lerp(new THREE.Color(0.9, 0.62, 0.4), 0.5);
+    bounce.intensity = sun.intensity * 0.16; bounce.color.copy(sun.color).lerp(new THREE.Color(0.9, 0.62, 0.4), 0.5);
     // the air: a cool blue haze lifted by the sun's colour, thicker and lower when the sun is low;
     // mist lies in the hollows near sundown
     if (post) {
