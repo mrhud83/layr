@@ -1,4 +1,4 @@
-// The corner's only control and its panel, made as engraved dark metal.
+// Your Territory's only control and its panel, made as engraved dark metal.
 //
 // Closed, the screen shows the world and one small forged shield boss at the foot of the screen,
 // its tower over crossed swords cut into the steel and inlaid with gold. Pressed, it sinks and a
@@ -8,8 +8,8 @@
 //   - SKY: live (the real local time and weather, when the scene offers it) or set by hand with
 //     an hour slider cut into the metal as a milled groove inlaid with gold;
 //   - LOOK: the scene's looks as small engraved plates, when the scene offers them;
-//   - three raised plates: first view, from above, the whole town.
-// The wind is left at the scene's default; `onWind` is still accepted but never called.
+//   - PLACE: the address field (locate.js makes it and passes it in as `place`).
+// Moving round is done on the picture itself (gestures.js), so there are no view buttons.
 //
 // Every engraved line is drawn as a cut: a dark groove, a thin catch-light on the lower right,
 // and, where gilded, gold inside the groove. All marks are original. The metal is baked by
@@ -153,18 +153,8 @@ const CSS = `
 .cs-lk.on { color: #f3d891; box-shadow: inset 0 0 0 1px rgba(201,169,100,0.85), inset 1px 2px 4px rgba(0,0,0,0.7), 0 1px 0 rgba(255,232,190,0.16); }
 .cs-lk:active { box-shadow: inset 1px 2px 4px rgba(0,0,0,0.9), 0 1px 0 rgba(255,232,190,0.14); }
 
-/* the three plates */
-.cs-acts { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.cs-acts button { width: 100%; min-height: 78px; padding: 10px 4px 9px; border: 0; border-radius: 3px; cursor: pointer; color: ${GOLD};
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; -webkit-tap-highlight-color: transparent;
-  background: linear-gradient(180deg, rgba(255,236,205,0.09), rgba(0,0,0,0.28)), ${METAL}, #1b1e23;
-  box-shadow: inset 1px 1px 0 rgba(255,240,215,0.26), inset -1px -1px 0 rgba(0,0,0,0.85), 0 0 0 1px rgba(0,0,0,0.55), 0 3px 4px rgba(0,0,0,0.6);
-  transition: transform 0.07s, box-shadow 0.07s, color 0.07s; font: inherit; }
-.cs-acts svg { width: 28px; height: 28px; --cw: 2px; --aw: 0.95px; overflow: visible; }
-.cs-acts span { font: 600 12px/1 "CS Caps", Georgia, serif; letter-spacing: 0.17em; text-indent: 0.17em; color: ${INK}; text-shadow: ${CUT}; white-space: nowrap; }
-.cs-acts button:active, .cs-acts button.down { transform: translateY(1px); color: #f6dc98;
-  box-shadow: inset 1px 2px 5px rgba(0,0,0,0.95), inset -1px -1px 0 rgba(255,240,215,0.12), 0 0 0 1px rgba(0,0,0,0.55), 0 1px 0 rgba(255,232,190,0.12); }
-.cs-acts button:focus-visible, .cs-lk:focus-visible, .cs-seg button:focus-visible { outline: 1px solid #f0d48e; outline-offset: 1px; }
+.cs-lk:focus-visible, .cs-seg button:focus-visible { outline: 1px solid #f0d48e; outline-offset: 1px; }
+.cs-place:empty { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .cs-sheet, .cs-sheet.on { transform: none; }
@@ -238,12 +228,6 @@ const SKY = eng(`${cut("M2 19H22")}<path class="e-cut" d="M4 19A8 8 0 0 1 20 19"
 const LOW = eng(cut("M3 15H21") + cut("M7 15A5 5 0 0 1 17 15"));
 const HIGH = eng(cut("M12 8.5A3.5 3.5 0 1 1 12 15.5A3.5 3.5 0 1 1 12 8.5") + cut("M12 3V5M12 19V21M3 12H5M19 12H21M5.6 5.6L7 7M17 17L18.4 18.4M5.6 18.4L7 17M17 7L18.4 5.6"));
 
-const ICONS = {
-  home: eng(cut("M12 3A9 9 0 1 1 12 21A9 9 0 1 1 12 3") + cut("M12 6L14.2 12L12 18L9.8 12Z") + cut("M12 1V2.2M12 21.8V23M1 12H2.2M21.8 12H23")),
-  top: eng(cut("M2.5 8C5.5 3.8 18.5 3.8 21.5 8C18.5 12.2 5.5 12.2 2.5 8Z") + cut("M12 6A2 2 0 1 1 12 10A2 2 0 1 1 12 6") + cut("M4 17.5L12 14L20 17.5L12 21Z") + cut("M12 12V13")),
-  town: eng(cut("M3 6L9 4L15 6L21 4V18L15 20L9 18L3 20Z") + cut("M9 4V18M15 6V20")),
-};
-
 /// Hours shown for a sun height (degrees): a rough late-summer evening, for the label only.
 const hourOf = (deg) => {
   const h = 20.5 - (deg / 50) * 6.5, hh = Math.floor(h), mm = Math.round((h - hh) * 4) * 15;
@@ -271,25 +255,25 @@ const weatherWord = (w = {}) => {
   }
 };
 
-export function makeSheet({ onHome, onTop, onTown, onWind, onSun, sun = 22, wind = 1 }) { // eslint-disable-line no-unused-vars
+export function makeSheet({ onSun, sun = 22, place = null }) {
   addStyles();
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const api = () => (typeof window !== "undefined" ? window.__corner : null);
 
   const tab = el("button", "cs-tab");
-  tab.setAttribute("aria-haspopup", "dialog"); tab.setAttribute("aria-label", "The Corner: sky, looks and views");
-  tab.append(svg(shield("sgA", 60, 68, !still)), el("span", "cs-vh", "The Corner"));
+  tab.setAttribute("aria-haspopup", "dialog"); tab.setAttribute("aria-label", "Your Territory: sky, looks and place");
+  tab.append(svg(shield("sgA", 60, 68, !still)), el("span", "cs-vh", "Your Territory"));
 
   const shade = el("div", "cs-shade");
   const sheet = el("div", "cs-sheet");
-  sheet.setAttribute("role", "dialog"); sheet.setAttribute("aria-label", "The corner");
+  sheet.setAttribute("role", "dialog"); sheet.setAttribute("aria-label", "Your Territory");
   const frame = el("div", "cs-frame"), plate = el("div", "cs-plate");
   for (const c of ["tl", "tr"]) { const o = svg(ORN); o.classList.add("cs-orn", c); plate.append(o); }
   const crest = svg(shield("sgB", 64, 70, false)); crest.classList.add("cs-crest");
 
   const head = el("div", "cs-head");
   const close = el("button", "cs-close"); close.setAttribute("aria-label", "Close"); close.append(svg(CLOSE));
-  head.append(el("h2", "cs-title", "The Corner"), close);
+  head.append(el("h2", "cs-title", "Your Territory"), close);
   const rule = () => { const r = el("div", "cs-rule"); r.append(el("i"), el("i")); return r; };
 
   // ---- sky ----
@@ -372,20 +356,12 @@ export function makeSheet({ onHome, onTop, onTown, onWind, onSun, sun = 22, wind
     }));
   };
 
-  // ---- the three plates ----
-  const acts = el("ul", "cs-acts");
-  const act = (label, full, icon, fn) => {
-    const li = el("li"), b = el("button");
-    b.setAttribute("aria-label", full);
-    b.append(svg(ICONS[icon]), el("span", "", label));
-    b.addEventListener("click", () => { open(false); fn && fn(); });
-    li.append(b); acts.append(li);
-  };
-  act("First view", "Return to the first view", "home", onHome);
-  act("From above", "Look straight down", "top", onTop);
-  act("Whole town", "Open the whole town", "town", onTown);
+  // ---- the place: the address field, when the page gives one ----
+  const placeRow = el("div", "cs-row cs-place");
+  if (place) placeRow.append(place);
+  const placeRule = rule(); placeRule.hidden = !place;
 
-  plate.append(head, rule(), sky, lookRule, looks, rule(), acts);
+  plate.append(head, rule(), sky, lookRule, looks, placeRule, placeRow);
   frame.append(plate, crest);
   sheet.append(frame);
   document.body.append(shade, sheet, tab);
@@ -405,6 +381,9 @@ export function makeSheet({ onHome, onTop, onTown, onWind, onSun, sun = 22, wind
   tab.addEventListener("click", () => { up(); open(true); });
   close.addEventListener("click", () => open(false));
   shade.addEventListener("click", () => open(false));
-  addEventListener("keydown", (e) => { if (e.key === "Escape") open(false); });
-  return { open };
+  const esc = (e) => { if (e.key === "Escape") open(false); };
+  addEventListener("keydown", esc);
+  /// Remove the tab and panel (a new territory makes its own); the place field is left to its maker.
+  function destroy() { clearInterval(poll); removeEventListener("keydown", esc); place?.remove(); shade.remove(); sheet.remove(); tab.remove(); }
+  return { open, destroy };
 }
