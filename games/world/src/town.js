@@ -1863,7 +1863,37 @@ export function buildTown(scene0, opts = {}) {
   const wild = buildWild({ half, phone, noiseTex, U, floor: land.floor ?? -150 });
   root.add(wild.group);
   const houseRings = objects.filter((o) => o.rings).flatMap((o) => o.rings);
-  const allTrees = scene.trees.filter(([x, y]) => !houses.at(x, y) && inside(x, y, 8)).concat(extraTrees);
+  // The wood inside the wall is not one carpet: copses with glades between (a lone tree left
+  // standing here and there), thinning toward the houses so it does not end in a hard edge, and
+  // orchards in rows in the glades nearest the town.
+  // (Nearness to houses on a coarse 5 m grid, from each house's centre and reach: cheap.)
+  const NC = 5, nn = Math.ceil((2 * half) / NC), nearD = new Float32Array(nn * nn).fill(1e9);
+  for (const o of objects) if (o.rings && o.r) {
+    const i0 = Math.max(0, Math.floor((o.x - o.r - 45 + half) / NC)), i1 = Math.min(nn - 1, Math.floor((o.x + o.r + 45 + half) / NC));
+    const j0 = Math.max(0, Math.floor((o.y - o.r - 45 + half) / NC)), j1 = Math.min(nn - 1, Math.floor((o.y + o.r + 45 + half) / NC));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const d = Math.hypot(i * NC - half + 2.5 - o.x, j * NC - half + 2.5 - o.y) - o.r; if (d < nearD[j * nn + i]) nearD[j * nn + i] = d; }
+  }
+  const nearAt = (x, y) => { const i = Math.floor((x + half) / NC), j = Math.floor((y + half) / NC); return i >= 0 && j >= 0 && i < nn && j < nn ? nearD[j * nn + i] : 1e9; };
+  const near20 = { at: (x, y) => nearAt(x, y) < 20 }, near45 = { at: (x, y) => nearAt(x, y) < 45 };
+  const glade = (x, y) => vnoise2(x / 85 + 3.1, y / 85 - 1.7) * 0.75 + vnoise2(x / 31 - 7.3, y / 31 + 2.2) * 0.25;
+  const kept = scene.trees.filter(([x, y, , garden]) => {
+    if (houses.at(x, y) || !inside(x, y, 8)) return false;
+    if (garden) return true;
+    const hv = hash(x * 0.71 + y * 1.37), g = glade(x, y);
+    if (g < 0.4) return hv < 0.06;
+    if (near20.at(x, y)) return hv < 0.5 + (g - 0.4) * 0.8;
+    if (near45.at(x, y)) return hv < 0.8;
+    return true;
+  });
+  if (high || phone) {
+    for (let y = -half; y < half; y += 7) for (let x = -half; x < half; x += 7) {
+      const ox = x + (hash(y * 0.13) - 0.5) * 2, oy = y + (hash(x * 0.17) - 0.5) * 1.2;
+      if (glade(ox, oy) > 0.34 || !near45.at(ox, oy) || near20.at(ox, oy) && hash(ox + oy) < 0.5 || vnoise2(ox / 60 + 9.1, oy / 60) < 0.45) continue;
+      if (!inside(ox, oy, 10) || occ.at(ox, oy) || houses.at(ox, oy) || nearWater(ox, oy, 6)) continue;
+      kept.push([ox, oy, 1.6 + hash(ox * 3.1 + oy) * 0.8, 1]);
+    }
+  }
+  const allTrees = kept.concat(extraTrees);
   const trees = buildForest(allTrees, { phone, sunDir, bushes: bushes.filter(([x, y]) => inside(x, y, 8)), hAt, U, nearWater: (x, y) => nearWater(x, y, 14), wild: { list: wild.trees, at: wild.height }, impostors: opts.impostors !== false });
   root.add(trees.group);
   stats.trees = trees.count;
@@ -2157,7 +2187,7 @@ function colored(g, col) {
   return g.index ? g.toNonIndexed() : g;
 }
 function barrelGeo() {
-  const g = new THREE.CylinderGeometry(0.32, 0.32, 0.92, 12, 4);
+  const g = new THREE.CylinderGeometry(0.32, 0.32, 0.92, 9, 3);
   const p = g.getAttribute("position"), n = p.count, c = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
     const y = p.getY(i), k = 1 + 0.12 * Math.cos((y / 0.46) * Math.PI * 0.5);
@@ -2905,6 +2935,10 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
       vec3 scrub = mix(vec3(0.07, 0.085, 0.04), vec3(0.15, 0.16, 0.07), nS) * (0.8 + 0.4 * nM);
       vec3 scree = vec3(0.42, 0.4, 0.36) * (0.75 + 0.5 * nS);
       rock = mix(rock, mix(scrub, scree, smoothstep(0.55, 0.75, nL)), ledge * smoothstep(0.35, 0.6, nM + 0.15) * 0.9);
+      // The brow of the cliff: no hard pale band where grass meets rock, but scrub and broken
+      // rock running up over the rounding edge, ragged by noise.
+      float brow = smoothstep(0.97, 0.8, vWorldN.y + (nM - 0.5) * 0.12) * (1.0 - steep);
+      col = mix(col, mix(scrub * 0.85, rock * 0.8, smoothstep(0.4, 0.7, nS)), brow * 0.85);
       col = mix(col, rock, steep);
       gWet *= 1.0 - steep;
       gPud *= 1.0 - steep;

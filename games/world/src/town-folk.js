@@ -21,7 +21,7 @@ const rnd = (seed) => { let a = seed >>> 0 || 1; return () => ((a = Math.imul(a 
 // Pieces shown by choice (opt): 0 always, 1 long skirt, 2 short tunic, 3 hood, 4 cloak, 5 apron,
 // 6 bare head (hair), 10+k carried thing k (1 basket, 2 bucket, 3 sack, 4 staff, 5 tool, 6 lantern).
 export const CARRY = { none: 0, basket: 1, bucket: 2, sack: 3, staff: 4, tool: 5, lantern: 6 };
-function figureGeometry() {
+export function figureGeometry() {
   const P = [], N = [], A = [];   // A: part, slot, opt
   const tri = (a, b, c, n, part, slot, opt) => { P.push(...a, ...b, ...c); const nn = Array.isArray(n[0]) ? n : [n, n, n]; for (let i = 0; i < 3; i++) { N.push(...nn[i]); A.push(part, slot, opt); } };
   /// A frustum round a vertical axis: n sides, from (y0, r0) to (y1, r1), centre x,z, depth scale d.
@@ -245,7 +245,7 @@ const RAIN = { clear: 1, overcast: 0.85, mist: 0.7, rain: 0.22, storm: 0.1 };
 /// town: the built town. Returns { group, frame(camera, dt, sky), refresh(), settle(sky), stats }.
 export function buildFolk(town, { phone = false } = {}) {
   const group = new THREE.Group();
-  const POP = phone ? 420 : 1300, DRAW = phone ? 50 : 140, FAR = phone ? 150 : 230;
+  const POP = phone ? 420 : 1300, DRAW = phone ? 50 : 120, FAR = phone ? 150 : 230;
   const r = rnd(7717);
   const hAt = town.hAt, inside = (x, y, m) => (town.inside ? town.inside(x, y, m) : true);
   const lanes = laneGraph(town.scene.lines || [], inside);

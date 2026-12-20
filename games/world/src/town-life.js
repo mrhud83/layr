@@ -134,10 +134,10 @@ export function buildLife(town, { phone }) {
     const q = (() => { let a = 1234567; return () => ((a = (a * 16807) % 2147483647) / 2147483647); })();
     for (const k of kinds) {
       const parts = [];
-      const b = new THREE.SphereGeometry(0.5, 8, 6); b.scale(k.body[0], k.body[1], k.body[2]); b.translate(0, k.leg + k.body[1] * 0.45, 0); parts.push(b);
-      const h = new THREE.SphereGeometry(0.5, 6, 5); h.scale(...k.head); h.translate(k.body[0] * 0.5 + k.head[0] * 0.2, k.leg + k.body[1] * 0.75, 0);
+      const b = new THREE.SphereGeometry(0.5, 7, 4); b.scale(k.body[0], k.body[1], k.body[2]); b.translate(0, k.leg + k.body[1] * 0.45, 0); parts.push(b);
+      const h = new THREE.SphereGeometry(0.5, 5, 3); h.scale(...k.head); h.translate(k.body[0] * 0.5 + k.head[0] * 0.2, k.leg + k.body[1] * 0.75, 0);
       const hp = h.getAttribute("position"), head = new Float32Array(hp.count).fill(1); h.setAttribute("head", new THREE.BufferAttribute(head, 1)); parts.push(h);
-      for (const [x, z] of [[-0.3, -0.25], [0.3, -0.25], [-0.3, 0.25], [0.3, 0.25]]) { const l = new THREE.CylinderGeometry(0.04 * (k.leg + 0.3), 0.03 * (k.leg + 0.3), k.leg, 4); l.translate(x * k.body[0], k.leg / 2, z * k.body[2]); parts.push(l); }
+      for (const [x, z] of [[-0.3, -0.25], [0.3, -0.25], [-0.3, 0.25], [0.3, 0.25]]) { const l = new THREE.CylinderGeometry(0.04 * (k.leg + 0.3), 0.03 * (k.leg + 0.3), k.leg, 3, 1, true); l.translate(x * k.body[0], k.leg / 2, z * k.body[2]); parts.push(l); }
       for (const g of parts) { if (!g.getAttribute("head")) g.setAttribute("head", new THREE.BufferAttribute(new Float32Array(g.getAttribute("position").count), 1)); g.deleteAttribute("uv"); }
       const geo = mergeAll(parts);
       const mat = new THREE.MeshStandardMaterial({ roughness: 0.95 });

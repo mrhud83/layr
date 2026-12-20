@@ -380,8 +380,11 @@ export function buildForest(list, { phone, sunDir, bushes = [], hAt, U, nearWate
   }
   const kindsOf = (fam) => kinds.map((k, i) => (k.fam === fam ? i : -1)).filter((i) => i >= 0);
   const items = [], dummy = new THREE.Object3D(), r = rng(29);
-  const leafTint = (fam) => {
-    const t = FAMILY[fam].tint, v = 0.78 + r() * 0.42, hue = (r() - 0.5) * 0.18, au = r() < 0.06 ? 1 : 0;
+  // Stands of trees differ: some darker and bluer, some warmer, over a hundred metres or so.
+  const vn = (x, y) => { const h = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); }; const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v); return (h(i, j) * (1 - su) + h(i + 1, j) * su) * (1 - sv) + (h(i, j + 1) * (1 - su) + h(i + 1, j + 1) * su) * sv; };
+  const leafTint = (fam, x = 0, y = 0) => {
+    const stand = vn(x / 130 + 4.2, y / 130 - 2.6), warm = vn(x / 210 - 1.3, y / 210 + 5.1) - 0.5;
+    const t = FAMILY[fam].tint, v = (0.78 + r() * 0.42) * (0.66 + 0.5 * stand), hue = (r() - 0.5) * 0.18 + warm * 0.22, au = r() < 0.06 ? 1 : 0;
     return [t[0] * v * (1 + hue + au * 0.6), t[1] * v * (1 - au * 0.15), t[2] * v * (1 - hue)];
   };
   function make(fam, x, y, size, id, at = hAt) {
@@ -393,7 +396,7 @@ export function buildForest(list, { phone, sunDir, bushes = [], hAt, U, nearWate
     const wide = fam === "bush" ? 1.6 + r() * 0.8 : 0.9 + r() * 0.3;
     dummy.scale.set(H * wide, H * (fam === "bush" ? 0.8 : 1), H * wide * (0.9 + r() * 0.2));
     dummy.updateMatrix();
-    return { id, type: "tree", fam, kind, x, y, size, H, z, matrix: dummy.matrix.clone(), tint: leafTint(fam), r: H * 0.35, blot: 0 };
+    return { id, type: "tree", fam, kind, x, y, size, H, z, matrix: dummy.matrix.clone(), tint: leafTint(fam, x, y), r: H * 0.35, blot: 0 };
   }
   list.forEach(([x, y, s, garden], i) => {
     const roll = hash(x * 0.37 + y * 1.13);
