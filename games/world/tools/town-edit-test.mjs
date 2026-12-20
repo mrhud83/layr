@@ -134,6 +134,46 @@ async function run(label, { width, height, touch }) {
   await page.waitForTimeout(800);
   await T(() => window.__town.undo());
   check(`${label}: undo takes the last drawing away`, ((await T(() => window.__town.edits())).drawn || []).length < n0 + 4);
+  // Drawing feels instant: a stroke shows at once (a stand-in) and is built when drawing stops.
+  const nd = ((await T(() => window.__town.edits())).drawn || []).length;
+  await T((p) => window.__town.drawShape("road", p, true), [nearV(-30, -40), nearV(0, -45), nearV(30, -40)]);
+  const gst = await T(() => window.__town.stats());
+  check(`${label}: a drawn stroke shows at once`, gst.ghostMs < 150 && ((await T(() => window.__town.edits())).drawn || []).length === nd + 1, `${gst.ghostMs} ms`);
+  await T(() => window.__town.armDraw(null));
+  // The hotbar and eyedropper: pick tapped thing's kind, then tap the ground to place it, again.
+  await T(() => { window.__town.edit(true); window.__town.set({ dist: 70, pitch: 55 }); });
+  await T(() => window.__town.arm("pick"));
+  const bTarget = await T(() => { const v = window.__town.view.target, l = window.__town.things("townhouse").concat(window.__town.things("cottage")); l.sort((a, b) => Math.hypot(a.x - v[0], a.y - v[1]) - Math.hypot(b.x - v[0], b.y - v[1])); window.__town.set({ x: l[0].x, y: l[0].y }); return window.__town.screenOf(l[0].id); });
+  if (bTarget) await tap(bTarget[0], bTarget[1]);
+  const picked = await T(() => window.__town.armed());
+  check(`${label}: eyedropper arms the kind tapped`, !!picked && picked !== "pick", String(picked));
+  await T(() => window.__town.arm("barrel"));
+  const a0 = (await T(() => window.__town.edits())).added.length;
+  let placed = 0;
+  for (const [fx, fy] of [[0.3, 0.6], [0.7, 0.6], [0.5, 0.7], [0.35, 0.4], [0.65, 0.4], [0.5, 0.3], [0.25, 0.5], [0.75, 0.5]]) {
+    await tap(width * fx, height * fy);
+    placed = (await T(() => window.__town.edits())).added.length - a0;
+    if (placed >= 2) break;
+  }
+  check(`${label}: armed piece placed again and again by tapping`, placed >= 2 && (await T(() => window.__town.armed())) === "barrel", `${placed} placed`);
+  const hb = await T(() => window.__town.hotbar());
+  check(`${label}: hotbar keeps what was picked`, hb.includes(picked), JSON.stringify(hb));
+  const bad = await T((id) => { const c = window.__town.things("church")[0] || window.__town.things("townhouse")[0]; return c ? window.__town.canPlace("cottage", c.x, c.y).ok : true; });
+  check(`${label}: nothing can be placed on a building`, bad === false);
+  await T(() => window.__town.arm(null));
+  // Brushes paint trees and fields; a bridge goes only across water.
+  const a1 = (await T(() => window.__town.edits())).added.length;
+  const nTrees = await T((p) => window.__town.brush("wood", p), [nearV(-60, 60), nearV(-30, 70), nearV(0, 65), nearV(30, 70)]);
+  check(`${label}: wood brush paints trees`, nTrees > 0 && (await T(() => window.__town.edits())).added.length === a1 + nTrees, `${nTrees} trees`);
+  const dry = await T((p) => window.__town.bridge(p[0], p[1]), [nearV(-5, 0), nearV(5, 0)]);
+  check(`${label}: no bridge over dry land`, dry === false);
+  // Townsfolk: out by day, mostly in by night.
+  await T(() => window.__town.setTime("day", true));
+  const day = (await T(() => window.__town.folk())).length;
+  await T(() => window.__town.setTime("night", true));
+  const night = (await T(() => window.__town.folk())).length;
+  await T(() => window.__town.setTime("golden", true));
+  check(`${label}: townsfolk out by day, in by night`, day > 20 && night < day / 4, `day ${day}, night ${night}`);
   // Pick up a piece: press it (it comes up to look at), drag it (carried), let go (put down).
   await T(() => window.__town.edit(false));
   const piece = (await T(() => window.__town.pieces())).find((p) => p.kind === "sword") || (await T(() => window.__town.pieces()))[0];

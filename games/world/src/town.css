@@ -24,3 +24,8 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 #placemsg { min-height: 1.2em; margin: 4px 0; color: #ffd890; font-size: 13px; }
 #placepanel .small { font-size: 11px; opacity: 0.65; margin: 8px 0 0; }
 #placepanel { width: min(420px, calc(100vw - 28px)); box-sizing: border-box; }
+
+#hotbar { position: fixed; left: max(8px, env(safe-area-inset-left)); top: 50%; transform: translateY(-50%); display: none; flex-direction: column; gap: 6px; padding: 6px; border-radius: 20px; background: rgba(30, 22, 14, 0.62); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); max-width: 96px; }
+#hotbar.on { display: flex; }
+#hotbar button { min-height: 34px; padding: 0 10px; border-radius: 17px; border: 1px solid rgba(255, 236, 200, 0.35); background: rgba(60, 44, 28, 0.6); color: #f3e6cc; font: 12px/1.1 ui-sans-serif, system-ui, sans-serif; cursor: pointer; text-transform: capitalize; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#hotbar button.on { background: rgba(232, 196, 120, 0.85); color: #24180c; }

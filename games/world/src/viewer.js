@@ -345,7 +345,7 @@ async function main() {
   const drawLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffe0a0, depthTest: false, transparent: true, opacity: 0.9 }));
   drawLine.renderOrder = 12; drawLine.frustumCulled = false; drawLine.visible = false;
   three.add(drawLine);
-  const DRAW_COL = { road: 0xd8b070, river: 0x70b8e0, lake: 0x70b8e0, wall: 0xe8e0d0 };
+  const DRAW_COL = { road: 0xd8b070, river: 0x70b8e0, lake: 0x70b8e0, wall: 0xe8e0d0, bridge: 0xf0d090 };
   function armDraw(k) {
     if (k !== drawKind) flushRebuild();
     drawKind = k; document.body.classList.toggle("drawing", !!k);
@@ -514,6 +514,7 @@ async function main() {
     dock.classList.add("on");
     const label = document.createElement("span");
     if (drawKind) { label.textContent = `Drawing: ${drawKind}`; dock.append(label, button("Undo", () => doUndo(), "undo-draw"), button("Done", () => armDraw(null), "done-draw")); return; }
+    if (armed) { label.textContent = armed === "pick" ? "Pick: tap a thing" : `Placing: ${kindName(armed)}`; dock.append(label, button("Undo", () => doUndo(), "undo-place"), button("Done", () => arm(null), "done-place")); return; }
     if (!chosen) { label.textContent = "Tap anything to choose it."; dock.append(label); return; }
     if (chosen.line) {
       const l = chosen.line, i = l.i, e = edits.roads[i] || {};
@@ -626,12 +627,152 @@ async function main() {
     edits.added.push(spec); save(); settleTown(); setEditing(true); choose({ o: n }); dropIn(n);
     return n;
   }
+  // ---- placing by hand: the hotbar, the eyedropper, repeat-place, brushes, bridges ----
+  // A kind armed from the hotbar (or picked up with the eyedropper) is set down wherever the
+  // ground is tapped, again and again, with a ghost showing where and whether it can go: it
+  // turns to follow a lane it stands beside and keeps clear of houses, water and the wall.
+  const HOT = "town:hotbar";
+  let hot = []; try { hot = JSON.parse(localStorage.getItem(HOT) || "[]").filter((k) => typeof k === "string").slice(0, 6); } catch { hot = []; }
+  let armed = null;
+  const hotEl = document.createElement("div"); hotEl.id = "hotbar"; document.body.append(hotEl);
+  const kindName = (k) => (k === "pick" ? "pick" : k.startsWith("tree:") ? k.slice(5) : k.startsWith("brush:") ? `${k.slice(6)} brush` : k.startsWith("draw:") ? k.slice(5) : CTF_KINDS[k]?.name || k);
+  function remember(kind) {
+    if (!kind || kind === "pick") return;
+    hot = [kind, ...hot.filter((k) => k !== kind)].slice(0, 6);
+    try { localStorage.setItem(HOT, JSON.stringify(hot)); } catch { /* private mode */ }
+    showHotbar();
+  }
+  function showHotbar() {
+    hotEl.replaceChildren();
+    hotEl.classList.toggle("on", editing);
+    if (!editing) return;
+    const b = (k, label) => { const e = button(label, () => arm(armed === k ? null : k), `hot-${k}`); e.classList.toggle("on", armed === k); return e; };
+    hotEl.append(b("pick", "pick"), ...hot.map((k) => b(k, kindName(k))));
+  }
+  /// What kind of thing an object is, as the tray names it (to place another like it).
+  function kindOf(o) {
+    if (isCtf(o)) return o.kind;
+    if (o.type === "tree") return o.fam === "bush" ? "bush" : `tree:${o.fam}`;
+    if (o.type === "prop") return o.kind;
+    return BUILDING_TYPES.includes(o.type) ? o.type : "cottage";
+  }
+  function arm(kind) {
+    if (kind?.startsWith("draw:")) { armed = null; armDraw(kind.slice(5)); showHotbar(); return; }
+    if (drawKind) armDraw(null);
+    armed = kind; choose(null);
+    placeGhost.visible = false;
+    say(!kind ? "" : kind === "pick" ? "Tap anything to place more like it." : kind.startsWith("brush:") ? `Paint ${kind.slice(6) === "wood" ? "trees" : "a field"} with one finger. Tap Done when finished.` : `Tap the ground to place a ${kindName(kind)}; again for another.`);
+    showDock(); showHotbar();
+  }
+  const BUILD_R = { cottage: 4, townhouse: 4, hall: 7, manor: 7, tavern: 5, smithy: 3.5, mill: 4.5, barn: 6, shed: 2.5, market: 6.5, windmill: 4, watchtower: 3.5, wizard: 5, well: 1.6, stones: 8, lantern: 0.8, church: 18 };
+  const reachFor = (k) => BUILD_R[k] ?? (CTF_KINDS[k] ? (CTF_KINDS[k].r || 1.2) : k.startsWith("tree:") || k === "bush" ? 2 : 1);
+  const inWater = (x, y) => {
+    for (const l of town.scene.waterLines || []) for (let i = 1; i < l.p.length; i++) if (segDistXY(x, y, ...l.p[i - 1], ...l.p[i]) < l.w / 2 + 0.5) return true;
+    for (const poly of [...(town.scene.water || []), ...(town.scene.pools || [])]) { const rg = poly[0]; let c = false; for (let i = 0, j = rg.length - 1; i < rg.length; j = i++) { const [xi, yi] = rg[i], [xj, yj] = rg[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } if (c) return true; }
+    return false;
+  };
+  const onRoad = (x, y, m = 0) => town.scene.lines.some((l) => l.p.some((p, i) => i > 0 && segDistXY(x, y, ...l.p[i - 1], ...p) < l.w / 2 + m));
+  /// Where a kind would go for a point under the finger: snapped beside a lane, turned along it;
+  /// ok false if it cannot go there.
+  function placement(kind, gx, gy) {
+    const R = reachFor(kind), building = !!BUILD_R[kind];
+    let x = gx, y = gy, rot = 0, best = null;
+    for (const l of town.scene.lines) for (let i = 1; i < l.p.length; i++) {
+      const [ax, ay] = l.p[i - 1], [bx, by] = l.p[i], d = segDistXY(gx, gy, ax, ay, bx, by) - l.w / 2;
+      if (d < (building ? 7 : 3) && (!best || d < best.d)) best = { d, ax, ay, bx, by, w: l.w };
+    }
+    if (best && (building || PROP_KINDS.includes(kind))) {
+      const { ax, ay, bx, by, w } = best, vx = bx - ax, vy = by - ay, L = Math.hypot(vx, vy) || 1, ux = vx / L, uy = vy / L;
+      const t = Math.max(0, Math.min(L, (gx - ax) * ux + (gy - ay) * uy)), px = ax + ux * t, py = ay + uy * t;
+      const side = Math.sign((gx - px) * -uy + (gy - py) * ux) || 1, off = w / 2 + (building ? R * 0.75 + 0.6 : 0.9);
+      x = px - uy * side * off; y = py + ux * side * off; rot = Math.atan2(uy, ux);
+    }
+    let ok = town.inside(x, y, R + 4) && !inWater(x, y);
+    if (ok) for (let k = 0; k < 9 && ok; k++) { const a = k * 0.785, d = k ? R * (building ? 0.8 : 0.6) : 0; const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d; if (town.onBuilding(px, py) || inWater(px, py) || (building && onRoad(px, py, 0.3))) ok = false; }
+    if (ok && building) for (const o of town.objects) if (o.added && o.rings && !o.edit?.del) { const [cx, cy] = centreOf(o); if (Math.hypot(cx - x, cy - y) < reachOf(o) + R * 0.8) { ok = false; break; } }
+    return { x, y, rot, ok, R };
+  }
+  const placeGhost = new THREE.Group();
+  {
+    const rg = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9ee08a, transparent: true, opacity: 0.9, depthTest: false, fog: false }));
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.9, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9ee08a, transparent: true, opacity: 0.18, depthTest: false, fog: false }));
+    const arrow = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.7).rotateX(-Math.PI / 2).translate(0.62, 0, 0), rg.material);
+    rg.renderOrder = disc.renderOrder = arrow.renderOrder = 21; placeGhost.add(disc, rg, arrow); placeGhost.visible = false; three.add(placeGhost);
+  }
+  let lastPlace = null;
+  function showPlace(kind, g) {
+    if (!g) { placeGhost.visible = false; lastPlace = null; return; }
+    const p = placement(kind, g[0], g[1]); lastPlace = p;
+    placeGhost.visible = true; placeGhost.position.set(p.x, town.hAt(p.x, p.y) + 0.25, -p.y); placeGhost.scale.setScalar(p.R * 1.1); placeGhost.rotation.y = p.rot;
+    for (const m of placeGhost.children) m.material.color.setHex(p.ok ? 0x9ee08a : 0xe07a6a);
+  }
+  function placeArmed(kind, g) {
+    const p = g ? placement(kind, g[0], g[1]) : lastPlace;
+    if (!p || !p.ok) { juice.sound("thud"); juice.haptic("tick"); say("It cannot go there."); return null; }
+    let n = null;
+    if (CTF_KINDS[kind]) { n = ctf.add({ kind, team: CTF_KINDS[kind].team ? "red" : null, x: p.x, y: p.y, rot: p.rot, s: 1, size: kind === "jail" ? 5 : undefined }); edits.ctf = ctf.save(); save(); dropIn(n); }
+    else {
+      const spec = { id: `a${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`, type: kind, x: p.x, y: p.y, rot0: p.rot };
+      n = town.add(spec);
+      if (!n) { say("No room for more of those here."); return null; }
+      if (!BUILD_R[kind] && p.rot) { const e = { rot: p.rot }; town.edit(n, e); edits.objects[n.id] = e; }
+      edits.added.push(spec); save(); settleTown(); dropIn(n);
+    }
+    say(`${cap(kindName(kind))} placed. Tap again for another.`);
+    return n;
+  }
+  /// A brush stroke: trees (wood) or rows of vegetables (field) set down along it, never on a
+  /// house, a lane or water. Each is an ordinary added piece, so it undoes and can be moved.
+  function paintBrush(kind, pts) {
+    const list = [], step = kind === "wood" ? 5.5 : 2.6, spread = kind === "wood" ? 6 : 3;
+    let carry = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i], L = Math.hypot(bx - ax, by - ay);
+      for (let d = carry; d < L; d += step) {
+        const f = d / L, cx = ax + (bx - ax) * f, cy = ay + (by - ay) * f, nx = -(by - ay) / (L || 1), ny = (bx - ax) / (L || 1);
+        for (const o of kind === "wood" ? [(Math.random() - 0.5) * spread] : [-1.2, 0, 1.2]) {
+          const x = cx + nx * o + (Math.random() - 0.5) * (kind === "wood" ? 2 : 0.3), y = cy + ny * o + (Math.random() - 0.5) * (kind === "wood" ? 2 : 0.3);
+          if (!town.inside(x, y, 8) || town.onBuilding(x, y) || inWater(x, y) || onRoad(x, y, kind === "wood" ? 2 : 0.6)) continue;
+          if (list.some(([qx, qy]) => Math.hypot(qx - x, qy - y) < (kind === "wood" ? 3.5 : 1.0))) continue;
+          list.push([x, y]);
+        }
+      }
+      carry = Math.max(0, step - (L - Math.floor(L / step) * step));
+    }
+    const fams = ["oak", "beech", "oak", "birch", "pine", "bush"];
+    let made = 0;
+    for (const [x, y] of list) {
+      const type = kind === "wood" ? (Math.random() < 0.25 ? "bush" : `tree:${fams[Math.floor(Math.random() * 5)]}`) : "veg";
+      const spec = { id: `a${Date.now().toString(36)}${Math.floor(Math.random() * 1e6)}`, type, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+      if (kind !== "wood") spec.rot0 = Math.atan2(pts[pts.length - 1][1] - pts[0][1], pts[pts.length - 1][0] - pts[0][0]);
+      const n = town.add(spec); if (!n) break;
+      if (spec.rot0 !== undefined) { const e = { rot: spec.rot0 }; town.edit(n, e); edits.objects[n.id] = e; }
+      edits.added.push(spec); made++;
+      if (made % 3 === 1) juice.puff(x, y, town.hAt(x, y), kind === "wood" ? 2.5 : 1.2, 5);
+    }
+    if (made) { save(); settleTown(); juice.sound("place", juice.act()); juice.haptic("place"); renderer.shadowMap.needsUpdate = true; }
+    say(made ? `${made} ${kind === "wood" ? "trees" : "rows"} set. Paint more, or tap Done.` : "Nothing can grow there.");
+    return made;
+  }
+  /// A bridge: a short straight road from bank to bank; only where it crosses water.
+  function placeBridge(a, b) {
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let wet = 0, n = Math.max(4, Math.ceil(L / 1.5));
+    for (let i = 0; i <= n; i++) if (inWater(a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n)) wet++;
+    if (L < 4 || L > 60 || !wet || inWater(...a) || inWater(...b)) { say("A bridge goes from bank to bank across water."); juice.sound("thud"); return false; }
+    const k0 = drawKind; drawKind = "road";
+    commitDraw([a, b], { now: true });
+    edits.drawn[edits.drawn.length - 1].w = 4; edits.drawn[edits.drawn.length - 1].bridge = true; save();
+    drawKind = k0;
+    return true;
+  }
+
   const editBtn = $("edit");
   function setEditing(on) {
     editing = on; document.body.classList.toggle("editing", on);
     if (editBtn) editBtn.classList.toggle("on", on);
-    if (!on) { chosen = null; drawKind = null; document.body.classList.remove("drawing"); flushRebuild(); }
-    showDock();
+    if (!on) { chosen = null; drawKind = null; armed = null; placeGhost.visible = false; document.body.classList.remove("drawing"); flushRebuild(); }
+    showDock(); showHotbar();
   }
 
   // ---- input ----
@@ -658,6 +799,8 @@ async function main() {
     const px = e.clientX, py = e.clientY;
     act = { kind: "pan", sx: px, sy: py, still: true };
     if (drawKind) { const g = groundAt(px, py); if (g) { act = { kind: "draw", pts: [g], sx: px, sy: py, still: false }; return; } }
+    if (editing && armed?.startsWith("brush:")) { const g = groundAt(px, py); if (g) { act = { kind: "brush", pts: [g], sx: px, sy: py, still: false }; return; } }
+    if (editing && armed && armed !== "pick") { const g = groundAt(px, py); showPlace(armed, g); act = { kind: "place", sx: px, sy: py, still: true }; return; }
     // A piece already up in the air: a tap puts it back, a drag carries it.
     if (held) { act = { kind: "carry", sx: px, sy: py, still: true }; return; }
     if (editing && chosen?.o) {
@@ -683,11 +826,12 @@ async function main() {
       p.x = e.clientX; p.y = e.clientY;
       if (act.still && Math.hypot(e.clientX - act.sx, e.clientY - act.sy) < 8) return;
       act.still = false;
-      if (act.kind === "draw") {
+      if (act.kind === "draw" || act.kind === "brush") {
         const g = groundAt(e.clientX, e.clientY), l = act.pts[act.pts.length - 1];
-        if (g && Math.hypot(g[0] - l[0], g[1] - l[1]) > 2.5) { act.pts.push(g); previewDraw(act.pts); }
+        if (g && Math.hypot(g[0] - l[0], g[1] - l[1]) > 2.5) { act.pts.push(g); if (act.kind === "draw" && drawKind === "bridge") act.pts = [act.pts[0], g]; const k0 = drawKind; if (act.kind === "brush") drawKind = armed.slice(6) === "wood" ? "road" : "wall"; previewDraw(act.pts); drawKind = k0; }
         return;
       }
+      if (act.kind === "place") { showPlace(armed, groundAt(e.clientX, e.clientY)); return; }
       if (act.kind === "hold" || act.kind === "carry") {
         if (held) { held.mode = "carry"; held.drop = groundAt(e.clientX, e.clientY) || held.drop; held.vx = dx / 0.016; held.vy = dy / 0.016; dimWant = 0.12; }
         return;
@@ -724,16 +868,25 @@ async function main() {
     }
     last = { mid, gap, ang };
   });
+  canvas.addEventListener("pointermove", (e) => { if (!pointers.size && editing && armed && armed !== "pick" && !armed.startsWith("brush:") && e.pointerType === "mouse") showPlace(armed, groundAt(e.clientX, e.clientY)); });
   const lifted = (e) => {
     if (!pointers.delete(e.pointerId)) return;
     last = null;
     const a = act; act = pointers.size ? { kind: "pinch" } : null;
     if (a?.kind === "pinch") drawLine.visible = false;
     if (!a || a.kind === "pinch") return;
-    if (a.kind === "draw") { commitDraw(a.pts); return; }
+    if (a.kind === "draw") { if (drawKind === "bridge") { drawLine.visible = false; if (a.pts.length > 1) placeBridge(a.pts[0], a.pts[a.pts.length - 1]); return; } commitDraw(a.pts); return; }
+    if (a.kind === "brush") { drawLine.visible = false; paintBrush(armed.slice(6), a.pts.length > 1 ? a.pts : [a.pts[0], [a.pts[0][0] + 0.1, a.pts[0][1]]]); return; }
+    if (a.kind === "place") { placeArmed(armed, null); if (!touch) showPlace(armed, groundAt(e.clientX, e.clientY)); else placeGhost.visible = false; return; }
     if (a.kind === "hold") { if (!a.still && held) putDown(held.drop); return; }   // a tap leaves it up to look at
     if (a.kind === "carry") { if (held) putDown(a.still ? null : held.drop); return; }
     if (a.kind === "move" || a.kind === "grip") { if (!isCtf(chosen?.o)) settleTown(); showDock(); return; }
+    if (a.still && editing && armed === "pick") {
+      // The eyedropper: arm the kind of whatever was tapped.
+      const px = e.clientX, py = e.clientY, o = ctfAt(px, py) || town.pick(rayAt(px, py))?.object;
+      if (o) { const k = kindOf(o); remember(k); arm(k); juice.sound("pop"); juice.haptic("tick"); } else say("Nothing there to pick. Tap a building, tree or piece.");
+      return;
+    }
     if (a.still && editing) {
       // A tap: choose what is under the finger.
       const px = e.clientX, py = e.clientY, piece = ctfAt(px, py);
@@ -795,7 +948,8 @@ async function main() {
   if (trayPanel) {
     const groups = [
       ["Collections", Object.entries(CTF_KINDS).filter(([, k]) => k.group === "collection").map(([id, k]) => [id, k.name])],
-      ["Draw", [["draw:road", "road"], ["draw:wall", "wall"], ["draw:river", "river"], ["draw:lake", "lake or pond"]]],
+      ["Draw", [["draw:road", "road"], ["draw:wall", "wall"], ["draw:river", "river"], ["draw:lake", "lake or pond"], ["draw:bridge", "bridge"]]],
+      ["Paint", [["brush:wood", "wood"], ["brush:field", "field"]]],
       ["Jail", [["jail", "Jail"]]],
       ["Game pieces", Object.entries(CTF_KINDS).filter(([, k]) => k.group === "item").map(([id, k]) => [id, k.name])],
       ["Buildings", BUILDING_TYPES.map((t) => [t, t])],
@@ -812,7 +966,7 @@ async function main() {
     for (const [title, list] of groups) {
       const h = document.createElement("h3"); h.textContent = title; trayPanel.append(h);
       const d = document.createElement("div"); d.className = "chips";
-      for (const [id, name] of list) { const b = button(name, () => { trayPanel.classList.remove("on"); addThing(id); }); b.dataset.add = id; d.append(b); }
+      for (const [id, name] of list) { const b = button(name, () => { trayPanel.classList.remove("on"); if (id.startsWith("brush:")) { setEditing(true); arm(id); remember(id); return; } addThing(id); remember(id); }); b.dataset.add = id; d.append(b); }
       trayPanel.append(d);
     }
   }
@@ -863,6 +1017,13 @@ async function main() {
     chosen() { const o = chosen?.o; if (!o) return chosen?.line ? { line: chosen.line.i } : null; const [x, y] = centreOf(o); return { id: o.id, type: o.type, kind: o.kind, x, y, rot: rotOf(o), s: scaleOf(o) }; },
     held: () => (held ? { id: held.o.id, mode: held.mode } : null),
     edit: (on) => { setEditing(on); return editing; },
+    arm: (kind) => { arm(kind); return armed; },
+    armed: () => armed,
+    hotbar: () => hot.slice(),
+    brush: (kind, pts) => paintBrush(kind, pts),
+    bridge: (a, b) => placeBridge(a, b),
+    placeAt: (kind, x, y) => { const n = placeArmed(kind, [x, y]); return n ? n.id : null; },
+    canPlace: (kind, x, y) => placement(kind, x, y),
     add: (kind) => { const o = addThing(kind); return o ? o.id : null; },
     edits: () => JSON.parse(JSON.stringify(edits)),
     impostors(on) { town.trees.setImpostors(on); draw(); return true; },
