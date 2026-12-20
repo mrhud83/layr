@@ -6,6 +6,44 @@
 // times on the way, and the shadows when the sun moves.
 import * as THREE from "three";
 
+// Air between the eye and the land: near haze takes the fog colour (warm in low sun), far haze
+// greys and cools toward blue, as real distance does. Shared by every material through three's
+// fog chunk, and by the sky dome at the horizon so the land runs into the sky without a seam.
+const FAR_AIR = `vec3 farAir(vec3 f) { float l = dot(f, vec3(0.3, 0.59, 0.11)); return mix(f, vec3(l) * vec3(0.8, 0.89, 1.06), 0.8); }`;
+THREE.ShaderChunk.fog_pars_fragment = THREE.ShaderChunk.fog_pars_fragment.replace("#ifdef USE_FOG", `#ifdef USE_FOG\n${FAR_AIR}`);
+THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+  #ifdef FOG_EXP2
+    float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+  #else
+    float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
+  #endif
+  vec3 fogC = mix( fogColor, farAir( fogColor ), smoothstep( 150.0, 3200.0, vFogDepth ) );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogC, fogFactor );
+#endif`;
+
+/// A dome of sky round the eye: blue overhead, warm toward the low sun, the far air at the
+/// horizon. One draw, no texture.
+function skyDome() {
+  const u = { uSky: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uFogC: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uNightK: { value: 0 } };
+  const m = new THREE.Mesh(new THREE.SphereGeometry(10000, 32, 16), new THREE.ShaderMaterial({
+    uniforms: u, side: THREE.BackSide, depthWrite: false, fog: false,
+    vertexShader: "varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `uniform vec3 uSky, uHorizon, uFogC, uSunC, uSunDir; uniform float uNightK; varying vec3 vD; ${FAR_AIR}
+      void main() {
+        vec3 d = normalize(vD);
+        float y = d.y, s = max(dot(d, uSunDir), 0.0);
+        vec3 hor = mix(uHorizon, farAir(uFogC), 0.6) * (0.85 + 0.3 * pow(s, 3.0));
+        vec3 col = mix(hor, uSky, smoothstep(0.01, 0.32, y));
+        col = mix(col, farAir(uFogC), exp(-max(y, 0.0) * 22.0));
+        col += uSunC * (pow(s, 6.0) * 0.35 + pow(s, 64.0) * 0.8 + pow(s, 900.0) * 6.0) * (1.0 - uNightK * 0.8);
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  }));
+  m.frustumCulled = false; m.renderOrder = -10;
+  m.onBeforeRender = (r, sc, cam) => { m.position.copy(cam.position); m.updateMatrixWorld(); };
+  return m;
+}
+
 export const TIMES = ["dawn", "day", "golden", "dusk", "night"];
 export const WEATHERS = ["clear", "overcast", "mist", "rain", "storm"];
 
@@ -15,7 +53,7 @@ const C = (h) => new THREE.Color(h);
 const TIME = {
   dawn: { el: 7, sun: C(0xffc8a0), power: 2.4, sky: C(0x8ea0bc), horizon: C(0xf0c0a0), below: C(0x4a4238), fog: C(0xb8b0ae), env: 0.55, exposure: 1.4, haze: C(0xffc8a8), night: 0.25, rays: 0.8 },
   day: { el: 48, sun: C(0xfff2e0), power: 3.8, sky: C(0x7ea2cc), horizon: C(0xd8dde0), below: C(0x5a5448), fog: C(0xb6bcc0), env: 0.8, exposure: 1.2, haze: C(0xe8eef4), night: 0, rays: 0.25 },
-  golden: { el: 22, sun: C(0xffd3a2), power: 3.6, sky: C(0xa8b4c0), horizon: C(0xf2cf98), below: C(0x5d4b36), fog: C(0xb9ae9a), env: 0.66, exposure: 1.45, haze: C(0xf6cf98), night: 0, rays: 1 },
+  golden: { el: 22, sun: C(0xffd3a2), power: 3.6, sky: C(0x8fa5c2), horizon: C(0xf2cf98), below: C(0x5d4b36), fog: C(0xa9a497), env: 0.88, exposure: 1.45, haze: C(0xf6cf98), night: 0, rays: 1 },
   dusk: { el: 4, sun: C(0xff9a60), power: 2.2, sky: C(0x5a6890), horizon: C(0xe8946a), below: C(0x3a3028), fog: C(0x8e7c78), env: 0.42, exposure: 1.6, haze: C(0xff9a70), night: 0.6, rays: 0.9 },
   night: { el: 38, sun: C(0x9ab4ff), power: 0.95, sky: C(0x101a30), horizon: C(0x2a3658), below: C(0x0c0c10), fog: C(0x1e2638), env: 0.32, exposure: 2.9, haze: C(0x6a80b0), night: 1, rays: 0.15 },
 };
@@ -71,6 +109,8 @@ export function makeSky({ renderer, three, town, look, azimuth }) {
   let from = blend(state.time, state.weather), to = from, cur = from, t0 = 0, dur = 1;
   let envRT = null, lastEnv = -1, fogBase = 0, fogScale = 1;
   const rad = THREE.MathUtils.degToRad;
+  if (!three.userData.dome) { three.userData.dome = skyDome(); three.add(three.userData.dome); }
+  const dome = three.userData.dome.material.uniforms;
   function sunDirFor(el) {
     const az = state.time === "night" ? azimuth + 140 : state.time === "dawn" ? azimuth + 170 : azimuth;
     return { dir: new THREE.Vector3(Math.sin(rad(az)) * Math.cos(rad(el)), Math.sin(rad(el)), -Math.cos(rad(az)) * Math.cos(rad(el))).normalize(), az };
@@ -88,6 +128,8 @@ export function makeSky({ renderer, three, town, look, azimuth }) {
     town.setSun(dir);
     three.fog.color.copy(p.fog); fogBase = p.fogDensity; three.fog.density = fogBase * fogScale;
     three.background.copy(p.fog);
+    dome.uSky.value.copy(p.sky); dome.uHorizon.value.copy(p.horizon); dome.uFogC.value.copy(p.fog);
+    dome.uSunDir.value.copy(dir); dome.uSunC.value.copy(p.sun).multiplyScalar(Math.min(1.5, p.power / 3)); dome.uNightK.value = p.night;
     three.environmentIntensity = p.env;
     const U = town.U; U.uNight.value = p.night; U.uWet.value = p.wet; U.uRain.value = p.rain; U.uWind.value = p.wind;
     if (town.wild?.mist) { town.wild.mist.uFog.value = p.mist; town.wild.mist.uColor.value.copy(p.fog).lerp(C(0xffffff), 0.25); }
@@ -98,7 +140,7 @@ export function makeSky({ renderer, three, town, look, azimuth }) {
   return {
     get state() { return { ...state }; },
     /// Thin the haze as the eye rises, so a wide view still shows the land below the walls.
-    distance(d) { fogScale = Math.min(1, Math.max(0.18, Math.pow(320 / Math.max(d, 1), 0.85))); three.fog.density = fogBase * fogScale; },
+    distance(d) { fogScale = Math.min(1, Math.max(0.09, Math.pow(320 / Math.max(d, 1), 1.15))); three.fog.density = fogBase * fogScale; },
     /// Change time and/or weather. instant: no easing (for pictures and the first frame).
     set(next, instant = false) {
       state = { time: TIMES.includes(next.time) ? next.time : state.time, weather: WEATHERS.includes(next.weather) ? next.weather : state.weather };

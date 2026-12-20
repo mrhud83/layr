@@ -183,8 +183,12 @@ export function terrain(scene, { exaggerate = 1, area = null } = {}) {
     // one smooth wall.
     const n1 = Math.sin(x * 0.031 + y * 0.017) * Math.sin(y * 0.027 - x * 0.013), n2 = Math.sin(x * 0.09 + 1) * Math.sin(y * 0.083 + 2);
     const u = Math.max(0, -d - 5 + n1 * 10 + n2 * 4), k = Math.min(1, u / 60);
-    const s = k * 5 + n2 * 0.3, f = s - Math.floor(s), step = (Math.floor(s) + smooth01(0.5, 1, f)) / 5;
-    const prof = Math.min(1, step * 0.7 + k * 0.3), sm = smooth01(0, 0.08, k) * prof;
+    // Beds dip across the face and gullies cut through them, so the ledges never ring the
+    // plateau as level stripes.
+    const dip = Math.sin(x * 0.0041 + y * 0.0027) * 0.9 + Math.sin(y * 0.011 - x * 0.007) * 0.35;
+    const gully = smooth01(0.55, 0.85, Math.sin(x * 0.057 + y * 0.021 + n1 * 2) * Math.sin(y * 0.049 - x * 0.033) * 0.5 + 0.5);
+    const s = k * 5 + dip + n2 * 0.3, f = s - Math.floor(s), step = (Math.floor(s) - dip + lerp(smooth01(0.5, 1, f), f, gully)) / 5;
+    const prof = clamp(step * 0.7 + k * 0.3, 0, 1), sm = smooth01(0, 0.08, k) * prof;
     const rough = (Math.sin(x * 0.13 + y * 0.05) * Math.sin(y * 0.11 - x * 0.04) + 0.5 * Math.sin(x * 0.41) * Math.sin(y * 0.37)) * 5;
     // Past the foot the ground keeps sinking, under the wild land, so it never shows as a shelf.
     return h - sm * (150 + rough * 2) - Math.min(u, 4) * 0.6 + rough * sm - Math.min(140, Math.max(0, u - 58) * 1.5);
@@ -432,13 +436,15 @@ export const NO_TILE = `
 /// tiles. Walls light their windows at night; everything darkens and shines a little when wet.
 function weathered(mat, noiseTex, { roof = false, tiles = 8, key, windows = false, U = {}, noTile = false }) {
   return patch(mat, { tNoise: { value: noiseTex }, ...U }, {
-    head: "uniform sampler2D tNoise; uniform float uNight, uWet; float gWin;" + NO_TILE,
-    ...(noTile ? { "=map_fragment": `
+    head: "uniform sampler2D tNoise; uniform float uNight, uWet; float gWin; float gThatch = 0.0;" + NO_TILE,
+    // (With noTile the picture is read here in place of three's own map chunk, and the wear
+    // below follows it in the same replacement.)
+    [noTile ? "=map_fragment" : "map_fragment"]: (noTile ? `
       #ifdef USE_MAP
         vec4 sampledDiffuseColor = noTile(map, vMapUv, vWorld.xz + vWorld.y, 41.0);
         diffuseColor *= sampledDiffuseColor;
-      #endif` } : {}),
-    map_fragment: `{
+      #endif
+      ` : "") + `{
       float n1 = texture2D(tNoise, vWorld.xz / 29.0 + vWorld.y / 53.0).r;
       float n2 = texture2D(tNoise, vWorld.xz / 6.1 + vec2(vWorld.y / 9.0, 0.0)).g;
       float n3 = texture2D(tNoise, vWorld.xz / 1.7 + vec2(0.0, vWorld.y / 2.3)).b;
@@ -459,14 +465,58 @@ function weathered(mat, noiseTex, { roof = false, tiles = 8, key, windows = fals
       diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.35, 1.05, 0.85), step(0.985, odd));
       diffuseColor.rgb *= 1.0 - 0.75 * step(0.996, odd);
       #endif
-      float moss = smoothstep(0.56, 0.82, n2 * 0.7 + n3 * 0.35 + n1 * 0.2);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.16, 0.07) * (0.7 + n3 * 0.6), moss * 0.6);
+      // Patches of relaid roof: newer, cleaner tiles in blocks.
+      float relaid = smoothstep(0.7, 0.74, texture2D(tNoise, floor(vWorld.xz / 1.6) / 37.0 + vec2(vWorld.y * 0.01, 0.0)).r);
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.12, 1.0, 0.94), relaid * 0.8);
+      // Moss gathers on the shaded north slopes and low on the roof.
+      float moss = smoothstep(0.56, 0.82, n2 * 0.7 + n3 * 0.35 + n1 * 0.2 + smoothstep(0.0, 0.6, -vWorldN.z) * 0.18);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.052, 0.022) * (0.7 + n3 * 0.6), moss * 0.6);
+      // Lichen: pale grey-gold spots; rain streaks running down the slope.
+      float lich = smoothstep(0.66, 0.74, texture2D(tNoise, vWorld.xz / 2.3 + vWorld.y * 0.07).g);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.19, 0.14), lich * 0.45);
+      #ifdef USE_MAP
+      float runR = texture2D(tNoise, vec2(vMapUv.x * 0.9, vMapUv.y * 0.04) + vWorld.y * 0.01).r;
+      diffuseColor.rgb *= mix(1.08, 0.7, smoothstep(0.45, 0.7, runR));
+      #endif
       float soot = smoothstep(0.7, 0.95, n1 * 0.6 + n2 * 0.5);
       diffuseColor.rgb *= 1.0 - soot * 0.35;` : `
       diffuseColor.rgb *= mix(0.86, 1.08, n3);`}
       diffuseColor.rgb *= 1.0 - uWet * ${roof ? "0.3" : "0.18"};
     }`,
-    roughnessmap_fragment: "roughnessFactor *= 1.0 - uWet * 0.45;",
+    ...(roof ? {
+      color_fragment: `
+      #if defined(USE_COLOR) && defined(USE_MAP)
+      gThatch = step(5.0, vColor.r);
+      ${key === "slate" ? `
+      // Slate is dark and cool, whatever the warm light does to it.
+      { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(vec3(l) * vec3(0.78, 0.85, 1.0), diffuseColor.rgb, 0.25) * 0.62; }` : ""}
+      if (gThatch > 0.5) {
+        // Thatch: long straw laid in courses, golden-grey when fresh, grey-brown with age,
+        // re-laid patches, moss and rot low on the roof, a thick dark edge at the eave.
+        vec2 tu = vMapUv * 2.2;
+        float fw = fwidth(tu.y);
+        float strand = texture2D(tNoise, vec2(tu.x * 1.7, tu.y * 0.08) + vWorld.xz * 0.01).r;
+        float course = mix(smoothstep(0.0, 0.3, fract(tu.y / 0.42)), 0.85, smoothstep(0.05, 0.2, fw));
+        float age = texture2D(tNoise, vWorld.xz / 27.0 + 0.4).g;
+        vec3 th = mix(vec3(0.2, 0.15, 0.09), vec3(0.095, 0.083, 0.064), smoothstep(0.36, 0.62, age));
+        th *= (0.72 + 0.5 * strand) * mix(0.8, 1.0, course);
+        // Rain has run down it in dark streaks; the straw lies in long combed bands.
+        float runs = texture2D(tNoise, vec2(tu.x * 0.45, tu.y * 0.035) + vColor.g).g, runs2 = texture2D(tNoise, vec2(tu.x * 0.11, tu.y * 0.012) + vColor.g * 3.0).r;
+        th *= mix(1.15, 0.6, smoothstep(0.42, 0.68, runs)) * mix(1.15, 0.55, smoothstep(0.4, 0.7, runs2));
+        th *= 0.7 + 0.6 * texture2D(tNoise, vWorld.xz / 2.9 + vWorld.y * 0.1).r;
+        th *= 0.88 + 0.24 * texture2D(tNoise, vec2(tu.x * 0.12, tu.y * 0.6) + 0.3).b;
+        float pn = texture2D(tNoise, vWorld.xz / 8.0 + vec2(0.2, vWorld.y * 0.05)).b;
+        th = mix(th, vec3(0.3, 0.22, 0.11) * (0.8 + 0.3 * strand), smoothstep(0.68, 0.74, pn) * 0.75);
+        float lowR = 1.0 - smoothstep(0.0, 2.8, tu.y);
+        float mossT = smoothstep(0.5, 0.8, texture2D(tNoise, vWorld.xz / 3.7).g + lowR * 0.3);
+        th = mix(th, vec3(0.05, 0.058, 0.025), mossT * 0.6);
+        th *= mix(0.55, 1.0, smoothstep(0.0, 0.5, tu.y));
+        diffuseColor.rgb = th * vColor.g * (1.0 - uWet * 0.3);
+      }
+      #endif`,
+      normal_fragment_maps: "if (gThatch > 0.5) normal = normalize(mix(normal, nonPerturbedNormal, 0.9));",
+      roughnessmap_fragment: "roughnessFactor *= 1.0 - uWet * 0.45; roughnessFactor = mix(roughnessFactor, 0.97, gThatch);",
+    } : { roughnessmap_fragment: "roughnessFactor *= 1.0 - uWet * 0.45;" }),
     emissivemap_fragment: windows ? `{
       vec2 cell = floor(vMapUv * vec2(4.0, 2.0)) + floor(vWorld.xz / 5.0);
       float on = step(0.35, fract(sin(dot(cell, vec2(17.1, 91.7))) * 43758.5453));
@@ -520,7 +570,27 @@ export function withRoadEdits(scene, roads = {}, drawn = []) {
     else if (d.k === "river") waterLines.push({ p: d.p, w: d.w || 6, i: `d${j}`, drawn: j });
     else if (d.k === "lake" && d.p.length > 2) water.push([[...d.p, d.p[0]]]);
   });
-  return { ...scene, lines, waterLines, water };
+  // Modern footways mapped beside a street (pavements) have no place in an old town: a path
+  // that runs alongside a road for most of its length is folded into the road.
+  const streets = lines.filter((l) => l.k !== "trail").map((l) => {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const [x, y] of l.p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    return { l, x0, y0, x1, y1, m: l.w / 2 + 8 };
+  });
+  const beside = (l) => {
+    let n = 0, near = 0;
+    for (let i = 1; i < l.p.length; i++) {
+      const [ax, ay] = l.p[i - 1], [bx, by] = l.p[i], k = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 3));
+      for (let j = 0; j < k; j++) {
+        const x = ax + ((bx - ax) * j) / k, y = ay + ((by - ay) * j) / k;
+        n++;
+        if (streets.some((s) => x > s.x0 - s.m && x < s.x1 + s.m && y > s.y0 - s.m && y < s.y1 + s.m && s.l.p.some((p, q) => q > 0 && segDist(x, y, ...s.l.p[q - 1], ...p) < s.m))) near++;
+      }
+    }
+    return n > 0 && near / n > 0.7;
+  };
+  const kept = lines.filter((l) => l.k !== "trail" || l.drawn !== undefined || !beside(l));
+  return { ...scene, lines: kept, waterLines, water };
 }
 
 /// The kinds of building, as the Objects tray offers them. Real footprints are given one of
@@ -603,7 +673,7 @@ export function buildTown(scene0, opts = {}) {
   const stoneTint = [0xffffff, 0xe8dccb, 0xd0c8bc, 0xf0e0c8, 0xc8c0b4].map((h) => lin(h));
   const plankTint = [0xffffff, 0xd8c4ac, 0xb8a894, 0x9a8c7c].map((h) => lin(h));
   const clayTint = [[1.35, 1.0, 0.82], [1.2, 1.02, 0.9], [1.05, 0.86, 0.74], [1.4, 1.0, 0.74], [0.9, 0.8, 0.7], [1.25, 0.92, 0.78], [0.8, 0.72, 0.64], [1.15, 0.78, 0.6]];
-  const slateTint = [[0.85, 0.86, 0.9], [0.7, 0.72, 0.77], [0.6, 0.6, 0.6], [0.8, 0.76, 0.72], [0.55, 0.58, 0.62]];
+  const slateTint = [[0.56, 0.6, 0.68], [0.46, 0.5, 0.57], [0.52, 0.52, 0.55], [0.62, 0.58, 0.56], [0.4, 0.44, 0.5]];
   const pick = (list, v) => list[Math.floor(v * list.length) % list.length];
   const STONE = lin(0xcdc8bf), DARK = lin(0x120f0c), FRAME = lin(0xcfc3ae);
 
@@ -884,13 +954,13 @@ export function buildTown(scene0, opts = {}) {
     begin(id, type, x, y, Math.hypot(a, b) + (type === "windmill" ? 7 : 0), ring, set);
     if (SPECIAL[type]) { SPECIAL[type](q, seed); return end({ rings: [ring] }); }
     const st = STYLE[type] || STYLE.cottage;
-    const kind = st.kind(seed), tint = tintOf(kind, seed), mat = st.mat(seed);
-    const eave = st.eave(seed), rtint = mat === "clay" ? pick(clayTint, hash(seed * 6.6)) : pick(slateTint, hash(seed * 6.6));
+    const kind = st.kind(seed), tint = tintOf(kind, seed), mat0 = st.mat(seed);
+    const eave = st.eave(seed), rf = roofFor(type, x, y, seed, mat0, mat0 === "clay" ? pick(clayTint, hash(seed * 6.6)) : pick(slateTint, hash(seed * 6.6))), mat = rf.mat, rtint = rf.rtint;
     walls(ring, eave, kind, tint, hash(seed) * WALL_W, { jetty: st.jetty && kind === "timber" && eave > 5, quoins: high && kind === "stone" && type !== "shed" });
-    const pitch = rad(st.pitch + hash(seed * 6.2) * 8), rise = Math.min(b * Math.tan(pitch), 7.5);
+    const pitch = rad(st.pitch + hash(seed * 6.2) * 8 + (rf.thatch ? 6 : 0)), rise = Math.min(b * Math.tan(pitch), 7.5);
     const dormers = st.dormers && a > 3 && hash(seed * 2.1) < 0.5 ? [{ s: (hash(seed * 4.4) - 0.5) * a * 0.6, side: hash(seed * 3.3) < 0.5 ? 1 : -1 }] : [];
     const chimneys = type === "smithy" ? [{ s: -a + 0.8, t: 0, up: 1.2, big: true }] : st.chimney && hash(seed * 8.1) < 0.8 ? [{ s: (hash(seed * 9.1) < 0.5 ? 1 : -1) * (a - 0.4), t: 0, up: hash(seed) * 0.5 }] : [];
-    roof({ c: [x, y], u: [ux, uy], a, b, eave, rise, hip: st.hip(seed), mat, tint: rtint, wall: kind, gable: tint, oe: type === "shed" ? 0.3 : 0.45, og: 0.28, seed, sag: high ? 0.05 + hash(seed * 8.8) * 0.15 : 0.05, dormers, chimneys });
+    roof({ c: [x, y], u: [ux, uy], a, b, eave, rise, hip: st.hip(seed) || (rf.thatch && hash(seed * 4.1) < 0.4), mat, tint: rtint, wall: kind, gable: tint, oe: rf.thatch ? 0.7 : type === "shed" ? 0.3 : 0.45, og: 0.28, seed, sag: high ? 0.05 + hash(seed * 8.8) * 0.15 : 0.05, dormers, chimneys });
     dress(type, q, eave, seed);
     return end({ rings: [ring] });
   }
@@ -974,6 +1044,19 @@ export function buildTown(scene0, opts = {}) {
   const roofsByG = new Map();
   for (const f of scene.roofs) { if (!roofsByG.has(f.g)) roofsByG.set(f.g, []); roofsByG.get(f.g).push(f); }
   const pitchOf = (g, mat) => rad((mat === "slate" ? 54 : 50) + hash(g * 5.3) * 8);
+  // Wealth falls away from the church: the poorer houses at the edge of town are thatched,
+  // slate is for the rich near the middle. Thatch rides in the slate material, flagged by a red
+  // tint channel over 5 (green carries its shade).
+  const LM = (() => { const fr = landmark >= 0 ? landmarkRect(scene, landmark) : null; return fr ? fr.c : [0, 0]; })();
+  let farR = 0; for (const [x, y] of area) farR = Math.max(farR, Math.hypot(x - LM[0], y - LM[1]));
+  const wealth = (x, y) => 1 - smooth01(farR * 0.12, farR * 0.8, Math.hypot(x - LM[0], y - LM[1]));
+  const THATCHY = { cottage: 1, shed: 1, barn: 1, smithy: 0.8, mill: 0.7, hall: 0.4, townhouse: 0.3 };
+  function roofFor(type, x, y, seed, mat, rtint) {
+    const t = THATCHY[type] || 0, p = t * Math.pow(1 - wealth(x, y), 1.4) * 0.95;
+    if (hash(seed * 13.7 + 0.21) < p) { stats.thatch = (stats.thatch || 0) + 1; const sh = 0.8 + hash(seed * 3.1) * 0.35; return { mat: "slate", rtint: [10, sh, sh], thatch: true }; }
+    if (mat === "clay" && hash(seed * 5.9) < wealth(x, y) * 0.35) return { mat: "slate", rtint: pick(slateTint, hash(seed * 2.2)) };
+    return { mat, rtint };
+  }
   const keep = scene.walls.map((w) => { const [cx, cy] = ringCentre(w.p); return inside(cx, cy, 14); });
   scene.walls.forEach((w, wi) => { if (keep[wi]) { occ.fill([w.p.slice(0, -1)]); houses.fill([w.p.slice(0, -1)]); } });
   const nearLine = (x, y, test, d) => scene.lines.some((l) => test(l) && l.p.some((p, i) => i && segDist(x, y, ...l.p[i - 1], ...p) < d + l.w / 2));
@@ -1128,8 +1211,9 @@ export function buildTown(scene0, opts = {}) {
     // Neighbours in a row never share a way of building or a roof colour.
     const kind = st && type !== "shed" ? st.kind(w.g) : w.s ? "plank" : isRow ? KINDS[(Math.floor(hash(group * 1.7) * 3) + unit) % 3] : hash(group * 1.7 + 0.3) < 0.62 ? "timber" : hash(group * 2.9) < 0.6 ? "stone" : "plank";
     const tint = tintOf(kind, w.g * 0.37 + group + unit);
-    const mat = st ? st.mat(w.g) : (hash(group * 4.1 + 0.7) < 0.3) !== (unit % 3 === 2) ? "slate" : "clay";
-    const rtint = mat === "clay" ? pick(clayTint, hash(w.g * 2.3 + 0.1) + unit * 0.37) : pick(slateTint, hash(w.g * 2.3 + 0.1) + unit * 0.41);
+    const mat0 = st ? st.mat(w.g) : (hash(group * 4.1 + 0.7) < 0.3) !== (unit % 3 === 2) ? "slate" : "clay";
+    const rf = roofFor(type === "house" ? (isRow ? "townhouse" : "cottage") : type, cx, cy, w.g * 1.7 + unit, mat0, mat0 === "clay" ? pick(clayTint, hash(w.g * 2.3 + 0.1) + unit * 0.37) : pick(slateTint, hash(w.g * 2.3 + 0.1) + unit * 0.41));
+    const mat = rf.mat, rtint = rf.rtint;
     const rects = [], extra = [];
     let lift = 0;
     if (mine && mine.length) {
@@ -1148,22 +1232,22 @@ export function buildTown(scene0, opts = {}) {
       for (let k = 0; k < strips; k++) {
         const b = q.b / strips, off = -q.b + b * (2 * k + 1);
         const c = [q.c[0] - q.u[1] * off, q.c[1] + q.u[0] * off];
-        const pitch = st ? rad(st.pitch + hash(w.g + k) * 6) : pitchOf(w.g + k + unit, mat), rise = Math.min(b * Math.tan(pitch), 7.5);
+        const pitch = (st ? rad(st.pitch + hash(w.g + k) * 6) : pitchOf(w.g + k + unit, mat)) + (rf.thatch ? rad(5) : 0), rise = Math.min(b * Math.tan(pitch), 7.5);
         const seed = w.g * 7.7 + k;
         const big = q.a * b > 120;
         const hip = st ? st.hip(seed) : !q.row && strips === 1 && (big || (hash(seed * 1.3) < 0.32 && q.a < b * 2.4));
         const dormers = [];
-        if ((!st || st.dormers) && q.a > 3.2 && b > 2.6 && hash(seed * 2.1) < (q.row ? 0.42 : 0.55)) {
-          const n = q.a > 7 ? 2 : 1, side = hash(seed * 3.3) < 0.5 ? 1 : -1;
-          for (let i = 0; i < n; i++) dormers.push({ s: n === 1 ? (hash(seed * 4.4) - 0.5) * q.a * 0.6 : (i ? 1 : -1) * q.a * 0.45, side });
+        if ((!st || st.dormers || q.a > 12) && q.a > 3.2 && b > 2.6 && (q.a > 12 || hash(seed * 2.1) < (q.row ? 0.42 : 0.55))) {
+          const n = q.a > 12 ? Math.min(6, Math.floor(q.a / 4.5)) : q.a > 7 ? 2 : 1, side = hash(seed * 3.3) < 0.5 ? 1 : -1;
+          for (let i = 0; i < n; i++) dormers.push({ s: n === 1 ? (hash(seed * 4.4) - 0.5) * q.a * 0.6 : n === 2 ? (i ? 1 : -1) * q.a * 0.45 : -q.a * 0.75 + (1.5 * q.a * i) / (n - 1) + (hash(seed + i) - 0.5) * 1.2, side: n > 2 && hash(seed * 7.7 + i) < 0.35 ? -side : side });
           if (hash(seed * 5.5) < 0.3) dormers.push({ s: (hash(seed * 6.6) - 0.5) * q.a * 0.5, side: -side });
         }
         const chimneys = [];
         if (type === "smithy") chimneys.push({ s: -q.a + 0.8, t: 0, up: 1.2, big: true });
         else if (st && !st.chimney) { /* none */ } else if (q.row) { if (hash(seed * 8.8) < 0.65) chimneys.push({ s: (hash(seed * 9.1) < 0.5 ? 1 : -1) * (q.a - 0.35), t: 0, up: hash(seed) * 0.6 }); }
         else if (hash(seed * 8.8) < 0.7 && q.a > 2.5) chimneys.push({ s: (hash(seed * 9.1) - 0.5) * q.a * 1.2, t: (hash(seed * 9.9) - 0.5) * b * 0.7, up: hash(seed) * 0.8 });
-        const sag = high ? (0.04 + hash(seed * 7.1) * 0.2) * Math.min(1, q.a / 6) : 0.06;
-        roof({ c, u: q.u, a: q.a, b, eave, rise, hip, mat, tint: rtint, wall: kind, gable: mul3(tint, 0.95), oe: q.front ? 0.05 : jetty ? 0.8 : 0.5, og: q.front ? 0.45 : q.row ? 0.04 : 0.32, dormers: q.front ? [] : dormers, chimneys, seed, sag });
+        const sag = high ? (0.04 + hash(seed * 7.1) * 0.2) * Math.min(2.2, q.a / 6) : 0.06;
+        roof({ c, u: q.u, a: q.a, b, eave, rise, hip, mat, tint: rtint, wall: kind, gable: mul3(tint, 0.95), oe: q.front ? 0.05 : jetty ? 0.8 : rf.thatch ? 0.7 : 0.5, og: q.front ? 0.45 : q.row ? 0.04 : 0.32, dormers: q.front ? [] : dormers, chimneys, seed, sag });
         if (type === "house" && !q.row && strips === 1 && !big && rects.length === 1) {
           if (q.a > 3.8 && b > 2.4 && hash(seed * 4.9) < 0.5) { const e = crossWing({ ...q, b }, eave, rise, pitch, kind, tint, mat, rtint, seed); if (e) extra.push(e); }
           else if (q.a > 2.8 && hash(seed * 5.9) < 0.45) { const e = leanTo({ ...q, b }, eave, kind, tint, mat, rtint, seed); if (e) extra.push(e); }
@@ -2268,14 +2352,14 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
     mc.globalCompositeOperation = "source-over"; mc.fillStyle = "#000"; mc.fillRect(0, 0, S, S);
     wc.lineCap = wc.lineJoin = "round";
     // Green: grass in the open, lawns and woods; none near houses and lanes, which are trodden.
-    wc.fillStyle = "rgb(150,150,150)"; wc.fillRect(0, 0, S, S);
+    wc.fillStyle = "rgb(165,165,165)"; wc.fillRect(0, 0, S, S);
     wc.fillStyle = "#fff"; trace(wc, scene.wood); wc.fill("evenodd");
     for (const l of scene.lawns) { wc.fillStyle = l.k === "play" ? "#000" : "rgb(175,175,175)"; trace(wc, [l.p]); wc.fill("evenodd"); }
     soft(6, (tc) => {
       tc.strokeStyle = "rgba(0,0,0,0.9)";
-      for (const l of roads) { tc.lineWidth = (l.w + 7) * k; run(tc, l.p); tc.stroke(); }
-      for (const l of trails) { tc.lineWidth = (l.w + 2.5) * k; run(tc, l.p); tc.stroke(); }
-      tc.lineWidth = 6 * k; tc.fillStyle = "rgba(0,0,0,0.85)";
+      for (const l of roads) { tc.lineWidth = (l.w + 4) * k; run(tc, l.p); tc.stroke(); }
+      for (const l of trails) { tc.lineWidth = (l.w + 1.5) * k; run(tc, l.p); tc.stroke(); }
+      tc.lineWidth = 3 * k; tc.fillStyle = "rgba(0,0,0,0.85)";
       trace(tc, rings.map((rg) => [rg])); tc.stroke(); tc.fill();
       for (const p of plots) { trace(tc, [[plotRing(p)]]); tc.fill(); }
       if (church) { tc.fillStyle = "#000"; trace(tc, [[church.yard]]); tc.fill(); }
@@ -2295,6 +2379,22 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
       }
     });
     roads.forEach((l, i) => ragged(wc, l, 0.8, i * 13 + 1, 1));
+    // Worn paths from each house to the nearest lane.
+    soft(2, (tc) => {
+      tc.strokeStyle = "rgba(255,255,255,0.55)"; tc.lineWidth = 1.5 * k;
+      for (const rg of rings) {
+        const [cx, cy] = ringCentre(rg);
+        let best = null;
+        for (const l of roads) for (let i = 1; i < l.p.length; i++) {
+          const [ax, ay] = l.p[i - 1], [bx, by] = l.p[i], dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
+          const t = clamp(((cx - ax) * dx + (cy - ay) * dy) / L2, 0, 1), px = ax + dx * t, py = ay + dy * t, d = Math.hypot(px - cx, py - cy);
+          if (d < 30 && (!best || d < best.d)) best = { d, px, py };
+        }
+        if (!best) continue;
+        const mx = (cx + best.px) / 2 + (hash(cx) - 0.5) * 2, my = (cy + best.py) / 2 + (hash(cy) - 0.5) * 2;
+        tc.beginPath(); tc.moveTo(X(cx), Y(cy)); tc.quadraticCurveTo(X(mx), Y(my), X(best.px), Y(best.py)); tc.stroke();
+      }
+    });
     trails.forEach((l, i) => ragged(wc, l, 0.2, i * 7 + 3, 0.75));
     wc.fillStyle = "rgba(255,255,255,0.9)";
     for (const p of plots) { trace(wc, [[plotRing(p, 0.3)]]); wc.fill(); }
@@ -2368,7 +2468,7 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
   const u = {
     tMask: { value: maskTex }, tAO: { value: aoTex }, tNoise: { value: noiseTex }, uHalf: { value: half },
     tRoad: { value: t("road") }, tYard: { value: t("yard") }, tGrass: { value: t("grass") }, tMeadow: { value: t("meadow") }, tRock: { value: t("stone") },
-    uRoad: { value: new THREE.Color(0xd8c8ae) }, uYard: { value: new THREE.Color(0x8a7460) }, uSky: { value: new THREE.Color(0xc8c4bc) },
+    uRoad: { value: new THREE.Color(0xb09a80) }, uYard: { value: new THREE.Color(0x857060) }, uSky: { value: new THREE.Color(0xc8c4bc) },
     ...U,
   };
   const mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.95, color: 0xffffff }), u, {
@@ -2382,13 +2482,20 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
       float nXL = texture2D(tNoise, w / 310.0 + 0.13).g;
       vec3 road = noTile(tRoad, w / 3.6, w, 37.0).rgb; road = mix(vec3(dot(road, vec3(0.3, 0.59, 0.11))), road, 0.3) * uRoad * 1.45;
       float damp = smoothstep(0.38, 0.72, texture2D(tNoise, w / 31.0 + 0.5).g * 0.7 + nS * 0.4);
-      road = mix(road, road * vec3(0.55, 0.47, 0.4), damp);
+      road = mix(road, road * vec3(0.42, 0.38, 0.36), damp);
+      road = mix(road, road * vec3(0.7, 0.66, 0.62), smoothstep(0.45, 0.75, nM) * 0.6);
       road *= 0.88 + 0.24 * noTile(tRoad, w / 1.3 + 0.5, w * 1.7, 19.0).r;
       float hoof = smoothstep(0.78, 0.86, texture2D(tNoise, w * 1.9).r) * smoothstep(0.4, 0.7, nM);
       road *= 1.0 - hoof * 0.35;
       float straw = smoothstep(0.83, 0.9, texture2D(tNoise, vec2(w.x * 3.1 + w.y * 0.7, w.y * 0.35 - w.x * 0.2)).b) * (1.0 - damp);
       road = mix(road, vec3(0.62, 0.5, 0.3), straw * 0.55);
       vec3 yard = noTile(tYard, w / 2.9, w, 43.0).rgb * uYard * 1.3;
+      // Yards: dry pale earth and dark damp earth in drifts, straw spread by doors, dung.
+      yard = mix(yard * vec3(1.12, 1.06, 0.96), yard * vec3(0.58, 0.52, 0.48), smoothstep(0.35, 0.7, nM * 0.6 + nL * 0.5));
+      float strawY = smoothstep(0.62, 0.8, texture2D(tNoise, w / 7.0 + 0.7).r * 0.7 + nS * 0.45) * smoothstep(0.4, 0.95, texture2D(tNoise, vec2(w.x * 2.3 + w.y, w.y * 0.6) ).g);
+      yard = mix(yard, vec3(0.6, 0.5, 0.3), strawY * 0.6);
+      float dung = smoothstep(0.84, 0.9, texture2D(tNoise, w / 1.9 + 0.33).b) * smoothstep(0.5, 0.7, nM);
+      yard = mix(yard, vec3(0.12, 0.09, 0.06), dung * 0.7);
       vec3 grass = mix(noTile(tGrass, w / 3.3, w, 29.0).rgb, noTile(tMeadow, mat2(0.8, -0.6, 0.6, 0.8) * w / 5.1 + 0.37, w + 17.0, 51.0).rgb, smoothstep(0.3, 0.7, nM));
       grass *= mix(vec3(0.6, 0.72, 0.42), vec3(0.95, 1.0, 0.62), nL);
       grass *= mix(vec3(0.85, 0.9, 0.8), vec3(1.08, 1.0, 0.86), nXL);
@@ -2405,13 +2512,31 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
       gPud = smoothstep(mix(0.74, 0.5, uWet), mix(0.86, 0.66, uWet), m.b + (nM - 0.5) * 0.2 + uWet * rd * (nS - 0.4) * 0.5);
       col = mix(col, col * 0.18 + uSky * 0.07, gPud);
       gWet = max(rut * (0.5 + uWet * 0.4), max(gPud, uWet * 0.45));
-      // Stone where the ground is steep: the cliffs.
+      // Stone where the ground is steep: the cliffs. Bedded rock in uneven courses with dark
+      // breaks under each bed, vertical clefts and rain streaks, scrub and scree on the ledges.
       float steep = smoothstep(0.75, 0.55, vWorldN.y);
       vec3 an = abs(vWorldN);
-      vec3 rock = (texture2D(tRock, vec2(w.y, vWorld.y * 1.6) / 7.0).rgb * an.x + texture2D(tRock, vec2(w.x, vWorld.y * 1.6) / 7.0).rgb * an.z + texture2D(tRock, w / 7.0).rgb * an.y) / (an.x + an.y + an.z);
-      float band = sin(vWorld.y * 0.55 + nM * 4.0 + nL * 2.0) * 0.5 + 0.5;
-      rock *= mix(vec3(0.62, 0.6, 0.58), vec3(0.84, 0.76, 0.64), band) * (0.7 + 0.5 * nM) * mix(1.0, 0.6, smoothstep(-20.0, -140.0, vWorld.y));
-      rock = mix(rock, vec3(0.16, 0.2, 0.09) * (0.7 + 0.6 * nS), smoothstep(0.35, 0.75, vWorldN.y) * smoothstep(0.4, 0.7, nM) * 0.8);
+      float along = an.x > an.z ? w.y : w.x;
+      vec2 rp = vec2(along, vWorld.y);
+      float r1 = texture2D(tNoise, rp / vec2(23.0, 15.0)).r, r2 = texture2D(tNoise, rp / vec2(90.0, 50.0) + 0.3).g, r3 = texture2D(tNoise, rp / vec2(380.0, 210.0) + 0.6).b;
+      vec3 rock = vec3(0.55 + 0.6 * (r1 * 0.35 + r2 * 0.4 + r3 * 0.25)) * mix(vec3(0.95, 0.97, 1.02), vec3(1.05, 0.98, 0.9), r3);
+      rock *= mix(1.0, 0.6, smoothstep(0.55, 0.75, r1 * 0.6 + r2 * 0.5) * 0.7);
+      float bedN = texture2D(tNoise, vec2(along / 900.0, 0.37)).r;
+      float bed = vWorld.y / 9.0 + bedN * 4.0 + texture2D(tNoise, vec2(along / 210.0, 0.71)).g * 1.2;
+      float bf = fract(bed), bid = floor(bed);
+      float bh = fract(sin(bid * 91.7) * 4375.5);
+      vec3 stoneC = mix(vec3(0.5, 0.47, 0.42), vec3(0.6, 0.52, 0.4), bh) * mix(0.8, 1.1, fract(bh * 7.3));
+      rock *= stoneC * 0.85;
+      rock *= mix(mix(0.62, 0.95, step(0.45, fract(bh * 13.1))), 1.0, smoothstep(0.0, 0.22, bf));                         // the dark break under each bed
+      float cleft = texture2D(tNoise, vec2(along / 70.0, vWorld.y / 1100.0)).b;
+      rock *= mix(1.0, 0.35, smoothstep(0.58, 0.72, cleft));                    // clefts
+      float streak = texture2D(tNoise, vec2(along / 24.0, vWorld.y / 500.0 + 0.3)).r;
+      rock *= mix(1.0, 0.7, smoothstep(0.5, 0.7, streak) * 0.8);                 // rain streaks
+      rock *= mix(1.0, 0.55, smoothstep(-30.0, -170.0, vWorld.y));                // the foot, in shade and damp
+      float ledge = smoothstep(0.3, 0.7, vWorldN.y);
+      vec3 scrub = mix(vec3(0.07, 0.085, 0.04), vec3(0.15, 0.16, 0.07), nS) * (0.8 + 0.4 * nM);
+      vec3 scree = vec3(0.42, 0.4, 0.36) * (0.75 + 0.5 * nS);
+      rock = mix(rock, mix(scrub, scree, smoothstep(0.55, 0.75, nL)), ledge * smoothstep(0.35, 0.6, nM + 0.15) * 0.9);
       col = mix(col, rock, steep);
       gWet *= 1.0 - steep;
       gPud *= 1.0 - steep;
@@ -2431,12 +2556,19 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
     }`,
   }, "ground");
 
-  // The mesh: a grid draped over the heights, finer on bigger machines.
-  const step = phone ? 4 : 2.5, n = Math.round((2 * half) / step);
-  const geo = new THREE.PlaneGeometry(2 * half, 2 * half, n, n);
-  geo.rotateX(-Math.PI / 2);
-  const pa = geo.attributes.position;
-  for (let i = 0; i < pa.count; i++) pa.setY(i, hAt(pa.getX(i), -pa.getZ(i)));
+  // The mesh: a grid draped over the heights, finer on bigger machines, with a coarser skirt
+  // past the square so the cliff always reaches down under the wild land (no holes).
+  const step = phone ? 4 : 2.5, n = Math.round((2 * half) / step), E = 140, ne = 10;
+  const xs = [];
+  for (let i = 0; i < ne; i++) xs.push(-half - E + (E * i) / ne);
+  for (let i = 0; i <= n; i++) xs.push(-half + (2 * half * i) / n);
+  for (let i = 1; i <= ne; i++) xs.push(half + (E * i) / ne);
+  const N = xs.length, gp = new Float32Array(N * N * 3), gi = [];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = (j * N + i) * 3, x = xs[i], y = -xs[j]; gp[o] = x; gp[o + 1] = hAt(x, y); gp[o + 2] = -y; }
+  for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) { const a = j * N + i, b = a + N; gi.push(a, b, a + 1, a + 1, b, b + 1); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(gp, 3));
+  geo.setIndex(N * N > 65535 ? new THREE.Uint32BufferAttribute(gi, 1) : new THREE.Uint16BufferAttribute(gi, 1));
   geo.computeVertexNormals(); geo.computeBoundingSphere(); geo.computeBoundingBox();
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;

@@ -47,12 +47,12 @@ for (const name of names.split(",")) {
   if (failed) { console.log(name, "failed:", failed); await page.close(); continue; }
   if (process.env.FOCUS) {
     // Look at the first game piece of a kind: FOCUS=jail DIST=18 PITCH=30 HEADING=40
-    const ok = await page.evaluate(([kind, dist, pitch, heading]) => {
-      const p = kind === "gate" ? window.__town.gates()[0] : kind === "centre" ? { x: 0, y: 0 } : window.__town.pieces().find((o) => o.kind === kind);
+    const ok = await page.evaluate(([kind, dist, pitch, heading, xy]) => {
+      const p = kind === "gate" ? window.__town.gates()[0] : kind === "centre" ? { x: 0, y: 0 } : kind === "xy" ? { x: xy[0], y: xy[1] } : window.__town.pieces().find((o) => o.kind === kind);
       if (!p) return false;
       window.__town.set({ x: p.x, y: p.y, dist, pitch, ...(heading === null ? {} : { heading }) });
       return true;
-    }, [process.env.FOCUS, +(process.env.DIST || 20), +(process.env.PITCH || 32), process.env.HEADING ? +process.env.HEADING : null]);
+    }, [process.env.FOCUS, +(process.env.DIST || 20), +(process.env.PITCH || 32), process.env.HEADING ? +process.env.HEADING : null, (process.env.XY || "0,0").split(",").map(Number)]);
     if (!ok) console.log("no piece of kind", process.env.FOCUS);
   }
   await page.evaluate(() => window.__town.draw());
