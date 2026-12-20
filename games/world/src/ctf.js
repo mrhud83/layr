@@ -384,6 +384,38 @@ function material(U) {
   return mat;
 }
 
+/// Many non-indexed geometries, each moved by its matrix, as one. Attributes missing from a
+/// part are filled with zeros.
+function mergeMoved(list) {
+  const out = new THREE.BufferGeometry();
+  if (!list.length) return out;
+  const names = new Set(); for (const [g] of list) for (const k of Object.keys(g.attributes)) names.add(k);
+  let n = 0; for (const [g] of list) n += g.attributes.position.count;
+  const arrs = {}, sizes = {};
+  for (const k of names) { const a = list.find(([g]) => g.attributes[k])[0].attributes[k]; sizes[k] = a.itemSize; arrs[k] = new Float32Array(n * a.itemSize); }
+  const v = new THREE.Vector3(), nm = new THREE.Matrix3();
+  let o = 0;
+  for (const [g, m] of list) {
+    const c = g.attributes.position.count;
+    nm.getNormalMatrix(m);
+    for (const k of names) {
+      const a = g.attributes[k], sz = sizes[k], dst = arrs[k];
+      if (!a) continue;
+      if (k === "position" || k === "normal") {
+        for (let i = 0; i < c; i++) {
+          v.fromBufferAttribute(a, i);
+          if (k === "position") v.applyMatrix4(m); else v.applyMatrix3(nm).normalize();
+          dst[(o + i) * 3] = v.x; dst[(o + i) * 3 + 1] = v.y; dst[(o + i) * 3 + 2] = v.z;
+        }
+      } else for (let i = 0; i < c; i++) for (let j = 0; j < sz; j++) dst[(o + i) * sz + j] = a.array[i * sz + j];
+    }
+    o += c;
+  }
+  for (const k of names) out.setAttribute(k, new THREE.BufferAttribute(arrs[k], sizes[k]));
+  out.computeBoundingSphere();
+  return out;
+}
+
 function place(k, g, at = [0, 0, 0], rot = [0, 0, 0], extra = {}) {
   if (!k) return null;
   return { geo: g.geometry(), ...extra };
@@ -427,12 +459,13 @@ export function buildCTF(town, { saved = null, phone = false } = {}) {
     const team = K.team ? spec.team || "red" : null;
     const made = geoFor(spec.kind, team, spec.size);
     const mesh = new THREE.Mesh(made.geo, mat);
-    mesh.castShadow = true; mesh.receiveShadow = true;
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.visible = false;   // drawn in the merged mesh unless solo
+    if (made.flaps === undefined) { const f = made.geo.attributes.flap; made.flaps = !!f && f.array.some((v) => v > 0); }
     const ring = new THREE.Mesh(ringGeo, ringMat);
     ring.scale.setScalar(Math.max(1.2, K.r * 2.6)); ring.renderOrder = 3;
     const holder = new THREE.Group(); holder.add(mesh, ring);
     const o = { id: spec.id || `c${n++}`, type: "ctf", kind: spec.kind, team, x: spec.x, y: spec.y, rot: spec.rot || 0, s: spec.s || 1, size: spec.size,
-      r: K.r, mesh, ring, holder, zone: made.zone, glow: made.glow, tilt: new THREE.Quaternion(), bounce: 0, sway: 0, rattle: !!made.rattle, beacon: !!made.beacon };
+      r: K.r, mesh, ring, holder, zone: made.zone, glow: made.glow, tilt: new THREE.Quaternion(), bounce: 0, sway: 0, rattle: !!made.rattle, beacon: !!made.beacon, flaps: made.flaps };
     mesh.userData.ctf = o;
     group.add(holder);
     items.push(o); byId.set(o.id, o);
@@ -456,7 +489,43 @@ export function buildCTF(town, { saved = null, phone = false } = {}) {
     o.holder.position.set(o.x, o.z + b, -o.y);
     o.mesh.quaternion.copy(o.tilt).multiply(q.setFromEuler(e.set(0, o.rot, 0)));
     o.mesh.scale.setScalar(o.s);
-    o.ring.position.set(0, 0.06, 0); o.ring.visible = true;
+    o.ring.position.set(0, 0.06, 0);
+    if (!soloOf(o)) dirty = true;
+  }
+  // All the pieces at rest are drawn as one merged mesh (and their rings as another): two draw
+  // calls instead of two per piece. A piece that is carried, bouncing or has a flapping cloth is
+  // drawn on its own (its own mesh stays in place for picking either way).
+  // Merged per cell of the map, so cells out of sight are still culled.
+  const CELL = 160, cells = new Map(), flatCache = new WeakMap();
+  const flat = (g) => { if (!g.index) return g; if (!flatCache.has(g)) flatCache.set(g, g.toNonIndexed()); return flatCache.get(g); };
+  let dirty = true, soloSig = "";
+  const _m = new THREE.Matrix4();
+  const soloOf = (o) => !!(o.held || o.bounce > 0 || o.flaps);
+  function rebuild() {
+    const lists = new Map();
+    for (const o of items) {
+      const solo = soloOf(o);
+      o.mesh.visible = solo; o.ring.visible = solo && !o.held;
+      if (solo) continue;
+      const key = `${Math.floor(o.x / CELL)}:${Math.floor(o.y / CELL)}`;
+      if (!lists.has(key)) lists.set(key, [[], []]);
+      const [solids, rings] = lists.get(key);
+      o.holder.updateMatrix(); o.mesh.updateMatrix(); o.ring.updateMatrix();
+      solids.push([flat(o.mesh.geometry), _m.multiplyMatrices(o.holder.matrix, o.mesh.matrix).clone()]);
+      rings.push([flat(o.ring.geometry), _m.multiplyMatrices(o.holder.matrix, o.ring.matrix).clone()]);
+    }
+    for (const [key, c] of cells) if (!lists.has(key)) { for (const m of c) { group.remove(m); m.geometry.dispose(); } cells.delete(key); }
+    for (const [key, [solids, rings]] of lists) {
+      if (!cells.has(key)) {
+        const a = new THREE.Mesh(new THREE.BufferGeometry(), mat), b = new THREE.Mesh(new THREE.BufferGeometry(), ringMat);
+        a.castShadow = a.receiveShadow = true; b.renderOrder = 3;
+        group.add(a, b); cells.set(key, [a, b]);
+      }
+      const [a, b] = cells.get(key);
+      a.geometry.dispose(); a.geometry = mergeMoved(solids);
+      b.geometry.dispose(); b.geometry = mergeMoved(rings);
+    }
+    dirty = false;
   }
   function refreshMarkers() {
     const P = [], C = [];
@@ -525,11 +594,12 @@ export function buildCTF(town, { saved = null, phone = false } = {}) {
   }
   for (const spec of saved || layout()) make(spec);
   refreshMarkers();
+  rebuild();
 
   return {
     group, items, byId, kinds: CTF_KINDS,
     add(spec) { const o = make(spec); if (o) { if (o.zone) o.zone = (spec.size || 5) / 2 + 0.2; settle(o, true); refreshMarkers(); } return o; },
-    remove(o) { group.remove(o.holder); items.splice(items.indexOf(o), 1); byId.delete(o.id); refreshMarkers(); },
+    remove(o) { group.remove(o.holder); items.splice(items.indexOf(o), 1); byId.delete(o.id); refreshMarkers(); dirty = true; },
     settle(o, bounce = true) { settle(o, bounce); refreshMarkers(); },
     pose,
     /// What to save: enough to build the same layout again.
@@ -548,8 +618,13 @@ export function buildCTF(town, { saved = null, phone = false } = {}) {
       for (const o of items) {
         if (o.bounce > 0) { o.bounce = Math.max(0, o.bounce - dt * 1.6); pose(o); busy = true; }
       }
+      const sig = items.map((o) => (soloOf(o) ? 1 : 0)).join("");
+      if (sig !== soloSig) { soloSig = sig; dirty = true; }
+      if (dirty) { rebuild(); busy = true; }
       return busy;
     },
+    /// Draw any pending change now (for pictures taken without animation frames).
+    flush() { if (dirty) rebuild(); },
     markers,
   };
 }
