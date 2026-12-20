@@ -163,7 +163,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const base = g0 - 0.3, floor1 = gTop + 0.35 + GF;
     for (const m of Object.values(M)) m.cb = g0;
     const floors = []; for (let f = 1; f < storeys; f++) floors.push([floor1 + UF * (f - 1), f === storeys - 1 ? eave : floor1 + UF * f, f]);
-    const roofK = kind === "cottage" && H(2) < 0.2 ? "thatch" : H(3) < 0.96 ? "clay" : "slate";
+    const roofK = kind === "cottage" && H(2) < 0.07 ? "thatch" : H(3) < 0.97 ? "clay" : "slate";
     const tint = [0.86 + 0.22 * H(4), 0.84 + 0.2 * H(5), 0.8 + 0.18 * H(6), H(7)];   // a = dirt / age
     const limeTint = [[0.74, 0.7, 0.62], [0.69, 0.67, 0.63], [0.76, 0.7, 0.6], [0.66, 0.65, 0.62], [0.72, 0.68, 0.6]][Math.floor(H(8) * 5)];   // dirty grey-buff lime
     const pt = [limeTint[0] * tint[0], limeTint[1] * tint[1], limeTint[2] * tint[2], tint[3]];
@@ -364,7 +364,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     // verges overhang only at free gable ends; between houses the roofs butt
     const vgE = [nbr[1] >= 0 ? 0.02 : roofK === "thatch" ? 0.4 : 0.28, nbr[0] >= 0 ? 0.02 : roofK === "thatch" ? 0.4 : 0.28];   // at -a, +a
     const vg = Math.max(...vgE), sA = -r.a - vgE[0], sB = r.a + vgE[1], sMid = (sA + sB) / 2, sHalf = (sB - sA) / 2;
-    const rm = M[roofK], rt = roofK === "clay" ? [1.0 + 0.18 * H(20), 0.56 + 0.12 * H(21), 0.4 + 0.08 * H(21), tint[3]] : roofK === "slate" ? [0.25 + 0.07 * H(22), 0.26 + 0.06 * H(22), 0.29 + 0.05 * H(23), tint[3]] : [0.44, 0.38, 0.29, tint[3]];   // old dark thatch
+    const rOld = H(24), rDk = 0.72 + 0.36 * H(25), rm = M[roofK], rt = roofK === "clay" ? [(0.84 + 0.16 * H(20)) * rDk, (0.52 + 0.1 * H(21) + 0.07 * rOld) * rDk, (0.38 + 0.07 * H(21) + 0.07 * rOld) * rDk, Math.min(1, tint[3] * 0.6 + rOld * 0.6)] : roofK === "slate" ? [0.46 + 0.1 * H(22), 0.44 + 0.08 * H(22), 0.42 + 0.06 * H(23), tint[3]] : [0.44, 0.38, 0.29, tint[3]];   // old dark thatch
     const tileS = roofK === "clay" ? 4.0 : roofK === "slate" ? 6.0 : 2.5;   // so a clay tile is ~25 cm across, a slate ~23 cm
     const sag = 0.06 + 0.1 * H(24);   // old ridges sag a little in the middle
     occBoxes.push({ c: r.c, u: r.u, a: r.a + 0.2, b: Math.max(bF, bB) + 0.3, eave, ridge: ridgeZ, alb: roofK === "clay" ? 0.3 : roofK === "slate" ? 0.18 : 0.25 });
@@ -651,9 +651,19 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     else { M.thatch.obox([P[0], P[1], z + 0.3], [e[0] * 0.2, e[1] * 0.2, 0], [n[0] * 0.17, n[1] * 0.17, 0], [0, 0, 0.3], 0.8, c); M.thatch.obox([P[0], P[1], z + 0.64], [e[0] * 0.12, e[1] * 0.12, 0], [n[0] * 0.1, n[1] * 0.1, 0], [0, 0, 0.06], 0.8, c); }
   }
   function heap(P, r, k, mat = M.thatch, col = [0.92, 0.8, 0.55, 0.6]) {
-    const z = hAt(...P), N = 7, top = [P[0], P[1], z + r * 0.55];
-    const ring = []; for (let a = 0; a < N; a++) { const t = a / N * 6.283 + hash(k + a); const rr = r * (0.8 + 0.4 * hash(k * 3 + a)); ring.push([P[0] + Math.cos(t) * rr, P[1] + Math.sin(t) * rr, z - 0.05]); }
-    for (let a = 0; a < N; a++) ta(mat, ring[a], ring[(a + 1) % N], top, [ring[a][0] - P[0], ring[a][1] - P[1], 0.6], col, 1.2);
+    // a low slumped dome: a foot ring, a shoulder ring and a lumpy crown, not a cone
+    const z = hAt(...P), N = 10, top = [P[0] + (hash(k * 5) - 0.5) * r * 0.3, P[1] + (hash(k * 6) - 0.5) * r * 0.3, z + r * 0.42];
+    const ring = [], sh = [];
+    for (let a = 0; a < N; a++) {
+      const t = a / N * 6.283 + hash(k + a) * 0.4, rr = r * (0.85 + 0.3 * hash(k * 3 + a));
+      ring.push([P[0] + Math.cos(t) * rr * 1.15, P[1] + Math.sin(t) * rr * 1.15, z - 0.05]);
+      sh.push([P[0] + Math.cos(t) * rr * 0.72, P[1] + Math.sin(t) * rr * 0.72, z + r * (0.28 + 0.1 * hash(k * 7 + a))]);
+    }
+    for (let a = 0; a < N; a++) {
+      const b = (a + 1) % N, o = [ring[a][0] - P[0], ring[a][1] - P[1], 0.0];
+      ta(mat, ring[a], ring[b], sh[b], [o[0], o[1], 0.45], col, 1.2); ta(mat, ring[a], sh[b], sh[a], [o[0], o[1], 0.45], col, 1.2);
+      ta(mat, sh[a], sh[b], top, [o[0] * 0.5, o[1] * 0.5, 1.0], col, 1.2);
+    }
   }
   function loadedCart(Q, ex, k) {
     if (!clear(Q[0], Q[1], 1.6)) return;
@@ -769,7 +779,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const gs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => hAt(...L(i * A, j * B, 0).slice(0, 2)));
     const g0 = Math.min(...gs) - 0.4, gT = Math.max(...gs);
     for (const m of Object.values(M)) m.cb = g0 + 0.4;
-    const stoneC = [0.62, 0.58, 0.52, 0.85], darkC = [0.5, 0.47, 0.43, 0.9], slateC = [0.23, 0.24, 0.27, 0.8], tileC = [0.92, 0.62, 0.44, 0.7], paleC = [0.76, 0.72, 0.66, 1];
+    const stoneC = [0.62, 0.58, 0.52, 0.85], darkC = [0.5, 0.47, 0.43, 0.9], slateC = [0.5, 0.47, 0.44, 0.85], tileC = [0.92, 0.62, 0.44, 0.7], paleC = [0.76, 0.72, 0.66, 1];
     const ST = 3.5;
     const wallBox = (s0, s1, t0, t1, z0, z1, col = stoneC) => {
       const C = [L(s0, t0, 0), L(s1, t0, 0), L(s1, t1, 0), L(s0, t1, 0)];
@@ -977,8 +987,8 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     // big footprints (halls, later blocks) get a lower roof so they do not tower over the town
     const pitch = Math.tan((47 + 8 * H(3)) * Math.PI / 180), ridge = eave + r.b * pitch;
     // further off, walls and roofs a shade darker and cooler than the near houses
-    const wm = H(4) < 0.4 ? M.stone : M.plaster, wc = wm === M.stone ? [0.66, 0.66, 0.66, H(5)] : [[0.7, 0.67, 0.62], [0.64, 0.63, 0.62], [0.72, 0.68, 0.6]][Math.floor(H(6) * 3)].concat(H(5));
-    const rk = H(7) < 0.6 ? M.clay : M.slate, rc = rk === M.clay ? [0.62 + 0.14 * H(8), 0.56 + 0.1 * H(8), 0.52, H(9)] : [0.34, 0.35, 0.38, H(9)];
+    const wm = H(4) < 0.4 ? M.stone : M.plaster, wc = wm === M.stone ? [0.62, 0.6, 0.56, 0.5 + 0.5 * H(5)] : [[0.6, 0.56, 0.5], [0.55, 0.53, 0.5], [0.62, 0.57, 0.49]][Math.floor(H(6) * 3)].concat(0.5 + 0.5 * H(5));
+    const rk = H(7) < 0.9 ? M.clay : M.slate, rc = rk === M.clay ? [0.92 + 0.2 * H(8), 0.52 + 0.12 * H(8), 0.38 + 0.08 * H(8), 0.4 + 0.6 * H(9)] : [0.48, 0.45, 0.42, H(9)];
     const tl = wm === M.stone ? 3.5 : 2.0;
     const C = [L(-r.a, -r.b, 0), L(r.a, -r.b, 0), L(r.a, r.b, 0), L(-r.a, r.b, 0)];
     for (let k = 0; k < 4; k++) {
@@ -1021,7 +1031,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
             vec4 m = mix(a, b, f.z); vec2 m2 = mix(m.xy, m.zw, f.y); return mix(m2.x, m2.y, f.x); }`)
         .replace("#include <color_fragment>", `
           // vertex colour: tint (rgb) and age (a)
-          diffuseColor.rgb *= vColor.rgb${name === "slate" ? " * vec3(0.5, 0.56, 0.66)" : name === "thatch" ? " * vec3(0.62, 0.56, 0.5)" : ""};
+          diffuseColor.rgb *= vColor.rgb${name === "slate" ? " * vec3(0.95, 0.92, 0.9)" : name === "thatch" ? " * vec3(0.62, 0.56, 0.5)" : ""};
           float age = vColor.a;
           float big = n3(vWp * 0.21) * 0.6 + n3(vWp * 0.67) * 0.4;
           diffuseColor.rgb *= 0.84 + 0.3 * big;
@@ -1036,8 +1046,22 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           float th = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
           float patchN = n3(vec3(floor(vMapUv * ${name === "clay" ? "vec2(3.0, 2.0)" : "vec2(4.0, 3.0)"}), 1.0) + 0.5);
           diffuseColor.rgb *= 0.86 + 0.26 * th;
+          ${name === "slate" ? `
+          // the courses: each row of slates laps the one below, a dark shadow line at its foot,
+          // the butts staggered, odd slates slipped or missing
+          { float cv = fract(vMapUv.y * 22.0), cu = fract(vMapUv.x * 26.0 + 0.5 * mod(cell.y, 2.0));
+            diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(0.0, 0.16, cv)) * mix(0.75, 1.0, smoothstep(0.0, 0.05, min(cu, 1.0 - cu)));
+            diffuseColor.rgb *= mix(1.0, 0.35, step(0.985, th));
+            // rust-brown and green weathering streaks down the fall line
+            float fl = n3(vec3(vMapUv.x * 9.0, vMapUv.y * 0.6, 3.0));
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.15, 0.95, 0.72), smoothstep(0.55, 0.85, fl) * 0.6);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.22, 0.24, 0.12), smoothstep(0.62, 0.9, n3(vec3(vMapUv.x * 14.0, vMapUv.y * 1.2, 9.0))) * 0.45); }` : ""}
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * ${name === "clay" ? "vec3(1.18, 0.9, 0.78)" : "vec3(0.8, 0.86, 0.95)"}, step(0.955, th));
           diffuseColor.rgb *= mix(1.0, ${name === "clay" ? "1.12" : "0.88"}, step(0.78, patchN) * 0.8);
+          ${name === "clay" ? `
+          // old roofs: broad dark weathered stains, a few courses relaid in brighter newer tile
+          diffuseColor.rgb *= mix(1.0, 0.62, smoothstep(0.5, 0.85, n3(vWp * 0.45 + 11.0) * 0.7 + n3(vWp * 1.6) * 0.3) * (0.5 + 0.5 * age));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.25, 0.95, 0.8), step(0.86, n3(vec3(floor(vMapUv * vec2(2.0, 5.0)), 4.0) + 0.5)) * 0.7);` : ""}
           // lichen: pale and orange spots
           float lich = smoothstep(0.78, 0.86, n3(vWp * 5.3)) * smoothstep(0.4, 0.8, n3(vWp * 0.6 + 2.0));
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * ${name === "clay" ? "vec3(1.1, 1.05, 0.8)" : "vec3(1.15, 1.08, 0.75)"}, lich * 0.35);
@@ -1083,7 +1107,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.68, 0.6), smoothstep(0.55, 0.85, n3(vWp * 0.45 + 9.0)) * 0.5 * age);` : ""}
           // aged and grimed: nothing clean or bright; colour dulled toward a dusty brown
           { float gl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(gl) * vec3(1.06, 0.98, 0.86), ${name === "plaster" ? "0.45" : name === "clay" ? "0.12" : "0.2"}) * ${name === "plaster" ? "0.74" : name === "clay" ? "0.78" : name === "stone" ? "0.85" : "0.9"}; }`)
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(gl) * vec3(1.06, 0.98, 0.86), ${name === "plaster" ? "0.45" : name === "clay" ? "0.26" : "0.2"}) * ${name === "plaster" ? "0.74" : name === "clay" ? "0.74" : name === "stone" ? "0.85" : "0.9"}; }`)
         .replace(/float damp = .*?\n/, "")
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
           ${name === "clay" || name === "thatch" || name === "stone" || name === "plaster" ? "roughnessFactor = max(roughnessFactor, 0.86);" : name === "slate" ? "roughnessFactor = max(roughnessFactor, 0.74);" : ""}`)

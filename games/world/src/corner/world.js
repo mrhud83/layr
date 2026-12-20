@@ -107,13 +107,13 @@ export function fullestView({ walls, lines, spots, landmark, R, aspect = 393 / 8
     const ex = cx - fx * dist * Math.cos(P), ey = cy - fy * dist * Math.cos(P), ez = dist * Math.sin(P);
     // camera basis: forward d, right r, up u (plan x, y, z)
     const d = [fx * Math.cos(P), fy * Math.cos(P), -Math.sin(P)], r = [fy, -fx, 0], u = [fx * Math.sin(P), fy * Math.sin(P), Math.cos(P)];
-    let roof = 0, crown = 0, lane = 0, n = 0, lm = false;
+    let roof = 0, crown = 0, lane = 0, n = 0, lm = false; const rowLane = new Uint8Array(GY);
     for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) {
       const sx = ((i + 0.5) / GX * 2 - 1) * th, sy = ((j + 0.5) / GY * 2 - 1) * tv;
       const rx = d[0] + r[0] * sx + u[0] * sy, ry = d[1] + r[1] * sx + u[1] * sy, rz = d[2] + u[2] * sy;
       if (rz > -0.05) continue;
       const k = ez / -rz, gx = ex + rx * k, gy = ey + ry * k, o = at(gx, gy); n++;
-      if (o === 3) roof++; else if (o === 2) crown++; else if (o === 1) lane++;
+      if (o === 3) roof++; else if (o === 2) crown++; else if (o === 1) { lane++; if (i >= 4 && i <= 11) rowLane[j] = 1; }
       if (landmark && Math.abs((gx - landmark.c[0]) * landmark.u[0] + (gy - landmark.c[1]) * landmark.u[1]) < landmark.a && Math.abs(-(gx - landmark.c[0]) * landmark.u[1] + (gy - landmark.c[1]) * landmark.u[0]) < landmark.b && j > 2 && j < GY - 3 && i > 1 && i < GX - 2) lm = true;
     }
     if (!n) return -1;
@@ -129,12 +129,20 @@ export function fullestView({ walls, lines, spots, landmark, R, aspect = 393 / 8
       const [nx, ny] = proj(landmark.c[0], landmark.c[1], 8), tx = landmark.c[0] + landmark.u[0] * sg * ta, ty = landmark.c[1] + landmark.u[1] * sg * ta;
       const [sx2, sy2] = proj(tx, ty, 52), [bx2, by2] = proj(tx, ty, 0);
       const inside = (a, b, m) => Math.abs(a) < 1 - m && Math.abs(b) < 1 - m;
-      if (inside(nx, ny, 0.1) && inside(sx2, sy2, -0.04) && inside(bx2, by2, 0.05)) lmS = 0.6 - Math.abs(nx + 0.2) * 0.3 - Math.abs(ny - 0.2) * 0.6;
+      if (inside(nx, ny, 0.1) && inside(sx2, sy2, -0.04) && inside(bx2, by2, 0.05)) lmS = 0.6 - Math.abs(nx + 0.35) * 0.5 - Math.abs(ny - 0.42) * 0.7;
+      // seen obliquely, its long side and roof slope both showing, not end-on down its ridge
+      if (axis !== null) { const off = Math.abs(((hd - axis + 540) % 360) - 180); lmS -= 0.5 * Math.abs(off - 24) / 24; }
+      // and not swallowing the picture: its plan no more than about a sixth of the frame
+      const cs2 = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => proj(landmark.c[0] + landmark.u[0] * landmark.a * a - landmark.u[1] * landmark.b * b, landmark.c[1] + landmark.u[1] * landmark.a * a + landmark.u[0] * landmark.b * b, 6));
+      let ar = 0; for (let k = 0; k < 4; k++) { const [x1, y1] = cs2[k], [x2, y2] = cs2[(k + 1) % 4]; ar += x1 * y2 - x2 * y1; }
+      lmS -= 2.0 * Math.max(0, Math.abs(ar) / 8 - 0.16);
     }
     void lm;
     // full of roofs and crowns, both of them, with a lane through it and the landmark in it
     const bare = 1 - roof - crown - lane;
-    return roof * 2.0 + Math.min(crown, 0.3) - 0.6 * Math.max(0, crown - 0.4) + 0.8 * Math.min(roof, crown, 0.3) - 0.8 * Math.max(0, bare - 0.15) + Math.min(lane, 0.12) * 2 - (lane < 0.04 ? 0.3 : 0) + lmS;
+    // the lane as the picture's spine: running up through its middle, bottom to top
+    let spine = 0; for (let j = 0; j < GY; j++) spine += rowLane[j]; spine /= GY;
+    return roof * 2.0 + Math.min(crown, 0.3) - 0.6 * Math.max(0, crown - 0.4) + 0.8 * Math.min(roof, crown, 0.3) - 0.8 * Math.max(0, bare - 0.15) + Math.min(lane, 0.16) * 2.5 - (lane < 0.06 ? 0.4 : 0) + spine * 0.9 + lmS;
   }
   // with a landmark, look up its axis toward the tower end (the end away from the middle), from
   // among the houses, as the photograph of a town is taken toward its church
@@ -142,15 +150,32 @@ export function fullestView({ walls, lines, spots, landmark, R, aspect = 393 / 8
   if (landmark) { const sg = landmark.c[0] * landmark.u[0] + landmark.c[1] * landmark.u[1] > 0 ? 1 : -1; axis = Math.atan2(landmark.u[0] * sg, landmark.u[1] * sg) * 180 / Math.PI; }
   let best = null;
   for (let y = -60; y <= 60; y += 4) for (let x = -60; x <= 60; x += 4) for (let hd = 0; hd < 360; hd += 5) {
-    if (axis !== null && Math.abs(((hd - axis + 540) % 360) - 180) > 25) continue;
+    if (axis !== null && Math.abs(((hd - axis + 540) % 360) - 180) > 40) continue;
     // the church in the middle of the picture, not off to one side of the woods
-    const sc = score(x, y, hd) - Math.hypot(x, y) / 600 - (landmark ? Math.hypot(x - landmark.c[0], y - landmark.c[1]) / 15 : 0);
+    const sc = score(x, y, hd) - Math.hypot(x, y) / 600 - (landmark ? Math.hypot(x - landmark.c[0], y - landmark.c[1]) / 45 : 0);
     if (!best || sc > best.sc) best = { sc, x, y, hd };
   }
   return best && { target: [best.x, best.y], heading: best.hd, pitch, dist, score: best.sc };
 }
 
-export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeArt, mode, renderer }) {
+/// A lane's centre line eased round its corners (Chaikin's corner cutting, ends kept), so the map's
+/// straight segments run as worn curves rather than a polygon of kinks.
+function smoothLine(l, it = 3) {
+  let p = l.p;
+  if (p.length < 3) return l;
+  for (let k = 0; k < it; k++) {
+    const q = [p[0]];
+    for (let i = 1; i < p.length; i++) {
+      const [ax, ay] = p[i - 1], [bx, by] = p[i];
+      q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]);
+    }
+    q.push(p[p.length - 1]); p = q;
+  }
+  return { ...l, p };
+}
+
+export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees: treeArt, mode, renderer }) {
+  const scene = { ...scene0, lines: scene0.lines.map((l) => smoothLine(l)) };
   const group = new THREE.Group();
   const walls = scene.walls.filter((w) => near(w.p, R));
   const roofs = scene.roofs.filter((r) => Math.hypot(...r.c) < R + 20);
@@ -214,7 +239,7 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
   }
   for (const s of spots) s.z = hAt(s.x, s.y);
   const q = new URLSearchParams(location.search);
-  const view = (mode !== "trees" && fullestView({ walls, lines, spots: spots.slice(0, nearSpots), landmark, R, pitch: +(q.get("vp") || 47), dist: +(q.get("vd") || 150), fov: +(q.get("fov") || 38) })) || aerialView(scene) || firstView(scene);
+  const view = (mode !== "trees" && fullestView({ walls, lines, spots: spots.slice(0, nearSpots), landmark, R, pitch: +(q.get("vp") || 64), dist: +(q.get("vd") || 172), fov: +(q.get("fov") || 50) })) || aerialView(scene) || firstView(scene);
   const trees = buildTrees(treeArt, spots, U, { phone, renderer });
   group.add(trees.group);
 
@@ -316,6 +341,6 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
   }
   return {
     group, update, clear, sunlit, view, landmark, bake, doors: houses.doors || [],
-    stats: () => ({ bakeMs: bake ? Math.round(bake.ms) : 0, bakeKB: bake ? Math.round(bake.bytes / 1024) : 0, bakeTiles: bake ? bake.tiles : 0, trees: nearSpots, farTrees: spots.length - nearSpots, farHouses: farWalls.length, treeTris: trees.triangles(), houses: walls.length, ...houses.stats(), ...props.stats(), ...plants.stats(), ...(life ? life.stats() : {}) }),
+    stats: () => ({ bakeMs: bake ? Math.round(bake.ms) : 0, bakeKB: bake ? Math.round(bake.bytes / 1024) : 0, bakeTiles: bake ? bake.tiles : 0, trees: nearSpots, farTrees: spots.length - nearSpots, farHouses: farWalls.length, treeTris: trees.triangles(), treeTally: trees.tally(), houses: walls.length, ...houses.stats(), ...props.stats(), ...plants.stats(), ...(life ? life.stats() : {}) }),
   };
 }

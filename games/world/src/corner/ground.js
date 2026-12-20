@@ -173,9 +173,9 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         // (narrow lines) are trodden grass worn through to earth, not stripes.
         bool road = hw > 2.0;
         float e = (n2(vW / 3.3) - 0.5) * 1.6 + (n2(vW / 0.9) - 0.5) * 0.7 + (n2(vW / 11.0) - 0.5) * 2.4;
-        float hwE = road ? hw * 1.2 : hw * 0.4, edgeW = road ? 3.2 : 0.9;   // roads spill wide and ragged
+        float hwE = road ? hw * 1.45 + 0.8 : hw * 0.4, edgeW = road ? 3.6 : 0.9;   // roads spill wide and ragged
         float lane = hw > 0.1 ? 1.0 - smoothstep(hwE - edgeW * 0.5, hwE + edgeW * 0.5, d + e * (road ? 0.7 : 0.3)) : 0.0;
-        float wob = (n2(vW / 2.6) - 0.5) * 0.3 + (n2(vW / 0.7) - 0.5) * 0.06;
+        float wob = (n2(vW / 2.6) - 0.5) * 0.3 + (n2(vW / 0.7) - 0.5) * 0.06 + (n2(vW / 9.0 + 4.0) - 0.5) * 1.3 + (n2(vW / 23.0) - 0.5) * 1.6;
         float rd = d - 0.85 + wob, rd2 = d - 2.35 + wob * 1.3;
         // the wheel ruts as a depth field (metres): deeper and shallower along their length, broken
         // where the wheels rode up, with the odd pothole across them. Water stands where the ground
@@ -186,7 +186,9 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         float rut = rutP * mix(0.35, 1.0, amp);
         float hole = road ? smoothstep(0.62, 0.9, n2(vW / 3.1 + 50.0)) * exp(-pow(d - 0.85 + wob, 2.0) / 0.45) * lane : 0.0;
         float crown = road ? (1.0 - smoothstep(0.2, 0.62, d + (n2(vW / 1.3) - 0.5) * 0.35)) * lane : 0.0;
-        float depth = 0.12 * rutP * amp + 0.1 * hole + 0.1 * pud + (n2(vW * 3.7) - 0.5) * 0.022 + (n2(vW * 11.0) - 0.5) * 0.008;
+        // standing water in the lane's hollows: broad shallow pans where carts churned it
+        float lp = road ? smoothstep(0.6, 0.82, n2(vW / 2.8 + 30.0) * 0.65 + n2(vW / 0.9 + 2.0) * 0.25 + n2(vW / 9.0) * 0.1) * (1.0 - smoothstep(hwE * 0.45, hwE * 0.85, d)) * lane : 0.0;
+        float depth = 0.12 * rutP * amp + 0.1 * hole + 0.1 * pud + 0.085 * lp + (n2(vW * 3.7) - 0.5) * 0.022 + (n2(vW * 11.0) - 0.5) * 0.008;
         float hR = -depth * 0.8 + 0.03 * crown;   // the surface's height in metres, for its slope below
         float trodden = clamp(mB.r * 1.3, 0.0, 1.0) * smoothstep(0.25, 0.65, n2(vW / 2.1) * 0.6 + mB.r * 0.6);
         // the frontage worked to mud (full red in mask B), its edge ragged
@@ -201,6 +203,9 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         float wLane = lane * (road ? 1.0 - 0.75 * crown : 0.4);   // footpaths only faintly worn
         float wSoil = max(bed, trodden * 0.55 * (1.0 - lane));
         float wGr = max(0.0, 1.0 - wLane - wSoil);
+        // inside the town the ground is worked bare: grass only holds on in patches and verges
+        float gHold = smoothstep(0.48, 0.7, n2(vW / 8.0 + 5.0) * 0.55 + n2(vW / 2.4 + 1.0) * 0.3 + n2(vW / 0.8) * 0.15 - mB.r * 0.25 + mB.b * 0.15);
+        wSoil += wGr * (1.0 - gHold) * (1.0 - lane); wGr *= gHold + lane * (1.0 - gHold);
         vec3 hw3 = vec3(wLane + gP.h * 0.35, wSoil + gM.h * 0.35, wGr + gG.h * 0.35); float hm = max(hw3.x, max(hw3.y, hw3.z)) - 0.18;
         hw3 = max(hw3 - hm, 0.0); hw3 /= (hw3.x + hw3.y + hw3.z + 1e-4);
         // the soil photo's harsh contrast pulled toward its own mean
@@ -213,12 +218,12 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         // ...with patches of fresh bright green where the ground is damp and nobody walks
         grassC = mix(grassC, gG.c * vec3(0.78, 1.18, 0.5) * 1.15, smoothstep(0.55, 0.78, n2(vW / 3.2 + 90.0) * 0.7 + n2(vW / 0.9) * 0.3) * 0.75);
         vec3 col = dust * hw3.x + soil * hw3.y + grassC * hw3.z;
-        col = mix(col, grassC * 0.9, crown * 0.6 * smoothstep(0.3, 0.7, n2(vW * 1.3)));
+        col = mix(col, grassC * 0.9, crown * 0.12 * smoothstep(0.5, 0.8, n2(vW * 1.3)));
         // the frontage: pale dry earth churned with dark wet mud, cart tracks and footprints in it
         vec2 q1 = rot(vW, n2(floor(vW / 9.0)) * 3.14);
         float churn = n2(q1 * vec2(1.9, 0.45)) * 0.5 + n2(vW * 1.3) * 0.25 + n2(vW / 3.0) * 0.25;
         float wetY = smoothstep(0.45, 0.7, churn + pud * 0.5);
-        vec3 dryY = gP.c * vec3(1.36, 1.1, 0.84);
+        vec3 dryY = gP.c * vec3(1.26, 1.1, 0.92);
         vec3 wetYc = mix(gM.c, mudMean, 0.35) * vec3(1.12, 0.8, 0.56);   // dark umber where it is wet
         vec3 yc = mix(dryY, wetYc, wetY * 0.85);
         yc = mix(yc, dryY * vec3(1.22, 1.17, 1.06), smoothstep(0.6, 0.82, n2(vW / 2.2 + 3.0)) * (1.0 - wetY) * 0.75);   // dried pale crust
@@ -237,18 +242,27 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         if (road) {
           float rg = lane * (exp(-pow(d - 1.65 + wob, 2.0) / 0.14) + 0.7 * exp(-pow(d - 0.2 + wob, 2.0) / 0.1) + 0.5 * exp(-pow(d - 3.1 + wob * 1.3, 2.0) / 0.2));
           // the road itself: pale dried crust worn by wheels, lighter than the plots either side
-          col = mix(col, dryY * vec3(1.15, 1.08, 0.98), lane * (1.0 - crown * 0.4) * 0.8 * smoothstep(0.2, 0.55, n2(vW / 5.0 + 3.0) * 0.7 + 0.3));
+          col = mix(col, dryY * vec3(1.2, 1.12, 1.0), lane * 0.9 * smoothstep(0.15, 0.5, n2(vW / 5.0 + 3.0) * 0.7 + 0.3));
           col = mix(col, vec3(0.075, 0.058, 0.042), rut * 0.45 * amp);
+          // dark wet mud toward the lane's sides and in broad churned patches, the dry crown pale
+          float wetBand = smoothstep(0.35, 0.8, d / max(hwE, 1.0) + (n2(vW / 3.5 + 6.0) - 0.5) * 0.6 + (n2(vW / 11.0) - 0.5) * 0.4);
+          col = mix(col, col * vec3(0.6, 0.5, 0.4), wetBand * lane * 0.75);
+          float hoof = smoothstep(0.5, 0.78, n2(vW * 2.7 + 9.0)) * smoothstep(0.45, 0.7, n2(vW / 5.0 + 11.0));
+          col *= 1.0 - 0.3 * hoof * lane; hR -= 0.02 * hoof * lane;
           col = mix(col, col * 1.6 + vec3(0.06, 0.05, 0.035), rg * 0.3 * smoothstep(0.25, 0.6, n2(vW / 2.2 + 8.0)));
         }
+        // value structure as the reference reads it: the plots a darker umber, the lanes the
+        // palest thing in the town
+        { float lk = road ? lane : 0.0; float lumC = dot(col, vec3(0.3, 0.59, 0.11));
+          col = mix(col * vec3(0.84, 0.79, 0.77), mix(vec3(lumC), col, 0.82) * 1.32, lk); }
         vec3 nn = gP.n * hw3.x + gM.n * hw3.y + gG.n * hw3.z;
         float rough = gP.r * hw3.x + gM.r * hw3.y + gG.r * hw3.z, aoT = gP.ao * hw3.x + gM.ao * hw3.y + gG.ao * hw3.z;
         // water: wherever the ground lies below the water level (it rises in rain). The puddles are
         // mirror-dark muddy water; the sky shows in them by Fresnel (the environment reflection
         // below), so only toward grazing angles. Round them the mud is wet, darker and richer.
-        float level = 0.07 - 0.018 * uWet;
+        float level = 0.062 - 0.018 * uWet;
         float wd = depth - level;
-        float pool = smoothstep(0.0, 0.005, wd) * max(worked, road ? 1.0 : 0.0);
+        float pool = smoothstep(0.0, 0.014, wd) * max(worked, road ? 1.0 : 0.0);
         float margin = smoothstep(-0.032, 0.0, wd) * (1.0 - pool) * worked;
         float wetK = clamp(rut * 0.45 + margin + lane * 0.3 * smoothstep(0.5, 0.8, n2(vW / 5.0)) * (road ? 1.0 : 0.0) + yard * wetY * 0.5, 0.0, 1.0);
         wetK += uWet * (0.45 + 0.4 * n2(vW / 3.0 + 12.0));
@@ -261,7 +275,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         col = mix(col, vec3(0.56, 0.53, 0.48) * (0.85 + 0.3 * n2(vW * 2.0)), clamp(silt, 0.0, 1.0) * 0.8);
         float deepW = smoothstep(0.0, 0.03, wd);
         col = mix(col, col * mix(0.4, 0.1, deepW), pool); rough = mix(rough, 0.03, pool);
-        nn = mix(nn, vec3((n2(vW * 2.1) - 0.5) * 0.04, (n2(vW * 2.1 + 5.0) - 0.5) * 0.04, 1.0), pool);   // a faint ripple
+        nn = mix(nn, vec3((n2(vW * 2.1) - 0.5) * 0.05 + (n2(vW / 1.7) - 0.5) * 0.12, (n2(vW * 2.1 + 5.0) - 0.5) * 0.05 + (n2(vW / 1.7 + 9.0) - 0.5) * 0.12, 1.0), pool);   // a faint ripple
         // frozen: pale blue-grey ice, cracked, dusted with snow thickest at its edges
         if (uFrost > 0.001) {
           float crack = (1.0 - smoothstep(0.0, 0.03, abs(n2(vW * 2.2 + 5.0) - 0.5))) * 0.6 + (1.0 - smoothstep(0.0, 0.025, abs(n2(vW * 5.3 + 1.0) - 0.5))) * 0.4;
@@ -304,7 +318,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
           vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
           vec3 gr = sign(det) * (dhx * r1 + dhy * r2) * (1.0 - pool); normal = normalize(abs(det) * normal - gr * 1.0); }`)
       .replace("#include <aomap_fragment>", `
-        reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO, 1.1, max(pool, wet * 0.2));
+        reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO, 1.1, max(pool, wet * 0.2)) * (1.0 + pool * 3.6 * (0.45 + 0.9 * n2(vW * 0.9 + 3.0)) * smoothstep(0.0, 0.03, depth - 0.062 + 0.018 * uWet) + wet * 0.8) * mix(vec3(1.0), vec3(1.1, 0.95, 0.74), pool);   // silty water: a strong sheen of sky, readable from the air
         // computed light: the sky this spot sees, and the warm light walls and ground throw onto it
         { vec4 bk = bakeAt(vec3(vW.x, 0.0, -vW.y)); float vis = bk.r;
           reflectedLight.indirectDiffuse *= vis * vis * 0.85 + 0.15;
@@ -349,9 +363,18 @@ function farGround({ R, farR, hAt, farLines, grass, path, phone }) {
         return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }`)
       .replace("#include <map_fragment>", `
       if (abs(vW2.x) < uIn && abs(vW2.y) < uIn) discard;
-      vec3 gc = mix(texture2D(map, vW2 / 7.5).rgb, texture2D(map, vW2 / 23.0 + 0.3).rgb, 0.5) * vec3(0.92, 1.04, 0.82);
+      vec3 gc = mix(texture2D(map, vW2 / 7.5).rgb, texture2D(map, vW2 / 23.0 + 0.3).rgb, 0.5);
+      gc = mix(vec3(dot(gc, vec3(0.3, 0.59, 0.11))), gc, 0.5) * vec3(0.95, 0.93, 0.74) * 0.8;   // muted olive-brown
       gc *= 0.8 + 0.4 * (fn(vW2 / 37.0) * 0.6 + fn(vW2 / 9.0) * 0.4);
-      gc = mix(gc, gc * vec3(1.15, 1.0, 0.7), smoothstep(0.6, 0.8, fn(vW2 / 60.0 + 4.0)) * 0.6);   // hay meadows
+      // fields in strips: each its own crop or plough, set at its own angle, hedged round
+      { vec2 fq = mat2(0.95, -0.31, 0.31, 0.95) * vW2; vec2 fs = vec2(64.0, 42.0); vec2 fc = floor(fq / fs); vec2 fl = fract(fq / fs);
+        float fh = fract(sin(dot(fc, vec2(41.3, 289.1))) * 43758.5);
+        float strip = step(0.5, fract((fh > 0.5 ? fl.x * fs.x : fl.y * fs.y) / (5.0 + fh * 5.0)));
+        vec3 plough = texture2D(tPathC2, vW2 / 2.3).rgb * vec3(0.6, 0.5, 0.38);
+        vec3 fieldC = fh < 0.3 ? mix(plough, plough * 0.8, strip) : fh < 0.55 ? mix(gc, gc * vec3(1.05, 0.95, 0.75), strip * 0.6) : gc * mix(0.85, 1.0, strip);
+        gc = mix(gc, fieldC, 0.85);
+        vec2 eb = min(fl, 1.0 - fl) * fs; float hedge = (1.0 - smoothstep(0.8, 2.2, min(eb.x, eb.y))) * smoothstep(0.3, 0.5, fn(vW2 / 6.0 + fc));
+        gc = mix(gc, vec3(0.07, 0.08, 0.035), hedge * 0.9); }
       vec2 muv = (vW2 + uFarR) / (2.0 * uFarR); float road = 0.0;
       if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) road = texture2D(tFarM, muv).r;
       vec3 pc = texture2D(tPathC2, vW2 / 1.9).rgb * vec3(0.72, 0.64, 0.52);

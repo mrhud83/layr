@@ -106,7 +106,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
     U.uNight.value = 1 - THREE.MathUtils.smoothstep(el, 3, 14); U.uSunEl.value = el;
     bounce.position.set(-sunDir.x, 0.35, -sunDir.z); bounce.target.position.set(0, 0, 0);
-    bounce.intensity = sun.intensity * 0.1; bounce.color.copy(sun.color).lerp(new THREE.Color(0.9, 0.62, 0.4), 0.5);
+    bounce.intensity = sun.intensity * 0.2;   // shade stays warm brown, never black bounce.color.copy(sun.color).lerp(new THREE.Color(0.9, 0.62, 0.4), 0.5);
     // the air: a cool blue haze lifted by the sun's colour, thicker and lower when the sun is low;
     // mist lies in the hollows near sundown
     if (post) {
@@ -289,7 +289,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   }
 
   // ---- camera ----
-  const FOV = +(q.get("fov") || 38);
+  const FOV = +(q.get("fov") || 50);
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 6000);
   const home = { x: view0.target[0], y: view0.target[1], heading: view0.heading, pitch: view0.pitch, dist: view0.dist };
   const now = { ...home }, want = { ...home };
