@@ -10,6 +10,7 @@ import { buildPlants, loadPlants, plantSpots } from "./plants.js";
 import { buildLife } from "./life.js";
 import { pickLandmark, landmarkRect } from "../town.js";
 import { buildBake } from "./bake.js";
+import { organicLanes } from "./lanes.js";
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const near = (p, R) => p.some(([x, y]) => Math.hypot(x, y) < R);
@@ -158,24 +159,8 @@ export function fullestView({ walls, lines, spots, landmark, R, aspect = 393 / 8
   return best && { target: [best.x, best.y], heading: best.hd, pitch, dist, score: best.sc };
 }
 
-/// A lane's centre line eased round its corners (Chaikin's corner cutting, ends kept), so the map's
-/// straight segments run as worn curves rather than a polygon of kinks.
-function smoothLine(l, it = 3) {
-  let p = l.p;
-  if (p.length < 3) return l;
-  for (let k = 0; k < it; k++) {
-    const q = [p[0]];
-    for (let i = 1; i < p.length; i++) {
-      const [ax, ay] = p[i - 1], [bx, by] = p[i];
-      q.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]);
-    }
-    q.push(p[p.length - 1]); p = q;
-  }
-  return { ...l, p };
-}
-
 export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees: treeArt, mode, renderer }) {
-  const scene = { ...scene0, lines: scene0.lines.map((l) => smoothLine(l)) };
+  const scene = scene0;
   const group = new THREE.Group();
   const walls = scene.walls.filter((w) => near(w.p, R));
   const roofs = scene.roofs.filter((r) => Math.hypot(...r.c) < R + 20);
@@ -185,12 +170,27 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
   const farWalls = scene.walls.filter((w) => !near(w.p, R) && near(w.p, FAR));
   const farLines = scene.lines.filter((l) => near(l.p, FAR + 40));
   const onHouse = (x, y, pad = 0) => walls.some((w) => insideRing(w.p, x, y) || (pad && w.p.some((p, i) => i && segDist(x, y, ...w.p[i - 1], ...p) < pad)));
-  const onRoad = (x, y, pad = 0) => lines.some((l) => l.k !== "trail" && l.p.some((p, i) => i && segDist(x, y, ...l.p[i - 1], ...p) < l.w / 2 + pad));
 
   // the landmark: the town's size rules make the biggest compact block near the middle its church
   const lmBlock = mode === "trees" ? -1 : pickLandmark(scene, [0, 0]);
   const lmRect = lmBlock >= 0 ? landmarkRect(scene, lmBlock) : null;
   const landmark = lmRect && Math.hypot(...lmRect.c) < R - 20 ? { ...lmRect, block: lmBlock } : null;
+  // a cart track of worked mud sweeping in an S from the row's fronts out across the open ground
+  // in front of the first view: ground only (no building, nothing on the map is moved)
+  const track = [];
+  if (mode !== "trees") {
+    const v = firstView(scene), h = v.heading * Math.PI / 180, fx = Math.sin(h), fy = Math.cos(h), ex = fy, ey = -fx;
+    for (let k = 0; k <= 24; k++) {
+      const u = k / 24, along = 12 - u * 78, side = 7 * Math.sin(u * Math.PI * 1.6 + 0.4) - 3;
+      const x = v.target[0] + fx * along + ex * side, y = v.target[1] + fy * along + ey * side;
+      if (onHouse(x, y, 2.5)) { if (track.length > 2) break; track.length = 0; continue; }
+      track.push([x, y]);
+    }
+  }
+  const trackLine = track.length > 2 ? [{ k: "track", w: 5.5, p: track }] : [];
+  // the lanes as worn, organic ways round the houses (lanes.js): one geometry for everything
+  const lanes = organicLanes(lines, { walls: scene.walls.filter((w) => near(w.p, R + 45)), landmark, extra: trackLine, flat: mode === "trees" });
+  const onRoad = lanes.onRoad;
   // ---- trees: the map's spots, thinned as the town does near houses, by kind from height ----
   let spots = [];
   if (mode === "trees") {
@@ -239,7 +239,7 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
   }
   for (const s of spots) s.z = hAt(s.x, s.y);
   const q = new URLSearchParams(location.search);
-  const view = (mode !== "trees" && fullestView({ walls, lines, spots: spots.slice(0, nearSpots), landmark, R, pitch: +(q.get("vp") || 64), dist: +(q.get("vd") || 172), fov: +(q.get("fov") || 50) })) || aerialView(scene) || firstView(scene);
+  const view = (mode !== "trees" && fullestView({ walls, lines: lanes.lanes, spots: spots.slice(0, nearSpots), landmark, R, pitch: +(q.get("vp") || 64), dist: +(q.get("vd") || 172), fov: +(q.get("fov") || 50) })) || aerialView(scene) || firstView(scene);
   const trees = buildTrees(treeArt, spots, U, { phone, renderer });
   group.add(trees.group);
 
@@ -254,20 +254,7 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
     const clutterHouse = (x, y, pad = 0) => onHouse(x, y, pad) || feet.some((t) => Math.hypot(t.x - x, t.y - y) < t.h * 0.12 + 0.6 + pad);
     houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse: clutterHouse, far: farWalls, landmark });
   }
-  // a cart track of worked mud sweeping in an S from the row's fronts out across the open ground
-  // in front of the first view: ground only (no building, nothing on the map is moved)
-  const track = [];
-  if (mode !== "trees") {
-    const v = firstView(scene), h = v.heading * Math.PI / 180, fx = Math.sin(h), fy = Math.cos(h), ex = fy, ey = -fx;
-    for (let k = 0; k <= 24; k++) {
-      const u = k / 24, along = 12 - u * 78, side = 7 * Math.sin(u * Math.PI * 1.6 + 0.4) - 3;
-      const x = v.target[0] + fx * along + ex * side, y = v.target[1] + fy * along + ey * side;
-      if (onHouse(x, y, 2.5)) { if (track.length > 2) break; track.length = 0; continue; }
-      track.push([x, y]);
-    }
-  }
-  const trackLine = track.length > 2 ? [{ k: "track", w: 5.5, p: track }] : [];
-  const groundPart = await buildGround({ base, R: R + 40, hAt, lines: [...lines, ...trackLine], walls, trees: spots.slice(0, nearSpots), phone, flat: mode === "trees", farLines, farR: mode === "trees" ? 0 : FAR + 40, fronts: houses.fronts || [] });
+  const groundPart = await buildGround({ base, R: R + 40, hAt, lanes, walls, trees: spots.slice(0, nearSpots), phone, flat: mode === "trees", farLines, farR: mode === "trees" ? 0 : FAR + 40, fronts: houses.fronts || [] });
   group.add(groundPart.group);
   if (mode !== "trees") {
     group.add(houses.group);
@@ -275,7 +262,7 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
     props = buildProps({ art: propArt, doors: houses.doors, hAt, blocked, extra: houses.propSpots || [] });
     group.add(props.group);
     const inFront = houses.inFront;
-    const ps = plantSpots({ R: R + 10, walls, lines: [...lines, ...trackLine], doors: houses.doors, onHouse, hAt, mud: inFront, focus: view.target, blockedProp: (x, y) => spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < 0.5) });
+    const ps = plantSpots({ R: R + 10, walls, lanes, doors: houses.doors, onHouse, hAt, mud: inFront, focus: view.target, blockedProp: (x, y) => spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < 0.5) });
     plants = buildPlants({ art: plantArt, spots: ps, hAt, U });
     group.add(plants.group);
     life = buildLife({ chimneys: houses.chimneys, hAt, U, glass: houses.glass, R, center: view.target });
@@ -289,7 +276,7 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
   if (mode !== "trees" && q.get("bake") !== "0") bake = buildBake({ occ, hAt, S: R + 40, texelsPerM: phone ? 2 : 3 });
 
   // ---- how low the eye may go: over roofs and crowns, with room to spare ----
-  const CS = 2, CN = Math.ceil((2 * (R + 60)) / CS), clearMap = new Float32Array(CN * CN).fill(0);
+  const CS = 1, CN = Math.ceil((2 * (R + 60)) / CS), clearMap = new Float32Array(CN * CN).fill(0);
   const stamp = (x, y, r, top) => {
     const i0 = Math.max(0, Math.floor((x - r + R + 60) / CS)), i1 = Math.min(CN - 1, Math.floor((x + r + R + 60) / CS));
     const j0 = Math.max(0, Math.floor((y - r + R + 60) / CS)), j1 = Math.min(CN - 1, Math.floor((y + r + R + 60) / CS));
@@ -300,7 +287,19 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
   };
   // the eye stays out of crowns and houses, with a little room, and may walk the lanes between
   for (const s of spots.slice(0, nearSpots)) stamp(s.x, s.y, s.h * 0.45 * (s.wide || 1) + 1.0, s.z + s.h + 1.5);
-  for (const b of houses.occBoxes || []) stamp(b.c[0], b.c[1], Math.hypot(b.a, b.b) * 0.8 + 1.0, b.ridge + 1.5);
+  // the houses by their real footprints (the boxes they are drawn as, with a metre's room), not
+  // round circles, so an eye coming down beside a house is not thrown up by a circle's edge
+  const stampBox = (b, pad, top) => {
+    const ul = Math.hypot(b.u[0], b.u[1]) || 1, cu = b.u[0] / ul, su = b.u[1] / ul, r = Math.hypot(b.a, b.b) + pad;
+    const i0 = Math.max(0, Math.floor((b.c[0] - r + R + 60) / CS)), i1 = Math.min(CN - 1, Math.floor((b.c[0] + r + R + 60) / CS));
+    const j0 = Math.max(0, Math.floor((b.c[1] - r + R + 60) / CS)), j1 = Math.min(CN - 1, Math.floor((b.c[1] + r + R + 60) / CS));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const dx = (i + 0.5) * CS - R - 60 - b.c[0], dy = (j + 0.5) * CS - R - 60 - b.c[1];
+      if (Math.abs(dx * cu + dy * su) > b.a + pad || Math.abs(-dx * su + dy * cu) > b.b + pad) continue;
+      const o = j * CN + i; clearMap[o] = Math.max(clearMap[o], top);
+    }
+  };
+  for (const b of houses.occBoxes || []) stampBox(b, 1.0, b.ridge + 1.5);
   const clear = (x, y) => {
     const i = Math.floor((x + R + 60) / CS), j = Math.floor((y + R + 60) / CS);
     const c = i >= 0 && j >= 0 && i < CN && j < CN ? clearMap[j * CN + i] : 0;
@@ -344,7 +343,7 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
   return {
     group, update, clear, sunlit, view, landmark, bake, doors: houses.doors || [],
     // what the editor (edit.js) works on: the parts as built, their art, the occluders and masks
-    parts: { spots, nearSpots, trees, houses, props, plants, ground: groundPart, occ, art, propArt, plantArt, treeArt, R, groundR: R + 40, lines, walls, onHouse, onRoad, stamp, hAt, U, phone, renderer, landmark },
-    stats: () => ({ bakeMs: bake ? Math.round(bake.ms) : 0, bakeKB: bake ? Math.round(bake.bytes / 1024) : 0, bakeTiles: bake ? bake.tiles : 0, trees: nearSpots, farTrees: spots.length - nearSpots, farHouses: farWalls.length, treeTris: trees.triangles(), treeTally: trees.tally(), houses: walls.length, ...houses.stats(), ...props.stats(), ...plants.stats(), ...(life ? life.stats() : {}) }),
+    parts: { spots, nearSpots, trees, houses, props, plants, ground: groundPart, occ, art, propArt, plantArt, treeArt, R, groundR: R + 40, lines, lanes, walls, onHouse, onRoad, stamp, hAt, U, phone, renderer, landmark },
+    stats: () => ({ bakeMs: bake ? Math.round(bake.ms) : 0, bakeKB: bake ? Math.round(bake.bytes / 1024) : 0, bakeTiles: bake ? bake.tiles : 0, ...lanes.stats(), trees: nearSpots, farTrees: spots.length - nearSpots, farHouses: farWalls.length, treeTris: trees.triangles(), treeTally: trees.tally(), houses: walls.length, ...houses.stats(), ...props.stats(), ...plants.stats(), ...(life ? life.stats() : {}) }),
   };
 }

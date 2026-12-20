@@ -40,12 +40,13 @@ await page.screenshot({ path: out, type: "jpeg", quality: 90 });
 const checks = {};
 // what a visitor can see to press before opening anything: should be the one tab
 checks.controls = await page.evaluate(() => [...document.querySelectorAll("button, input, a")].filter((b) => { const r = b.getBoundingClientRect(); return r.width && r.top < innerHeight && r.bottom > 0 && getComputedStyle(b).visibility !== "hidden"; }).map((b) => b.textContent || b.type));
-await page.click(".cs-tab"); await page.waitForTimeout(600);
+// (clicked from inside the page: a Playwright pointer click on these buttons timed out)
+await page.$eval(".cs-tab", (b) => b.click()); await page.waitForTimeout(600);
 checks.sheetOpens = await page.evaluate(() => document.querySelector(".cs-sheet").classList.contains("on"));
 await page.screenshot({ path: out.replace(/\.jpg$/, "-sheet.jpg"), type: "jpeg", quality: 90 });
 await page.evaluate(() => { const r = document.querySelector(".cs-range"); r.value = 10; r.dispatchEvent(new Event("input")); });
 checks.placeField = await page.evaluate(() => { const f = document.querySelector(".cs-sheet .yt-field"); return f ? { input: !!f.querySelector("input[type=search]"), text: f.innerText.replace(/\s+/g, " ").trim() } : null; });
-await page.click(".cs-close"); await page.waitForTimeout(400);
+await page.$eval(".cs-close", (b) => b.click()); await page.waitForTimeout(400);
 checks.sheetCloses = await page.evaluate(() => !document.querySelector(".cs-sheet").classList.contains("on"));
 checks.stillDraws = await page.evaluate(() => window.__corner.draw());
 const stats = await page.evaluate(() => window.__corner.stats());

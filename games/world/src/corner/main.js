@@ -422,7 +422,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     return ray.ray.intersectPlane(ground0, hit) ? [hit.x, -hit.z] : null;
   }
   // street view (street.js): its button flies down to a lane and back; while there it has the touches
-  const street = attachStreet({ canvas, camera, hAt, clear: world.clear, lines: scene.lines || [], bound: R * 0.8, groundAt, heading: () => now.heading, base, buttons: !shot });
+  const street = attachStreet({ canvas, camera, hAt, lanes: world.parts.lanes, boxes: () => world.parts.occ.boxes, trunks: world.parts.spots.slice(0, world.parts.nearSpots), bound: R * 0.8, groundAt, heading: () => now.heading, base, buttons: !shot });
+  if (q.get("bob") === "1") street.bob(true);
   const nav = attachGestures({ canvas, want, limits, bound: R * 0.8, groundAt, height: H, enabled: () => !street.active() });
   // building and changing the territory (edit.js): its touches are taken before the map's
   let ui = null, edit = null;
@@ -494,8 +495,11 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     clear: (x, y) => ({ eye: +world.clear(x, y).toFixed(2), ground: +hAt(x, y).toFixed(2) }),
     sheet: (on) => sheet.open(on),
     /// Street view: toggle(sx, sy) flies down to the lane nearest that screen point (or the middle) or back up;
-    /// state(), motion(on) turns following the phone's turn on or off.
-    street: { toggle: (sx, sy) => street.toggle(sx, sy), state: () => street.state(), motion: (on) => street.motion(on) },
+    /// state(), motion(on) turns following the phone's turn on or off; bob(on) the head bob; sim(secs, {f, r, jog, turn})
+    /// runs the walker without drawing (checks); place(x, y, heading) puts the walker there.
+    street: { toggle: (sx, sy) => street.toggle(sx, sy), state: () => street.state(), motion: (on) => street.motion(on), bob: (on) => street.bob(on), sim: (s, w) => street.sim(s, w), place: (x, y, hd) => { street.place(x, y, hd); draw(); return street.state(); } },
+    /// For checks: the house boxes the walker slides along and the near trees ({ x, y, h }).
+    solids: () => ({ boxes: world.parts.occ.boxes.map((b) => ({ c: b.c, u: b.u, a: b.a, b: b.b })), trees: world.parts.spots.slice(0, world.parts.nearSpots).map((t) => ({ x: t.x, y: t.y, h: t.h })), lanes: world.parts.lanes.stats() }),
     view: () => ({ ...now, want: { ...want }, eye: camera.position.toArray().map((x) => +x.toFixed(2)), ground: +hAt(camera.position.x, -camera.position.z).toFixed(2) }),
     sunAz(rel) { sunAz = THREE.MathUtils.degToRad(view0.heading + rel); wantAz = Math.atan2(-Math.cos(sunAz), Math.sin(sunAz)); three.environmentRotation.set(0, hdrAz - wantAz, 0); skyMat.uniforms.uRot.value = hdrAz - wantAz; setSun(sunEl); fitShadow(true); return true; },
     sun(el) { goManual(); sunEl = el; setSun(el); fitShadow(true); return true; },

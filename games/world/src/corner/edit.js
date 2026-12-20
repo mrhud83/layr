@@ -18,6 +18,7 @@ import { buildHouses } from "./houses.js";
 import { buildTrees } from "./trees.js";
 import { buildProps } from "./props.js";
 import * as G from "./edit-geo.js";
+import { shapeLane, rasterLane } from "./lanes.js";
 import { derive, nextId, load, save, storeKey, valid } from "./edit-store.js";
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -465,17 +466,12 @@ export function attachEdit({ world, three, camera, canvas, renderer, scene, U, s
     const work = new ImageData(new Uint8ClampedArray(origA.data), NA, NA);
     xB.putImageData(origB, 0, 0);
     const B = {
-      lane(p, hw) {   // merge a lane into the distance field, as ground.js does
+      lane(p, hw) {   // merge a lane into the distance field, shaped as ground.js's lanes are (lanes.js)
         const D = work.data, DMAX = 12;
-        for (let k = 1; k < p.length; k++) {
-          const [ax, ay] = p[k - 1], [bx, by] = p[k];
-          const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - DMAX + GR) * ca)), i1 = Math.min(NA - 1, Math.ceil((Math.max(ax, bx) + DMAX + GR) * ca));
-          const j0 = Math.max(0, Math.floor((GR - Math.max(ay, by) - DMAX) * ca)), j1 = Math.min(NA - 1, Math.ceil((GR - Math.min(ay, by) + DMAX) * ca));
-          for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-            const d = segDist(i / ca - GR, GR - j / ca, ax, ay, bx, by), o = 4 * (j * NA + i), d0 = D[o] / 255 * DMAX, h0 = D[o + 1] / 255 * 6;
-            if (d - hw < d0 - h0) { D[o] = Math.round(Math.min(DMAX, d) / DMAX * 255); D[o + 1] = Math.round(hw / 6 * 255); }
-          }
-        }
+        const ln = shapeLane({ k: "road", w: hw / 0.6, p }, { houses: P.lanes && P.lanes.houses, amp: 0.5 });
+        rasterLane(ln, { N: NA, R: GR, DMAX, ragged: true, get: (o) => [D[4 * o] / 255 * DMAX, D[4 * o + 1] / 255 * 6],
+          set: (o, d, h) => { D[4 * o] = Math.round(Math.min(DMAX, d) / DMAX * 255); D[4 * o + 1] = Math.round(Math.min(6, h) / 6 * 255); } });
+        p = ln.p;
         // trodden mud along it
         stroke(p, hw * 2 + 3, "rgba(255,0,0,0.55)", 1.5);
       },

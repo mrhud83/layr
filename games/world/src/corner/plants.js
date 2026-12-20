@@ -124,10 +124,9 @@ export function buildPlants({ art, spots, hAt, U }) {
 
 /// Where things grow, from the map: wall feet, road verges, open yards; never on a road, a
 /// path, in a house or a doorway, or under a prop.
-export function plantSpots({ R, walls, lines, doors, onHouse, hAt, blockedProp, mud = () => false, focus = [0, 0] }) {
+export function plantSpots({ R, walls, lanes, doors, onHouse, hAt, blockedProp, mud = () => false, focus = [0, 0] }) {
   const out = { tuft: [], sward: [], nettle: [], weed: [], shrub: [], bush: [] };
-  const segD = (px, py, ax, ay, bx, by) => { const vx = bx - ax, vy = by - ay, L = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / L)); return Math.hypot(px - ax - vx * t, py - ay - vy * t); };
-  const laneD = (x, y) => { let d = 1e9; for (const l of lines) { const hw = l.k === "trail" ? 0.55 : l.w * 0.6; for (let i = 1; i < l.p.length; i++) d = Math.min(d, segD(x, y, ...l.p[i - 1], ...l.p[i]) - hw); } return d; };
+  const laneD = (x, y) => lanes.edge(x, y);   // past the lane's edge (lanes.js)
   const nearDoor = (x, y) => doors.some((d) => Math.hypot(d.x - x, d.y - y) < 1.4);
   const ok = (x, y, pad) => Math.hypot(x, y) < R && !onHouse(x, y, pad) && !nearDoor(x, y) && laneD(x, y) > 0.15 && !(blockedProp && blockedProp(x, y));
   // on the trodden mud only weeds hug the wall feet; no grass grows where feet and wheels go
@@ -148,18 +147,19 @@ export function plantSpots({ R, walls, lines, doors, onHouse, hAt, blockedProp, 
     }
   }
   // road verges: a strip of rank grass where wheels and feet do not reach
-  for (const l of lines) {
-    const hw = l.k === "trail" ? 0.45 : l.w * 0.6;
+  for (const l of lanes.list) {
+    const trail = !l.road;
     for (let k = 1; k < l.p.length; k++) {
+      const hw = trail ? l.hw[k] * 0.8 : l.hw[k];
       const [ax, ay] = l.p[k - 1], [bx, by] = l.p[k], L = Math.hypot(bx - ax, by - ay); if (L < 0.5) continue;
       const nx = -(by - ay) / L, ny = (bx - ax) / L;
-      for (let s = 0; s < L; s += l.k === "trail" ? 0.6 : 0.3) for (const sd of [-1, 1]) {
-        i++; const o = hw + (l.k === "trail" ? 0.35 : 0.6) + hash(i * 2.1) * (l.k === "trail" ? 0.8 : 1.8);
+      for (let s = 0; s < L; s += trail ? 0.6 : 0.3) for (const sd of [-1, 1]) {
+        i++; const o = hw + (trail ? 0.35 : 0.6) + hash(i * 2.1) * (trail ? 0.8 : 1.8);
         const x = ax + (bx - ax) * s / L + nx * o * sd, y = ay + (by - ay) * s / L + ny * o * sd;
         if (!ok(x, y, 0.3)) continue;
         const h = hash(i * 0.77);
         const jx = (hash(i * 4.1) - 0.5) * 0.5, jy = (hash(i * 5.3) - 0.5) * 0.5;
-        if (h < 0.025 && l.k !== "trail") add("weed", x + jx, y + jy, 1, i); else if (h < (l.k === "trail" ? 0.4 : 0.8)) add("tuft", x + jx, y + jy, 0.8 + hash(i * 3.1) * 0.7, i);
+        if (h < 0.025 && !trail) add("weed", x + jx, y + jy, 1, i); else if (h < (trail ? 0.4 : 0.8)) add("tuft", x + jx, y + jy, 0.8 + hash(i * 3.1) * 0.7, i);
       }
     }
   }

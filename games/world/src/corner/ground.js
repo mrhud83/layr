@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { BAKE, BAKE_GLSL } from "./bake.js";
 import { HEX_GLSL } from "./hex.js";
+import { rasterLane, raggedField } from "./lanes.js";
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
@@ -34,7 +35,7 @@ function vnoise(x, y) {
 /// and lets the puddles spread; frost freezes them over.
 export const groundWeather = { uWet: { value: 0 }, uFrost: { value: 0 }, uSnowG: { value: 0 } };
 
-export async function buildGround({ base, R, hAt, lines, walls, trees, phone, flat, farLines = [], farR = 0, fronts = [] }) {
+export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, flat, farLines = [], farR = 0, fronts = [] }) {
   const group = new THREE.Group(); group.name = "ground";
   const [grass, path, mud] = await Promise.all([loadSet(base, "grass"), loadSet(base, "path"), loadSet(base, "wetmud")]);
 
@@ -42,20 +43,11 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
   // computed exactly at 25 cm, so ruts and lane edges can be shaped in the shader
   const NA = phone ? 1024 : 1280, ca = NA / (2 * R), DMAX = 12;
   const dist = new Float32Array(NA * NA).fill(DMAX), half = new Float32Array(NA * NA), pud = new Float32Array(NA * NA);
-  if (!flat) for (const l of lines) {
-    const hw = (l.k === "trail" ? l.w * 0.55 : l.w * 0.6);
-    for (let k = 1; k < l.p.length; k++) {
-      const [ax, ay] = l.p[k - 1], [bx, by] = l.p[k];
-      const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - DMAX + R) * ca)), i1 = Math.min(NA - 1, Math.ceil((Math.max(ax, bx) + DMAX + R) * ca));
-      const j0 = Math.max(0, Math.floor((R - Math.max(ay, by) - DMAX) * ca)), j1 = Math.min(NA - 1, Math.ceil((R - Math.min(ay, by) + DMAX) * ca));
-      const vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy || 1;
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const x = i / ca - R, y = R - j / ca, t = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / L2));
-        const d = Math.hypot(x - ax - vx * t, y - ay - vy * t), o = j * NA + i;
-        // a wider lane wins where two meet, so junctions open out
-        if (d - hw < dist[o] - half[o]) { dist[o] = Math.min(DMAX, d); half[o] = hw; }
-      }
-    }
+  // the lanes as lanes.js shaped them: worn curves, swelling and narrowing, ragged at the edges
+  if (!flat && lanes) {
+    const field = { N: NA, R, DMAX, get: (o) => [dist[o], half[o]], set: (o, d, h) => { dist[o] = Math.min(DMAX, d); half[o] = h; } };
+    for (const ln of lanes.list) rasterLane(ln, field);
+    raggedField({ N: NA, R, DMAX, dist, half });
   }
   // (water in the road ruts comes from the rut depth in the shader: it stands where the ground is
   // lowest, so its shape is the terrain's, not a drawn stroke)
@@ -178,7 +170,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         // roads (wide lines) are one worn earth surface: ragged soft edges fading into the verge,
         // two wheel ruts holding water, a grassy crown between them, straw and dung. Footpaths
         // (narrow lines) are trodden grass worn through to earth, not stripes.
-        bool road = hw > 2.0;
+        bool road = hw > 1.8;
         float e = (n2(vW / 3.3) - 0.5) * 1.6 + (n2(vW / 0.9) - 0.5) * 0.7 + (n2(vW / 11.0) - 0.5) * 2.4;
         float hwE = road ? hw * 1.45 + 0.8 : hw * 0.4, edgeW = road ? 3.6 : 0.9;   // roads spill wide and ragged
         float lane = hw > 0.1 ? 1.0 - smoothstep(hwE - edgeW * 0.5, hwE + edgeW * 0.5, d + e * (road ? 0.7 : 0.3)) : 0.0;
@@ -195,8 +187,11 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         float crown = road ? (1.0 - smoothstep(0.2, 0.62, d + (n2(vW / 1.3) - 0.5) * 0.35)) * lane : 0.0;
         // standing water in the lane's hollows: broad shallow pans where carts churned it
         float lp = road ? smoothstep(0.6, 0.82, n2(vW / 2.8 + 30.0) * 0.65 + n2(vW / 0.9 + 2.0) * 0.25 + n2(vW / 9.0) * 0.1) * (1.0 - smoothstep(hwE * 0.45, hwE * 0.85, d)) * lane : 0.0;
-        float depth = 0.12 * rutP * amp + 0.1 * hole + 0.1 * pud + 0.085 * lp + (n2(vW * 3.7) - 0.5) * 0.022 + (n2(vW * 11.0) - 0.5) * 0.008;
-        float hR = -depth * 0.8 + 0.03 * crown;   // the surface's height in metres, for its slope below
+        // (the frontage puddles' dish, from a 25 cm mask, broken by noise so no texel edge shows)
+        float pudS = smoothstep(0.05, 0.95, pud + (n2(vW * 2.3 + 4.0) - 0.5) * 0.45 + (n2(vW * 7.1) - 0.5) * 0.15);
+        float depth = 0.12 * rutP * amp + 0.1 * hole + 0.1 * pudS + 0.085 * lp + (n2(vW * 3.7) - 0.5) * 0.022 + (n2(vW * 11.0) - 0.5) * 0.008;
+        // the surface's height for its slope: the ruts cut in, the broad pans and puddles lie flush
+        float hR = -(0.12 * rutP * amp + 0.1 * hole) * 0.8 - (0.1 * pudS + 0.085 * lp) * 0.2 + 0.03 * crown;   // the surface's height in metres, for its slope below
         float trodden = clamp(mB.r * 1.3, 0.0, 1.0) * smoothstep(0.25, 0.65, n2(vW / 2.1) * 0.6 + mB.r * 0.6);
         // the frontage worked to mud (full red in mask B), its edge ragged
         float yard = smoothstep(0.7, 0.92, mB.r + (n2(vW / 1.7) - 0.5) * 0.2 + (n2(vW / 5.0) - 0.5) * 0.24);
@@ -206,7 +201,8 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         // garden beds: dark dug soil in furrows, in patches behind the houses
         float bedN = n2(vW / 7.0 + 13.0), bed = smoothstep(0.7, 0.74, bedN) * (1.0 - lane) * (1.0 - trodden) * step(mB.r, 0.25) * step(0.02, mB.r + mB.g * 0.3 + bedN - 0.7);
         float fa = n2(floor(vW / 14.0)) * 3.14159; vec2 fd = vec2(cos(fa), sin(fa));
-        float furrow = 0.5 + 0.5 * sin(dot(vW, fd) * 6.2832 / 0.55);
+        float fArg = dot(vW, fd) / 0.55, fW = fwidth(fArg);
+        float furrow = mix(0.5 + 0.5 * sin(fArg * 6.2832), 0.5, smoothstep(0.18, 0.45, fW));   // rows fade to their mean before they would alias
         float wLane = lane * (road ? 1.0 - 0.75 * crown : 0.4);   // footpaths only faintly worn
         float wSoil = max(bed, trodden * 0.55 * (1.0 - lane));
         float wGr = max(0.0, 1.0 - wLane - wSoil);
@@ -219,7 +215,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         vec3 mudMean = textureLod(tMudC, vW / 40.0, 9.0).rgb;
         vec3 soil = mix(gM.c, mudMean, 0.45) * vec3(1.12, 0.94, 0.78) * mix(1.0, 0.62 + 0.5 * furrow, bed);
         // vegetable rows down the dug beds: green on the ridges, here and there a bed lying fallow
-        soil = mix(soil, vec3(0.17, 0.24, 0.07) * (0.7 + 0.6 * n2(vW * 4.3)), bed * smoothstep(0.62, 0.9, furrow) * step(0.35, n2(floor(vW / 14.0) + 3.0)) * smoothstep(0.3, 0.6, n2(vW * 2.7 + 8.0)) * 0.9);
+        soil = mix(soil, vec3(0.17, 0.24, 0.07) * (0.7 + 0.6 * n2(vW * 4.3)), bed * mix(smoothstep(0.62, 0.9, furrow), 0.32, smoothstep(0.18, 0.45, fW)) * step(0.35, n2(floor(vW / 14.0) + 3.0)) * mix(smoothstep(0.3, 0.6, n2(vW * 2.7 + 8.0)), 0.5, smoothstep(0.18, 0.45, fW)) * 0.9);
         vec3 dust = gP.c * vec3(1.14, 0.9, 0.7);   // warm brown earth
         dust = mix(dust, dust * vec3(0.7, 0.56, 0.42), road ? 0.55 * smoothstep(0.3, 0.8, n2(vW / 4.0)) : 0.0);   // churned, damp mud
         vec3 grassC = gG.c * vec3(0.78, 0.86, 0.6) * (0.75 + 0.3 * n2(vW / 5.0));   // dark rough grass
@@ -257,20 +253,6 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         // green weeds holding on in clumps across the plots and lane margins
         { float wd2 = smoothstep(0.62, 0.76, n2(vW / 2.2 + 40.0) * 0.55 + n2(vW * 1.7 + 3.0) * 0.3 + n2(vW / 9.0 + 2.0) * 0.15);
           col = mix(col, vec3(0.2, 0.25, 0.09) * (0.75 + 0.5 * n2(vW * 3.1)), wd2 * (1.0 - lane * 0.85) * 0.75); }
-        // scattered stones: small pale ones underfoot, bigger ones that read from the air, each with
-        // a dark damp ring where it sits in the mud; faded out before they would shimmer
-        { float vd = length(vViewPosition);
-          for (int sI = 0; sI < 2; sI++) {
-            float cs = sI == 0 ? 0.42 : 1.7, pr = sI == 0 ? 0.06 + 0.1 * worked : 0.04 + 0.06 * worked;
-            float fade = sI == 0 ? 1.0 - smoothstep(20.0, 55.0, vd) : 1.0 - smoothstep(160.0, 320.0, vd);
-            vec2 ci = floor(vW / cs), cf = fract(vW / cs) - 0.5; float h1 = fract(sin(dot(ci + float(sI) * 17.0, vec2(91.7, 37.3))) * 4375.85);
-            vec2 off = vec2(fract(h1 * 13.1), fract(h1 * 71.7)) - 0.5; float rr = (sI == 0 ? 0.13 : 0.11) + 0.14 * fract(h1 * 29.3);
-            vec2 dq = (cf - off * 0.45) / rr; dq = rot(dq, h1 * 6.28) * vec2(1.0, 1.35); float dd = length(dq);
-            float on = step(h1, pr) * fade;
-            vec3 stC = vec3(0.68, 0.64, 0.57) * (0.75 + 0.35 * fract(h1 * 53.1));
-            col *= 1.0 - 0.4 * on * smoothstep(0.85, 1.0, dd) * (1.0 - smoothstep(1.0, 1.45, dd));
-            col = mix(col, stC * (1.12 - 0.35 * dd), on * (1.0 - smoothstep(0.8, 0.95, dd)));
-            hR += on * (1.0 - smoothstep(0.0, 1.0, dd)) * (sI == 0 ? 0.03 : 0.06); } }
         // roads read from afar as worked mud: a darker wet band, near-black ruts, pale dried ridges
         if (road) {
           float rg = lane * (exp(-pow(d - 1.65 + wob, 2.0) / 0.14) + 0.7 * exp(-pow(d - 0.2 + wob, 2.0) / 0.1) + 0.5 * exp(-pow(d - 3.1 + wob * 1.3, 2.0) / 0.2));
@@ -294,18 +276,18 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         // mirror-dark muddy water; the sky shows in them by Fresnel (the environment reflection
         // below), so only toward grazing angles. Round them the mud is wet, darker and richer.
         float level = 0.062 - 0.018 * uWet;
-        float wd = depth - level;
-        float pool = smoothstep(0.0, 0.014, wd) * max(worked, road ? 1.0 : 0.0);
+        float wd = depth - level + (n2(vW * 1.7 + 9.0) - 0.5) * 0.012 + (n2(vW * 5.3) - 0.5) * 0.005;   // ragged shores
+        float pool = smoothstep(-0.002, 0.02, wd) * max(worked, road ? 1.0 : 0.0);
         float margin = smoothstep(-0.032, 0.0, wd) * (1.0 - pool) * worked;
         float wetK = clamp(rut * 0.45 + margin + lane * 0.3 * smoothstep(0.5, 0.8, n2(vW / 5.0)) * (road ? 1.0 : 0.0) + yard * wetY * 0.5, 0.0, 1.0);
         wetK += uWet * (0.45 + 0.4 * n2(vW / 3.0 + 12.0));
         float wet = smoothstep(0.15, 0.7, wetK);
-        col *= mix(1.0, 0.62, wet); rough = mix(rough, 0.5, wet);
+        col *= mix(1.0, 0.66, wet); rough = mix(rough, 0.64, wet);   // damp, not glazed: no pale slabs of sky on the mud
         col = mix(col, mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 1.35) * 0.7, margin * margin);
         col *= 1.0 - clamp(depth * 3.5, 0.0, 0.4);   // the ruts' wet floors darker
         // pale grey silt left where water stood and dried, in streaks along the road
         float silt = (road ? lane * smoothstep(0.68, 0.8, n2(vec2(d * 0.9, 0.0) + vW / vec2(7.0, 7.0)) * 0.6 + n2(vW / 1.3) * 0.4) * smoothstep(0.45, 0.9, d / max(hwE, 1.0)) * (1.0 - smoothstep(1.0, 1.25, d / max(hwE, 1.0))) : 0.0);
-        col = mix(col, vec3(0.56, 0.53, 0.48) * (0.85 + 0.3 * n2(vW * 2.0)), clamp(silt, 0.0, 1.0) * 0.8);
+        col = mix(col, vec3(0.55, 0.48, 0.39) * (0.85 + 0.3 * n2(vW * 2.0)), clamp(silt * smoothstep(0.35, 0.7, n2(vW / 1.9 + 14.0)), 0.0, 1.0) * 0.4);   // faint and broken, warm
         float deepW = smoothstep(0.0, 0.03, wd);
         col = mix(col, col * mix(0.4, 0.1, deepW), pool); rough = mix(rough, 0.03, pool);
         // seen from above, silty standing water reads warm and pale (the bright sky over the town
@@ -326,8 +308,9 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         float patchW = smoothstep(0.55, 0.75, n2(vW / 6.5 + 40.0) * 0.7 + n2(vW / 2.0) * 0.3);
         col = mix(col, col * vec3(0.62, 0.55, 0.48), patchW * worked * 0.8);
         col = mix(col, col * vec3(1.18, 1.12, 1.02), smoothstep(0.6, 0.8, n2(vW / 5.0 + 70.0)) * worked * (1.0 - patchW) * 0.7);
-        float shade = 1.0 - mB.g * 0.6;
-        col *= mix(1.0, shade, 0.7);
+        float shade = 1.0 - mB.g * 0.45;
+        col *= mix(1.0, shade, 0.6);
+        col = mix(col, col * vec3(1.08, 1.0, 0.86), mB.g * 0.5);   // shade kept warm brown, not black
         // lying snow, with wheel tracks cut through it to the ruts and footprints trodden in it
         if (uSnowG > 0.001) {
           float brk = n2(vW * 1.3) * 0.55 + n2(vW * 5.0 + 7.0) * 0.3 + n2(vW * 17.0) * 0.15;
@@ -355,10 +338,11 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
           vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
           vec3 gr = sign(det) * (dhx * r1 + dhy * r2) * (1.0 - pool); normal = normalize(abs(det) * normal - gr * 1.0); }`)
       .replace("#include <aomap_fragment>", `
-        reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO, 1.1, max(pool, wet * 0.2)) * (1.0 + pool * 3.6 * (0.45 + 0.9 * n2(vW * 0.9 + 3.0)) * smoothstep(0.0, 0.03, depth - 0.062 + 0.018 * uWet) + wet * 0.8) * mix(vec3(1.0), vec3(1.15, 0.9, 0.64) * (1.0 - 0.65 * smoothstep(0.45, 0.95, topV)), pool);   // silty water: a strong sheen of sky, readable from the air
+        reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(dot(reflectedLight.indirectSpecular, vec3(0.3, 0.59, 0.11))), pool * 0.7);   // the sky in silty water loses its blue
+        reflectedLight.indirectSpecular *= mix(gAO, 1.1, max(pool, wet * 0.2)) * (1.0 + pool * 3.6 * (0.45 + 0.9 * n2(vW * 0.9 + 3.0)) * smoothstep(0.0, 0.03, depth - 0.062 + 0.018 * uWet) + wet * 0.35) * mix(vec3(1.0), vec3(1.15, 0.86, 0.58) * (1.0 - 0.65 * smoothstep(0.45, 0.95, topV)), pool);   // silty water: a strong sheen of sky, readable from the air
         // computed light: the sky this spot sees, and the warm light walls and ground throw onto it
         { vec4 bk = bakeAt(vec3(vW.x, 0.0, -vW.y)); float vis = bk.r;
-          reflectedLight.indirectDiffuse *= vis * vis * 0.72 + 0.28;
+          reflectedLight.indirectDiffuse *= vis * vis * 0.62 + 0.38;
           reflectedLight.indirectSpecular *= mix(0.3, 1.0, vis);
           reflectedLight.directDiffuse *= mix(0.72, 1.0, vis);
           reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * bk.g; }`)

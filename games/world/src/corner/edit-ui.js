@@ -176,7 +176,8 @@ export function makeEditUI({ base = "/art/real/", edit, isStreet = () => false }
   }
   let wasStreet = false;
   function knobs(k) {
-    if (isStreet() !== wasStreet) { wasStreet = isStreet(); update(edit.state()); }
+    // street view has the lower left for its walking stick: the tray closes and the hammer hides
+    if (isStreet() !== wasStreet) { wasStreet = isStreet(); if (wasStreet && edit.state().active) open(false); update(edit.state()); }
     const st = edit.state(), show = st.active && st.sel && k && !st.armed;
     for (const [e, p] of [[kRot, show && k.rot], [kSize, show && k.size]]) {
       e.hidden = !p;

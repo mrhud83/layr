@@ -786,14 +786,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       else if (g < 0.66) { for (let i = 0; i < 3; i++) prop(["barrel", "barrel", "bucket"][i], P[0] + Math.cos(i * 2.1) * 0.6, P[1] + Math.sin(i * 2.1) * 0.6, H(105 + i) * 6, 0.95); }
       else if (g < 0.74 && clear(P[0], P[1], 1.2)) { for (let i = 0; i < 5; i++) M.oak.box(P[0] + n[0] * i * 0.07, P[1] + n[1] * i * 0.07, hAt(...P) + 0.03 + (i % 3) * 0.05, 1.4 + hash(hi + i) * 0.3, 0.12, 0.022, rot, [-rot[1], rot[0]], 1.2, oakC(hi + i).map((v, k) => (k < 3 ? Math.min(1, v * 1.5) : v))); take(P[0], P[1], 1.2); }
     }
-    // loose stones, kicked boards and dung in the mud
-    for (let i = 0; i < 8 + Math.floor(H(110) * 10); i++) {
-      const a = (hash(hi * 7.3 + i) - 0.5) * 2 * (hw + 1), t = 0.8 + hash(hi * 2.9 + i * 1.7) * Math.max(0.5, D - 0.8), P = F(a, t);
-      if (!free(P[0], P[1], 0.15)) continue;
-      // small stones only, half sunk: big flat ones read as dark tiles lying on the mud
-      const sz = 0.03 + hash(i * 3.1 + hi) * 0.06, t2 = hash(i + hi * 1.9) * 6.28, ex = [Math.cos(t2), Math.sin(t2)];
-      M.stone.obox([P[0], P[1], hAt(...P) - sz * 0.1], [ex[0] * sz * 1.25, ex[1] * sz * 1.25, sz * 0.12], [-ex[1] * sz * 0.9, ex[0] * sz * 0.9, -sz * 0.1], [0, 0, sz * 0.35], 1.0, stoneC(i + hi));
-    }
+    // (no loose stones: flat boxes read as dark tiles lying on the mud at street level)
     if (H(111) < 0.5) { const P = F((H(112) - 0.5) * hw, 1.5 + H(113) * Math.max(0.5, D - 2)); if (free(P[0], P[1], 0.6)) heap(P, 0.35 + H(114) * 0.25, hi * 23, M.thatch, [0.55, 0.45, 0.3, 1]); }
   });
   // the roads near the first view: stones worked up out of the mud, straw on the
@@ -805,7 +798,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       if (!onRoad(x, y, 1.8) || onHouse(x, y, 0.5)) continue;
       const verge = !onRoad(x, y, 0), h = hash(k * 4.1);
       const z = hAt(x, y), t2 = hash(k * 5.3) * 6.28, ex = [Math.cos(t2), Math.sin(t2)];
-      if (h < 0.7) { const sz = 0.03 + hash(k * 6.1) * (verge ? 0.07 : 0.05); M.stone.obox([x, y, z - sz * 0.1], [ex[0] * sz * 1.2, ex[1] * sz * 1.2, sz * 0.1], [-ex[1] * sz * 0.9, ex[0] * sz * 0.9, 0], [0, 0, sz * 0.35], 1.0, stoneC(k)); }
+      if (h < 0.7) continue;   // (no flat stones: they read as tiles at street level)
       else if (verge && h < 0.9 && clear(x, y, 0.8)) heap([x, y], 0.3 + hash(k * 7.7) * 0.3, k, M.thatch, h < 0.85 ? [0.92, 0.8, 0.55, 0.6] : [0.55, 0.45, 0.3, 1]);
       else if (verge && h < 0.93) prop(hash(k * 8.8) < 0.5 ? "barrel" : "crate", x, y, hash(k) * 6);
     }
@@ -822,7 +815,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       const nearLane = onRoad(x, y, 6), h = hash(k * 4.7 + 1.1);
       if (!nearLane && h > 0.55) continue;
       const z = hAt(x, y), t2 = hash(k * 5.9) * 6.28, ex = [Math.cos(t2), Math.sin(t2)], ey = [-ex[1], ex[0]];
-      if (h < 0.22) { const sz = 0.12 + hash(k * 6.1) * 0.22; blob(x, y, sz * 1.6, sz * 1.3, t2, 0.6); M.stone.obox([x, y, z + sz * 0.05], [ex[0] * sz * 1.2, ex[1] * sz * 1.2, sz * 0.1], [-ex[1] * sz * 0.9, ex[0] * sz * 0.9, 0], [0, 0, sz * 0.4], 1.0, stoneC(k)); }
+      if (h < 0.22) continue;   // (no flat stones: they read as tiles at street level)
       else if (h < 0.42 && clear(x, y, 1.2)) { for (let q = 0; q < 2 + Math.floor(hash(k * 9.1) * 3); q++) { const P = [x + ey[0] * (q * 0.34 - 0.4), y + ey[1] * (q * 0.34 - 0.4)];
           log([P[0], P[1], hAt(P[0], P[1]) + 0.12], [ex[0], ex[1], 0], 0.15 + 0.04 * hash(k + q * 5), 2.2 + hash(k + q) * 1.2, k * 13 + q); }
           blob(x, y, 2.0, 1.0, t2, 0.85); take(x, y, 1.2); }   // logs: round, barked, sawn ends pale
