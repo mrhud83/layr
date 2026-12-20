@@ -249,6 +249,18 @@ function leafCanvas(n = 256) {
 
 /// A wall, two bays wide and two storeys high (6.4 m by 6.4 m), in one of three ways of building:
 /// a door and window below, windows above. Window panes are marked in the alpha for night light.
+// Where wallCanvas paints its windows and doors, as fractions of the 6.4 m picture (x across,
+// y up from the foot, w and h size), so real shutters and hoods can be put on them.
+const OPENINGS = (() => {
+  const W = 512, f = (cx, cy, w, h, o = {}) => ({ x: cx / W, y: 1 - cy / W, w: w / W, h: h / W, ...o });
+  const door = (cx, w, h) => ({ x: cx / W, y: h / 2 / W, w: w / W, h: h / W, door: true });
+  return {
+    timber: [f(66, 88, 48, 56), f(320, 88, 48, 56), f(192, 214, 44, 46), f(448, 214, 44, 46), f(66, 344, 48, 56), f(448, 344, 48, 56), door(260, 46, 150)],
+    stone: [f(128, 110, 34, 64, { arch: true }), f(384, 110, 34, 64, { arch: true }), f(100, 370, 34, 64, { arch: true }), door(330, 52, 150)],
+    plank: [f(150, 100, 40, 40), f(400, 110, 40, 40), f(120, 360, 40, 40), door(330, 60, 160)],
+  };
+})();
+
 function wallCanvas(kind, art) {
   const W = 512, H = 512, c = canvas(W, H), x = c.getContext("2d"), r = rng(kind.length * 7 + 3);
   const tile = (img, w, h, alpha = 1) => {
@@ -590,7 +602,10 @@ export function withRoadEdits(scene, roads = {}, drawn = []) {
     return n > 0 && near / n > 0.7;
   };
   const kept = lines.filter((l) => l.k !== "trail" || l.drawn !== undefined || !beside(l));
-  return { ...scene, lines: kept, waterLines, water };
+  // A swimming pool is a fishpond: its hard corners softened into a pond's shore.
+  const chaikin = (r) => { let p = r.slice(0, -1); for (let k = 0; k < 2; k++) { const o = []; for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } p = o; } return [...p, p[0]]; };
+  const pools = (scene.pools || []).map((poly) => [chaikin(poly[0]), ...poly.slice(1)]);
+  return { ...scene, lines: kept, waterLines, water, pools };
 }
 
 /// The kinds of building, as the Objects tray offers them. Real footprints are given one of
@@ -642,8 +657,8 @@ export function buildTown(scene0, opts = {}) {
   const trimMat = weathered(new THREE.MeshStandardMaterial({ map: tex(trimCanvas(art)), vertexColors: true, roughness: 0.9 }), noiseTex, { key: "trim", U });
   const stoneMat = weathered(new THREE.MeshStandardMaterial({ map: srgbTex("stone"), vertexColors: true, roughness: 0.95 }), noiseTex, { key: "stone", U, noTile: true });
   const glowMat = patch(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), U, { head: "uniform float uNight;", color_fragment: "diffuseColor.rgb = mix(vec3(0.03, 0.026, 0.022), diffuseColor.rgb * 2.2, uNight) + diffuseColor.rgb * 0.06;" }, "glow");
-  const KEYS = ["timber", "stone", "plank", "clay", "slate", "trim", "masonry", "glow"];
-  const matOf = (k) => (k in wallMat ? wallMat[k] : k in roofMat ? roofMat[k] : k === "trim" ? trimMat : k === "glow" ? glowMat : stoneMat);
+  const KEYS = ["timber", "stone", "plank", "clay", "slate", "trim", "masonry", "glow", "detail"];
+  const matOf = (k) => (k in wallMat ? wallMat[k] : k in roofMat ? roofMat[k] : k === "trim" || k === "detail" ? trimMat : k === "glow" ? glowMat : stoneMat);
 
   // ---- the register of objects ----
   const CH = 128, chunks = new Map(), objects = [], byId = new Map();
@@ -714,6 +729,61 @@ export function buildTown(scene0, opts = {}) {
       }
     } else { band(ring, 0, 1.0, foot, mid, true); band(ring, 1.0, eave, mid, top); }
     if (o.quoins) quoins(ring, eave, sign);
+    if (high || o.detail) openings(J ? [[ring, 0, J], [up, J, eave]] : [[ring, 0, eave]], kind, phase, sign, eave);
+  }
+  /// Real things at the painted windows and doors of a wall: shutters swung open on their
+  /// hinges, window boxes with flowers, a little pitched hood over the door. They go in the
+  /// chunk's "detail" mesh, which is only drawn near the eye.
+  function openings(bands, kind, phase, sign, eave) {
+    const L = OPENINGS[kind]; if (!L) return;
+    const S = Math.max(STOREY, eave + 0.1), D = T.detail, seed0 = Math.abs(phase * 13.7 + eave * 3.1);
+    const flowers = [lin(0xa83a2a), lin(0xd8b040), lin(0x8a5aa0), lin(0xe8e0d0), lin(0xb85a6a)];
+    const shutterC = [lin(0x3f5a4a), lin(0x5a3f30), lin(0x44505e), lin(0x6a5a3a), lin(0x4a3a2a)];
+    for (const [rg, h0, h1] of bands) {
+      let along = phase;
+      for (let i = 0; i < rg.length - 1; i++) {
+        const [ax, ay] = rg[i], [bx, by] = rg[i + 1], len = Math.hypot(bx - ax, by - ay);
+        if (len < 0.1) continue;
+        const dx = (bx - ax) / len, dy = (by - ay) / len, nx = dy * sign, ny = -dx * sign;
+        for (const op of L) {
+          const h = op.y * S, top = h + op.h * S / 2, bot = h - op.h * S / 2;
+          if (bot < h0 + 0.2 || top > h1 - 0.15) continue;
+          for (let k = Math.floor((along - phase) / WALL_W) - 1; k * WALL_W + phase < along + len + WALL_W; k++) {
+            const pos = (k + op.x) * WALL_W + phase - along, hw = (op.w * WALL_W) / 2;
+            if (pos - hw < 0.45 || pos + hw > len - 0.45) continue;
+            const sd = hash(seed0 + k * 7.1 + op.x * 31 + i * 3.3);
+            const cx = ax + dx * pos, cy = ay + dy * pos, at = (s, out, z) => P(cx + dx * s + nx * out, cy + dy * s + ny * out, z);
+            const nrm = [nx, 0, -ny];
+            if (op.door) {
+              // A door hood: two small slopes on brackets.
+              const w = hw + 0.25, z = top + 0.12, o1 = 0.65;
+              D.quad(at(-w, 0.02, z + 0.35), at(w, 0.02, z + 0.35), at(w, o1, z), at(-w, o1, z), [nx * 0.5, 0.86, -ny * 0.5], [0, 0], [1, 0], [1, 0.3], [0, 0.3], lin(0x6a3a28));
+              for (const e of [-1, 1]) D.tri(at(e * w, 0.02, z + 0.35), at(e * w, o1, z), at(e * w, 0.02, z - 0.3), [dx * e, 0, -dy * e], [0, 0], [0.2, 0], [0, 0.2], lin(0x3a2a1e));
+              continue;
+            }
+            if (op.arch) continue;
+            // Shutters, open: hinged at the window's sides, swung out from the wall.
+            if (sd < 0.8) {
+              const sw = hw * 0.95, ang = 1.2 + hash(sd * 9.1) * 0.9, col = shutterC[Math.floor(hash(sd * 3.7) * 5)];
+              for (const e of [-1, 1]) {
+                const hx = e * (hw + 0.04), ca = Math.cos(ang), sa = Math.sin(ang);
+                const ex = hx + e * sw * ca, eo = 0.04 + sw * sa;
+                D.quad(at(hx, 0.04, bot - 0.02), at(ex, eo, bot - 0.02), at(ex, eo, top + 0.02), at(hx, 0.04, top + 0.02), [dx * e * sa - nx * ca * 0, 0, -(dy * e * sa)], [0, 0], [0.25, 0], [0.25, 0.5], [0, 0.5], col);
+                D.quad(at(ex, eo, bot - 0.02), at(hx, 0.04, bot - 0.02), at(hx, 0.04, top + 0.02), at(ex, eo, top + 0.02), [-dx * e * sa, 0, dy * e * sa], [0, 0], [0.25, 0], [0.25, 0.5], [0, 0.5], mul3(col, 0.7));
+              }
+            }
+            // A window box under some windows, full of flowers.
+            if (sd > 0.45 && bot > 1.6) {
+              const w = hw + 0.05, z = bot - 0.05;
+              D.box(cx + nx * 0.14, cy + ny * 0.14, z - 0.2, z, w, 0.12, Math.atan2(dy, dx), lin(0x4a3424), lin(0x3a2a1c), 0.5);
+              const fc = flowers[Math.floor(hash(sd * 5.3) * 5)];
+              D.box(cx + nx * 0.16, cy + ny * 0.16, z, z + 0.16, w * 0.92, 0.13, Math.atan2(dy, dx), mul3(lin(0x3a5a2a), 0.9), fc, 0.5);
+            }
+          }
+        }
+        along += len;
+      }
+    }
   }
   function quoins(ring, eave, sign) {
     const n = ring.length - 1;
@@ -1635,6 +1705,7 @@ export function buildTown(scene0, opts = {}) {
       if (k === "glow") m.castShadow = false;
       m.userData.ranges = [];
       group.add(m); pickables.push(m); ms[k] = m;
+      if (k === "detail") { m.castShadow = true; m.geometry.computeBoundingSphere(); const c = m.geometry.boundingSphere.center; m.userData.centre = [c.x, c.y, c.z]; detailMeshes.push(m); }
     }
     for (const o of objects) {
       if (o.T !== set) continue;
@@ -1648,6 +1719,7 @@ export function buildTown(scene0, opts = {}) {
     for (const k of KEYS) set[k] = null;
     return ms;
   }
+  const detailMeshes = [];
   for (const set of chunks.values()) realize(set, buildingGroup);
   stats.buildings += stats.infill + (stats.sheds || 0);
 
@@ -1824,7 +1896,13 @@ export function buildTown(scene0, opts = {}) {
     fog: new THREE.FogExp2(LIGHT.fog, LIGHT.fogDensity),
     background: new THREE.Color(LIGHT.fog),
     /// Call before drawing: tree detail by distance; returns true when shadows need redrawing.
-    update(camera, force = false) { trees.lod(camera); return fitShadow(camera, force); },
+    update(camera, force = false) {
+      trees.lod(camera);
+      // Shutters, boxes and hoods only near the eye.
+      const far = phone ? 90 : 120;
+      for (const m of detailMeshes) { const c = m.userData.centre; m.visible = Math.hypot(camera.position.x - c[0], camera.position.y - c[1], camera.position.z - c[2]) < far + CH * 0.71; }
+      return fitShadow(camera, force);
+    },
     setSun(dir) { sunDir.copy(dir); fit = null; },
     materials: [trees.material],
     /// What is under a ray: { object, point } or { point, line } for a road or stream, or null.
@@ -2045,12 +2123,40 @@ function benchGeo() {
 }
 function ivyGeo(seed) {
   const q = rng(seed), parts = [];
-  for (let i = 0; i < 26; i++) {
-    const h = Math.pow(q(), 0.7) * 4.2, x = (q() - 0.5) * (2.2 - h * 0.3), s = 0.35 + q() * 0.4;
-    const g = new THREE.PlaneGeometry(s, s); g.rotateZ(q() * 3); g.translate(x, h + 0.2, 0.06 + q() * 0.06);
-    const k = 0.6 + q() * 0.5; parts.push(colored(g, [0.32 * k, 0.42 * k, 0.16 * k]));
+  // Ivy: a dense dark mass of small leaves, thickest low down, thinning in runners up the wall.
+  for (let i = 0; i < 28; i++) {
+    const h = Math.pow(q(), 1.3) * 4.4, x = (q() - 0.5) * (2.4 - h * 0.35), s = 0.16 + q() * 0.2;
+    const g = new THREE.PlaneGeometry(s * 1.6, s * 1.6); g.rotateZ(q() * 3); g.translate(x, h + 0.15, 0.05 + q() * 0.1);
+    const k = 0.55 + q() * 0.6; parts.push(colored(g, [0.075 * k, 0.11 * k, 0.04 * k]));
   }
   return mergeGeometries(parts);
+}
+function reedGeo(seed) {
+  // Reeds and rushes at the water's edge: tall blades, a few brown bulrush heads.
+  const q = rng(seed), P0 = [], C0 = [];
+  for (let i = 0; i < 16; i++) {
+    const a = q() * 6.28, r0 = q() * 0.35, x = Math.cos(a) * r0, z = Math.sin(a) * r0, h = 0.9 + q() * 0.9, w = 0.02 + q() * 0.015;
+    const la = a + (q() - 0.5), lean = 0.08 + q() * 0.25, tx = x + Math.cos(la) * lean, tz = z + Math.sin(la) * lean, px = -Math.sin(a) * w, pz = Math.cos(a) * w;
+    P0.push(x - px, 0, z - pz, x + px, 0, z + pz, tx, h, tz);
+    const g = 0.7 + q() * 0.4, tip = q() < 0.3;
+    C0.push(0.3, 0.32, 0.22, 0.3, 0.32, 0.22, tip ? 0.9 * g : 0.55 * g, tip ? 0.75 * g : 0.62 * g, tip ? 0.45 * g : 0.32 * g);
+    if (i % 5 === 0) { const y0 = h * 0.82, y1 = h * 0.97, d = 0.035; for (const [ox, oz] of [[d, 0], [0, d]]) { P0.push(tx * 0.85 - ox, y0, tz * 0.85 - oz, tx * 0.85 + ox, y0, tz * 0.85 + oz, tx * 0.9, y1, tz * 0.9); C0.push(0.22, 0.14, 0.08, 0.22, 0.14, 0.08, 0.26, 0.17, 0.1); } }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(P0, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(C0, 3));
+  g.computeVertexNormals();
+  const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, n.getX(i) * 0.3, 1, n.getZ(i) * 0.3);
+  return g;
+}
+function buttsGeo() {
+  // Archery butts: a turf bank faced with a straw boss and a white mark, a peg to shoot from.
+  const bank = new THREE.BoxGeometry(2.4, 1.6, 1.2); bank.translate(0, 0.8, 0); { const p = bank.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) > 1 && p.getZ(i) > 0) p.setZ(i, p.getZ(i) - 0.7); }
+  bank.computeVertexNormals();
+  const boss = new THREE.CylinderGeometry(0.55, 0.55, 0.3, 12); boss.rotateX(Math.PI / 2 - 0.35); boss.translate(0, 0.95, 0.42);
+  const mark = new THREE.CircleGeometry(0.2, 10); mark.rotateX(-0.35); mark.translate(0, 0.98, 0.6);
+  const eye = new THREE.CircleGeometry(0.07, 8); eye.rotateX(-0.35); eye.translate(0, 0.98, 0.61);
+  return mergeGeometries([colored(bank.toNonIndexed(), [0.32, 0.36, 0.18]), colored(boss.toNonIndexed(), [0.9, 0.75, 0.45]), colored(mark.toNonIndexed(), [1.3, 1.3, 1.25]), colored(eye.toNonIndexed(), [0.08, 0.06, 0.05])]);
 }
 function coopGeo() {
   const parts = [boxAt(1.3, 0.8, 1.0, 0, 0.75, 0, [1, 0.92, 0.8]), boxAt(1.5, 0.06, 1.25, 0, 1.25, 0, [0.7, 0.6, 0.5], 0.25), boxAt(0.3, 0.04, 1.0, 0.55, 0.2, 0.75, [0.85, 0.8, 0.7], -0.45)];
@@ -2086,7 +2192,7 @@ function walkGeo() {
 
 /// The props: barrels, crates, carts, woodpiles, fences, sacks, stones, tufts of grass. Each one
 /// that can be picked up is an object (type "prop"), drawn as an instance.
-export const PROP_KINDS = ["barrel", "crate", "cart", "woodpile", "fence", "sack", "rock", "haystack", "trough", "wattle", "ladder", "bench", "coop", "veg", "washing", "hitch", "walkway"];
+export const PROP_KINDS = ["barrel", "crate", "cart", "woodpile", "fence", "sack", "rock", "haystack", "trough", "wattle", "ladder", "bench", "coop", "veg", "washing", "hitch", "walkway", "reed", "butts"];
 function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plots = [], hAt, U, inside, rings }) {
   const woodTex = art.wood ? tex(art.wood) : null;
   const wood = weathered(new THREE.MeshStandardMaterial({ map: woodTex, vertexColors: true, roughness: 0.9 }), noiseTex, { key: "prop", U });
@@ -2116,7 +2222,9 @@ function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plo
     walkway: { geo: walkGeo(), mat: wood, list: [], pal: [0x9a8468, 0x8a7458, 0xa08c70], blot: 0 },
     ivy: { geo: ivyGeo(3), mat: rock, list: [], pal: [0xffffff, 0xe8f0e0, 0xd8e0c8], small: true, noShadow: true },
     sign: { geo: signGeo(), mat: wood, list: [], pal: [0xb08040, 0x8a5a3a, 0x6a7a8a, 0x9a3a2a], small: true },
-    tuft: { geo: tuftGeo(5), mat: grassMat, list: [], pal: [0x9aa858, 0x8a9a48, 0xb0b060, 0x7a8a40, 0xa09a58], small: true, noShadow: true },
+    tuft: { geo: tuftGeo(5), mat: grassMat, list: [], pal: [0x7a8448, 0x6a7a40, 0x8a8a50, 0x5a6a38, 0x807a48], small: true, noShadow: true },
+    reed: { geo: reedGeo(9), mat: grassMat, list: [], pal: [0x9a9a70, 0x8a8a60, 0xa8a078], small: true, noShadow: true },
+    butts: { geo: buttsGeo(), mat: rock, list: [], pal: [0xffffff, 0xf0ece0], blot: 1.4 },
   };
   const free = (x, y, rad = 0.6) => inside(x, y, 6) && !occ.at(x, y) && !occ.at(x + rad, y) && !occ.at(x - rad, y) && !occ.at(x, y + rad) && !occ.at(x, y - rad);
   const nearHouse = new Grid(scene.half);
@@ -2159,6 +2267,35 @@ function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plo
         put("wattle", x + ca * s - nx * off, y + sa * s - ny * off, ang + rot + (r() - 0.5) * 0.05);
       }
     });
+  }
+  // Modern features read by rule as their old counterparts. Pools and ponds become fishponds:
+  // reeds and rushes all round the shore. Sports pitches become the common's archery range:
+  // butts at one end, facing down the long side.
+  {
+    const q = rng(91);
+    for (const poly of [...(scene.pools || []), ...(scene.water || [])]) {
+      const ring = poly[0];
+      for (let i = 0; i < ring.length - 1; i++) {
+        const [ax, ay] = ring[i], [bx, by] = ring[i + 1], L = Math.hypot(bx - ax, by - ay);
+        for (let d = q() * 1.5; d < L; d += 0.9 + q() * 1.6) {
+          if (q() < 0.25) continue;
+          const t = d / L, o = (q() - 0.3) * 1.2, nx = -(by - ay) / L, ny = (bx - ax) / L;
+          const x = ax + (bx - ax) * t + nx * o, y = ay + (by - ay) * t + ny * o;
+          if (inside(x, y, 6) && !houses.at(x, y)) put("reed", x, y, q() * 6.3, 0.8 + q() * 0.6);
+        }
+      }
+    }
+    for (const l of scene.lawns) {
+      if (l.k !== "pitch") continue;
+      const pts = l.p[0].slice(0, -1), A = Math.abs(ringArea(l.p[0]));
+      const fr = A > 300 ? rect(pts, A) : null;
+      if (!fr || !inside(fr.c[0], fr.c[1], 10)) continue;
+      const [ux, uy] = fr.u, n = clamp(Math.floor(fr.b / 6), 1, 4);
+      for (let i = 0; i < n; i++) {
+        const t = (i - (n - 1) / 2) * 6, x = fr.c[0] + ux * (fr.a - 3) - uy * t, y = fr.c[1] + uy * (fr.a - 3) + ux * t;
+        if (!houses.at(x, y)) put("butts", x, y, Math.atan2(-uy, -ux) + Math.PI / 2, 1);
+      }
+    }
   }
   // Against the walls of every house: a ladder here, a bench by a door, ivy climbing an old
   // wall, a signboard over the busier streets. Each one faces out from its wall.
@@ -2354,7 +2491,7 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
     // Green: grass in the open, lawns and woods; none near houses and lanes, which are trodden.
     wc.fillStyle = "rgb(165,165,165)"; wc.fillRect(0, 0, S, S);
     wc.fillStyle = "#fff"; trace(wc, scene.wood); wc.fill("evenodd");
-    for (const l of scene.lawns) { wc.fillStyle = l.k === "play" ? "#000" : "rgb(175,175,175)"; trace(wc, [l.p]); wc.fill("evenodd"); }
+    for (const l of scene.lawns) { wc.fillStyle = l.k === "play" ? "rgb(120,120,120)" : l.k === "pitch" ? "rgb(200,200,200)" : "rgb(175,175,175)"; trace(wc, [l.p]); wc.fill("evenodd"); }
     soft(6, (tc) => {
       tc.strokeStyle = "rgba(0,0,0,0.9)";
       for (const l of roads) { tc.lineWidth = (l.w + 4) * k; run(tc, l.p); tc.stroke(); }
