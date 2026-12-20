@@ -33,7 +33,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const ground = terrain(scene);
   const hAt = (x, y) => ground.at(x, y);
   const three = new THREE.Scene();
-  const U = { uTime: { value: 0 }, uWind: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() }, uNight: { value: 0 }, uSunW: { value: new THREE.Vector3() } };
+  const U = { uTime: { value: 0 }, uWind: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() }, uNight: { value: 0 }, uSunW: { value: new THREE.Vector3() }, uSunEl: { value: 18 } };
   const skyFog = new THREE.Color(0.6, 0.6, 0.62);
   let post = null;
 
@@ -56,7 +56,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   // the sun: low, from ahead and to the left of the first view, so shadows run toward the eye
   // and leaves glow against it. The photographed sky is turned so its sun sits there too.
   const view0 = world.view;
-  let sunAz = THREE.MathUtils.degToRad(view0.heading + +(q.get("sunaz") || -66));
+  let sunAz = THREE.MathUtils.degToRad(view0.heading + +(q.get("sunaz") || -125));
   const sunDir = new THREE.Vector3();
   const hdrSunU = 0.612;   // where the photographed sun is across the picture
   const hdrAz = (hdrSunU - 0.5) * Math.PI * 2;   // its angle in three's equirect mapping
@@ -82,7 +82,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     sun.intensity = sunI * (0.55 + 0.45 * THREE.MathUtils.smoothstep(el, 3, 22)) * (1 - 0.2 * k);
     three.environmentIntensity = envI * (0.75 + 0.35 * k);
     U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
-    U.uNight.value = 1 - THREE.MathUtils.smoothstep(el, 3, 14);
+    U.uNight.value = 1 - THREE.MathUtils.smoothstep(el, 3, 14); U.uSunEl.value = el;
     bounce.position.set(-sunDir.x, 0.35, -sunDir.z); bounce.target.position.set(0, 0, 0);
     bounce.intensity = sun.intensity * 0.09; bounce.color.copy(sun.color).lerp(new THREE.Color(0.9, 0.62, 0.4), 0.5);
     // the air: a cool blue haze lifted by the sun's colour, thicker and lower when the sun is low;
@@ -92,7 +92,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
       A.uSunW.value.copy(sunDir);
       A.uSunC.value.copy(sun.color).multiplyScalar(0.55 + 0.6 * low);
       A.uFogC.value.setRGB(0.36, 0.42, 0.52).lerp(new THREE.Color(0.62, 0.55, 0.5), 0.35 * low).multiplyScalar(0.8 + 0.5 * (1 - low));
-      A.uFogD.value = (0.0014 + 0.0016 * low) * +(q.get("fogk") || 1);
+      A.uFogD.value = (0.0011 + 0.0013 * low) * +(q.get("fogk") || 1);
       A.uFogH.value = 22 + 18 * (1 - low);
       A.uMist.value = THREE.MathUtils.smoothstep(18 - el, 0, 12) * +(q.get("mist") || 1);
       skyFog.copy(A.uFogC.value);
@@ -251,7 +251,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   });
 
   fitShadow(true);
-  world.update(camera, true);
+  world.update(camera, true, seconds());
   draw(); draw();
   document.body.classList.add("ready", "corner");
   say("");

@@ -66,7 +66,7 @@ function rectOf(w, roof) {
   return { c: [u[0] * sc + v[0] * tc, u[1] * sc + v[1] * tc], u, a, b, h: w.h, r: Math.min(a, b) * 0.9 };
 }
 
-export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, far = [] }) {
+export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse = () => false, far = [] }) {
   const group = new THREE.Group(); group.name = "houses";
   const M = { stone: new Mesh(), plaster: new Mesh(), oak: new Mesh(), clay: new Mesh(), slate: new Mesh(), thatch: new Mesh(), shutter: new Mesh(), glass: new Mesh() };
   const roofOf = new Map(roofs.map((r) => [r.g, r]));
@@ -110,6 +110,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, far = []
 
   const WALL_T = 0.28;   // wall thickness shown at openings
   const chimneys = [];   // stack tops, for the smoke
+  const yardsTodo = []; let wellAt = null;
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const nrm = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   /// a quad with its normal from its corners, wound to face "out", uv laid flat on its plane
@@ -146,6 +147,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, far = []
     if (frontSide < 0) frontSide = [0, 1, 2, 3].find((sd) => touches(hi, sd) < 0) ?? 2;
     const gableFront = frontSide < 2;
     if (!gableFront) front = frontSide === 2 ? 1 : -1;
+    yardsTodo.push({ r, hi, frontSide, H, u, v });
     const jet = kind === "jetty" && !gableFront ? 0.45 : 0;
     const L = (s, t) => [r.c[0] + u[0] * s + v[0] * t, r.c[1] + u[1] * s + v[1] * t];
 
@@ -293,7 +295,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, far = []
       for (const e of [-1, 1]) {
         const s0 = cs + e * (hw + ov2), z0 = ze - ov2 * p2;
         const a = P3(cs, te, zr), b = P3(cs, tb, zr), c = P3(s0, tb, z0), d = P3(s0, te, z0);
-        qa(rm2, a, b, c, d, [v[0] * 0 + u[0] * e, u[1] * e, 1], rc, 2.5);
+        qa(rm2, a, b, c, d, [u[0] * e, u[1] * e, 1], rc, tileS);
       }
       // the gable face and the wall under it
       const g1 = P3(cs - hw, tf, ze), g2 = P3(cs + hw, tf, ze), g3 = P3(cs, tf, zr - 0.04);
@@ -331,7 +333,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, far = []
     const vgE = [nbr[1] >= 0 ? 0.02 : roofK === "thatch" ? 0.4 : 0.28, nbr[0] >= 0 ? 0.02 : roofK === "thatch" ? 0.4 : 0.28];   // at -a, +a
     const vg = Math.max(...vgE), sA = -r.a - vgE[0], sB = r.a + vgE[1], sMid = (sA + sB) / 2, sHalf = (sB - sA) / 2;
     const rm = M[roofK], rt = roofK === "clay" ? [0.82 + 0.2 * H(20), 0.78 + 0.16 * H(21), 0.72 + 0.14 * H(21), tint[3]] : roofK === "slate" ? [0.4 + 0.1 * H(22), 0.4 + 0.08 * H(22), 0.42 + 0.07 * H(23), tint[3]] : [0.66, 0.58, 0.47, tint[3]];
-    const tileS = roofK === "clay" ? 2.5 : roofK === "slate" ? 3.0 : 2.5;
+    const tileS = roofK === "clay" ? 4.0 : roofK === "slate" ? 6.0 : 2.5;   // so a clay tile is ~25 cm across, a slate ~23 cm
     const sag = 0.06 + 0.1 * H(24);   // old ridges sag a little in the middle
     for (const sd of [1, -1]) {
       const bb = sd === 1 ? bF : bB, run = bb + (nbr[sd === 1 ? 2 : 3] >= 0 ? 0.03 : ov), drop = run * pitch;
@@ -445,6 +447,98 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, far = []
     }
   });
 
+  // ---- back yards: fenced with pales or post and rail, a woodpile against the house, a
+  // trough; nothing is put on a road, a path or in a house ----
+  const free = (x, y, pad = 0.3) => !onRoad(x, y, pad) && !onHouse(x, y, pad);
+  const oakC = (k) => [0.62 + 0.25 * hash(k), 0.56 + 0.2 * hash(k), 0.5 + 0.16 * hash(k), 0.6 + 0.4 * hash(k * 1.7)];
+  /// a fence along plan points A->B: pales (dense) or posts and two rails
+  function fence(A, B, style, k0) {
+    const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy); if (L < 0.5) return;
+    const ex = [dx / L, dy / L], ey = [-ex[1], ex[0]];
+    const step = style === "pale" ? 0.21 : 1.9, n = Math.max(1, Math.round(L / step));
+    let run = null;
+    const flush = (x1) => {
+      if (!run || x1 - run < 0.3) return;
+      const xm = (run + x1) / 2, hl = (x1 - run) / 2, P = [A[0] + ex[0] * xm, A[1] + ex[1] * xm], z = hAt(...P);
+      if (style === "pale") M.oak.box(P[0], P[1], z + 0.72, hl, 0.025, 0.035, ex, ey, 1.2, oakC(k0 + 3));
+      else for (const zz of [0.45, 0.95]) M.oak.box(P[0], P[1], z + zz + (hash(k0 + zz) - 0.5) * 0.06, hl, 0.035, 0.045, ex, ey, 1.2, oakC(k0 + zz));
+    };
+    for (let i = 0; i <= n; i++) {
+      const x = (L * i) / n, P = [A[0] + ex[0] * x + ey[0] * (hash(k0 + i) - 0.5) * 0.04, A[1] + ex[1] * x + ey[1] * (hash(k0 + i) - 0.5) * 0.04];
+      if (!free(P[0], P[1], 0.25)) { flush(x - step * 0.5); run = null; continue; }
+      if (run === null) run = x;
+      const z = hAt(...P), h = style === "pale" ? 1.05 + (hash(k0 + i * 1.3) - 0.5) * 0.16 : 1.15;
+      const w = style === "pale" ? 0.045 : 0.075;
+      M.oak.box(P[0], P[1], z + h / 2 - 0.05, w, style === "pale" ? 0.016 : 0.07, h / 2, ex, ey, 1.2, oakC(k0 + i));
+    }
+    flush(L);
+  }
+  for (const { r, hi, frontSide, H, u, v } of yardsTodo) {
+    const nb = [0, 1, 2, 3].map((sd) => touches(hi, sd));
+    // the yard runs out from the side opposite the street
+    const back = frontSide === 0 ? 1 : frontSide === 1 ? 0 : frontSide === 2 ? 3 : 2;
+    const along = back < 2 ? [u[0] * (back === 0 ? 1 : -1), u[1] * (back === 0 ? 1 : -1)] : [v[0] * (back === 2 ? 1 : -1), v[1] * (back === 2 ? 1 : -1)];
+    const across = [-along[1], along[0]], half = back < 2 ? r.b : r.a, start = back < 2 ? r.a : r.b;
+    const D = 6 + H(70) * 6, style = H(71) < 0.45 ? "pale" : "rail";
+    const P = (a, c) => [r.c[0] + along[0] * a + across[0] * c, r.c[1] + along[1] * a + across[1] * c];
+    if (nb[back] < 0) {
+      fence(P(start + D, -half), P(start + D, half), style, hi * 31);
+      fence(P(start + 0.2, half), P(start + D, half), style, hi * 37);
+      const sideN = back < 2 ? 3 : 1;
+      if (nb[sideN] < 0 || H(72) < 0.3) fence(P(start + 0.2, -half), P(start + D, -half), style, hi * 41);
+      // a woodpile against the back wall, a trough or a cart in the yard
+      if (H(73) < 0.6) {
+        const c0 = (H(74) - 0.5) * half, rows = 3 + Math.floor(H(75) * 3);
+        for (let row = 0; row < rows; row++) for (let k = 0; k < rows - row + 3; k++) {
+          const c = c0 + (k - (rows - row + 3) / 2) * 0.17 + (row % 2) * 0.08, Q = P(start + 0.45, c), z = hAt(...Q) + 0.08 + row * 0.15;
+          if (!free(Q[0], Q[1], 0.05)) continue;
+          M.oak.box(Q[0], Q[1], z, 0.075, 0.42 + hash(k + row) * 0.08, 0.075, across, along, 0.6, [0.5 + 0.2 * hash(k * 3 + row), 0.4 + 0.12 * hash(k), 0.3, 0.9]);
+        }
+      }
+      if (H(76) < 0.35) {
+        const Q = P(start + D * 0.6, (H(77) - 0.5) * half), z = hAt(...Q);
+        if (free(Q[0], Q[1], 0.9)) {
+          M.stone.box(Q[0], Q[1], z + 0.3, 0.7, 0.3, 0.3, across, along, 2.0, [0.78, 0.76, 0.72, 0.8]);
+          M.glass.box(Q[0], Q[1], z + 0.55, 0.6, 0.2, 0.02, across, along, 1, [1, 1, 1, 1]);
+        }
+      } else if (H(76) < 0.5) cart(P(start + D * 0.55, (H(77) - 0.5) * half * 0.8), across, hi);
+    }
+  }
+  /// a two-wheeled cart, tipped onto its shafts
+  function cart(Q, ex, k) {
+    if (!free(Q[0], Q[1], 1.4)) return;
+    const ey = [-ex[1], ex[0]], z = hAt(...Q), c = oakC(k + 9);
+    M.oak.box(Q[0], Q[1], z + 0.78, 0.65, 0.95, 0.04, ex, ey, 1.2, c);                         // bed
+    for (const sd of [-1, 1]) {
+      const S = [Q[0] + ex[0] * sd * 0.68, Q[1] + ex[1] * sd * 0.68];
+      M.oak.box(S[0], S[1], z + 0.95, 0.03, 0.95, 0.17, ex, ey, 1.2, c);                         // sides
+      const W = [Q[0] + ex[0] * sd * 0.8, Q[1] + ex[1] * sd * 0.8];
+      for (let a = 0; a < 8; a++) {                                                             // wheel rim as eight felloes
+        const t = (a / 8) * Math.PI * 2, cy = Math.cos(t) * 0.55, cz = Math.sin(t) * 0.55;
+        M.oak.box(W[0] + ey[0] * cy, W[1] + ey[1] * cy, z + 0.58 + cz, 0.04, 0.23, 0.05, ex, [ey[0] * Math.cos(t + Math.PI / 2) , ey[1] * Math.cos(t + Math.PI / 2)].map((q, i) => q || ey[i] * 1e-3), 1.2, c);
+      }
+      M.oak.box(W[0], W[1], z + 0.58, 0.05, 0.06, 0.55, ex, ey, 1.2, c);                         // spoke
+      M.oak.box(W[0], W[1], z + 0.58, 0.05, 0.55, 0.05, ex, ey, 1.2, c);
+      const F = [Q[0] + ex[0] * sd * 0.45 + ey[0] * 1.7, Q[1] + ex[1] * sd * 0.45 + ey[1] * 1.7];
+      M.oak.box(F[0], F[1], z + 0.42, 0.035, 0.9, 0.035, ex, ey, 1.2, c);                        // shafts on the ground
+    }
+  }
+  // a well where the lanes open out: a stone ring, posts, a roof
+  {
+    let best = null;
+    for (let y = -40; y <= 40; y += 4) for (let x = -40; x <= 40; x += 4) if (free(x, y, 2.5) && onRoad(x, y, 4.5) && (!best || Math.hypot(x, y) < Math.hypot(...best))) best = [x, y];
+    if (best) {
+      const [wx, wy] = best, z = hAt(wx, wy), ex = [1, 0], ey = [0, 1];
+      for (let a = 0; a < 10; a++) { const t = (a / 10) * Math.PI * 2, e2 = [Math.cos(t), Math.sin(t)];
+        M.stone.box(wx + e2[0] * 0.75, wy + e2[1] * 0.75, z + 0.4, 0.16, 0.26, 0.42, e2, [-e2[1], e2[0]], 1.5, [0.85, 0.82, 0.78, 0.7]); }
+      M.glass.box(wx, wy, z + 0.3, 0.6, 0.6, 0.01, ex, ey, 1, [1, 1, 1, 1]);
+      for (const sd of [-1, 1]) M.oak.box(wx + sd * 0.85, wy, z + 1.2, 0.07, 0.07, 1.2, ex, ey, 1.2, oakC(5));
+      M.oak.box(wx, wy, z + 1.75, 0.95, 0.05, 0.05, ex, ey, 1.2, oakC(6));
+      for (const sd of [-1, 1]) qa(M.clay, [wx - 1.1, wy, z + 2.55], [wx + 1.1, wy, z + 2.55], [wx + 1.1, wy + sd * 0.85, z + 2.0], [wx - 1.1, wy + sd * 0.85, z + 2.0], [0, sd, 1], [0.8, 0.7, 0.62, 0.7], 4.0);
+      wellAt = best;
+    }
+  }
+
   // ---- the town beyond the corner: each map house as a plain block with a steep gabled roof,
   // a row of dark windows; seen only through haze, it shares the near houses' draw calls ----
   far.forEach((w, fi) => {
@@ -453,7 +547,8 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, far = []
     const L = (s, t, z) => [r.c[0] + u[0] * s + v[0] * t, r.c[1] + u[1] * s + v[1] * t, z];
     const gs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => hAt(...L(i * r.a, j * r.b, 0).slice(0, 2)));
     const g0 = Math.min(...gs) - 0.3, gT = Math.max(...gs), eave = gT + 3.0 + 2.4 * (H(1) < 0.35 ? 2 : 1) + (H(2) - 0.5) * 0.6;
-    const pitch = Math.tan((47 + 8 * H(3)) * Math.PI / 180), ridge = eave + r.b * pitch;
+    // big footprints (halls, later blocks) get a lower roof so they do not tower over the town
+    const pitch = Math.tan((r.b > 6 ? 32 : 47 + 8 * H(3)) * Math.PI / 180), ridge = eave + r.b * pitch;
     const wm = H(4) < 0.3 ? M.stone : M.plaster, wc = wm === M.stone ? [0.9, 0.88, 0.84, H(5)] : [[0.86, 0.82, 0.74], [0.8, 0.78, 0.74], [0.9, 0.84, 0.72]][Math.floor(H(6) * 3)].concat(H(5));
     const rk = H(7) < 0.65 ? M.clay : M.slate, rc = rk === M.clay ? [0.8 + 0.2 * H(8), 0.76 + 0.16 * H(8), 0.7, H(9)] : [0.42, 0.42, 0.44, H(9)];
     const tl = wm === M.stone ? 3.5 : 2.0;
@@ -474,7 +569,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, far = []
     for (const sd of [1, -1]) {
       const run = r.b + 0.35, ze = ridge - run * pitch, nn = nrm([v[0] * sd * pitch, v[1] * sd * pitch, 1]);
       const a = L(-r.a - 0.25, 0, ridge), b = L(r.a + 0.25, 0, ridge), c = L(r.a + 0.25, sd * run, ze), d = L(-r.a - 0.25, sd * run, ze);
-      const sl = Math.hypot(run, run * pitch) / 2.5, ln = (2 * r.a + 0.5) / 2.5;
+      const ts = rk === M.clay ? 4.0 : 6.0, sl = Math.hypot(run, run * pitch) / ts, ln = (2 * r.a + 0.5) / ts;
       if (sd === 1) rk.quad(d, c, b, a, nn, [[0, 0], [ln, 0], [ln, sl], [0, sl]], rc); else rk.quad(a, b, c, d, nn, [[0, sl], [ln, sl], [ln, 0], [0, 0]], rc);
     }
     for (const e of [-1, 1]) ta(wm, L(e * r.a, -r.b, eave), L(e * r.a, r.b, eave), L(e * r.a, 0, ridge), [u[0] * e, u[1] * e, 0], wc, tl);
@@ -504,6 +599,21 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, far = []
           float up = vWp.y;
           ${name === "stone" || name === "plaster" ? `
           float damp = (1.0 - smoothstep(0.0, 1.1 + age, fract(0.0) + up - ${"uGround"})) ;` : ""}
+          ${name === "clay" || name === "slate" ? `
+          // tile by tile: each tile its own firing or quarrying, a few replaced with newer ones,
+          // patches relaid, so the roof is never a printed grid
+          vec2 cell = floor(vMapUv * ${name === "clay" ? "vec2(16.0, 8.5)" : "vec2(26.0, 22.0)"});
+          float th = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+          float patchN = n3(vec3(floor(vMapUv * ${name === "clay" ? "vec2(3.0, 2.0)" : "vec2(4.0, 3.0)"}), 1.0) + 0.5);
+          diffuseColor.rgb *= 0.86 + 0.26 * th;
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * ${name === "clay" ? "vec3(1.18, 0.9, 0.78)" : "vec3(0.8, 0.86, 0.95)"}, step(0.955, th));
+          diffuseColor.rgb *= mix(1.0, ${name === "clay" ? "1.12" : "0.88"}, step(0.78, patchN) * 0.8);
+          // lichen: pale and orange spots
+          float lich = smoothstep(0.78, 0.86, n3(vWp * 5.3)) * smoothstep(0.4, 0.8, n3(vWp * 0.6 + 2.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * ${name === "clay" ? "vec3(1.1, 1.05, 0.8)" : "vec3(1.15, 1.08, 0.75)"}, lich * 0.6);
+          // moss on the north-facing slopes most
+          float north = smoothstep(-0.05, -0.55, vWn.z);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.22, 0.08), smoothstep(0.55, 0.85, n3(vWp * 1.3) * 0.6 + n3(vWp * 0.3) * 0.4 + north * 0.25) * (0.25 + 0.45 * north));` : ""}
           ${name === "clay" || name === "slate" || name === "thatch" ? `
           // moss and lichen on roofs: in the shade side and where water lingers
           float moss = smoothstep(0.62, 0.9, n3(vWp * 1.7) * 0.5 + n3(vWp * 0.35) * 0.5 + age * 0.25 - vWn.z * 0.0) * smoothstep(0.2, 0.9, 1.0 - vWn.x * 0.4);
@@ -519,7 +629,11 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, far = []
           float wst = smoothstep(0.5, 0.9, n3(vec3(vWp.x * 3.1, vWp.y * 0.18, vWp.z * 3.1)));
           diffuseColor.rgb *= 1.0 - wst * (0.12 + 0.18 * age);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.68, 0.6), smoothstep(0.55, 0.85, n3(vWp * 0.45 + 9.0)) * 0.5 * age);` : ""}`)
-        .replace(/float damp = .*?\n/, "");
+        .replace(/float damp = .*?\n/, "")
+        // far off, the fine relief of the photo flattens out instead of shimmering; roofs undulate
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+          normal = normalize(mix(normal, nonPerturbedNormal, smoothstep(14.0, 70.0, length(vViewPosition)) * 0.65));
+          ${name === "clay" || name === "slate" || name === "thatch" ? "normal = normalize(normal + 0.07 * (viewMatrix * vec4(n3(vWp * 0.55) - 0.5, 0.0, n3(vWp * 0.55 + 7.0) - 0.5, 0.0)).xyz);" : ""}`);
     };
     m.customProgramCacheKey = () => "house-" + name;
     return m;

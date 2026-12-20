@@ -52,8 +52,8 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
       // puddles: elongated, lying in the wheel ruts of roads (none on footpaths)
       if (hw < 2) continue;
       const L = Math.sqrt(L2), ux = vx / L, uy = vy / L, nx = -uy, ny = ux;
-      for (let s = 0; s < L; s += 1.7) {
-        const x = ax + vx * (s / L), y = ay + vy * (s / L), hv = hash(x * 1.31 + y * 2.17);
+      for (let s = 0; s < L; s += 2.3 + hash(ax + s) * 2.5) {
+        const x = ax + vx * (s / L), y = ay + vy * (s / L), hv = hash(x * 1.31 + y * 2.17) * 1.67;
         if (hv > 0.3) continue;
         const side = hash(x * 3.3 - y) < 0.5 ? -1 : 1, off = side * (hash(x + y * 7.1) < 0.75 ? 0.95 : 2.45);
         const cx = x + nx * off, cy = y + ny * off;
@@ -186,7 +186,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         // wet: ruts hold water, puddles stand in them and mirror the sky
         float wetK = clamp(rut * 0.6 + pud + lane * 0.35 * smoothstep(0.5, 0.8, n2(vW / 5.0)) * (road ? 1.0 : 0.0), 0.0, 1.0);
         float wet = smoothstep(0.15, 0.7, wetK);
-        col *= mix(1.0, 0.62, wet); rough = mix(rough, 0.28, wet);
+        col *= mix(1.0, 0.62, wet); rough = mix(rough, 0.5, wet);
         float pool = smoothstep(0.45, 0.7, pud + (n2(vW * 2.3) - 0.5) * 0.3) * lane;
         col = mix(col, col * 0.3, pool); rough = mix(rough, 0.03, pool); nn = mix(nn, vec3(0.0, 0.0, 1.0), pool);
         col *= 0.88 + 0.24 * big;
@@ -202,7 +202,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
           vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
           vec3 gr = sign(det) * (dhx * r1 + dhy * r2) * (1.0 - pool); normal = normalize(abs(det) * normal - gr * 1.0); }`)
       .replace("#include <aomap_fragment>", `
-        reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO, 3.4, max(pool, wet * 0.3)); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(dot(reflectedLight.indirectSpecular, vec3(0.33))) * vec3(1.05, 1.0, 0.92), pool * 0.35);`);
+        reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO, 1.7, max(pool, wet * 0.15)); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(dot(reflectedLight.indirectSpecular, vec3(0.33))) * vec3(1.05, 1.0, 0.92), pool * 0.35);`);
   };
   mat.customProgramCacheKey = () => "corner-ground";
   const mesh = new THREE.Mesh(geo, mat);
@@ -219,7 +219,7 @@ function farGround({ R, farR, hAt, farLines, grass, path, phone }) {
   const g = cv.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, N, N);
   g.lineCap = g.lineJoin = "round"; g.filter = `blur(${Math.max(1, px * 1.5)}px)`;
   for (const l of farLines) {
-    g.strokeStyle = l.k === "trail" ? "rgba(150,0,0,1)" : "rgba(255,0,0,1)"; g.lineWidth = Math.max(1, (l.k === "trail" ? 1.0 : l.w * 1.1) * px);
+    g.strokeStyle = l.k === "trail" ? "rgba(90,0,0,1)" : "rgba(210,0,0,1)"; g.lineWidth = Math.max(1, (l.k === "trail" ? 0.8 : l.w * 0.8) * px);
     g.beginPath(); l.p.forEach(([x, y], i) => { const a = (x + farR) * px, b = (farR - y) * px; if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.stroke();
   }
   const tm = new THREE.CanvasTexture(cv); tm.colorSpace = THREE.NoColorSpace; tm.anisotropy = 4;
@@ -245,7 +245,7 @@ function farGround({ R, farR, hAt, farLines, grass, path, phone }) {
       gc = mix(gc, gc * vec3(1.15, 1.0, 0.7), smoothstep(0.6, 0.8, fn(vW2 / 60.0 + 4.0)) * 0.6);   // hay meadows
       vec2 muv = (vW2 + uFarR) / (2.0 * uFarR); float road = 0.0;
       if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) road = texture2D(tFarM, muv).r;
-      vec3 pc = texture2D(tPathC2, vW2 / 1.9).rgb * vec3(0.95, 0.88, 0.78);
+      vec3 pc = texture2D(tPathC2, vW2 / 1.9).rgb * vec3(0.72, 0.64, 0.52);
       diffuseColor.rgb = mix(gc, pc, smoothstep(0.25, 0.7, road + (fn(vW2 / 2.0) - 0.5) * 0.3));`);
   };
   mat.customProgramCacheKey = () => "corner-far-ground";

@@ -123,7 +123,7 @@ export class Post {
           vec3 inscat = uFogC * (1.0 + 0.25 * rd.y) + uSunC * (pow(sunAmt, 6.0) * 0.9 + pow(sunAmt, 48.0) * 1.6);
           float fog = hazeAlong(dist, uCamPos.y, y1, uFogD, uFogH, uFogBase);
           if (dz >= 1.0) fog *= 0.55;
-          float mist = dz < 1.0 ? hazeAlong(dist, uCamPos.y, y1, 0.09 * uMist, 2.2, uFogBase + 0.6) * (1.0 - smoothstep(uFogBase + 0.5, uFogBase + 7.0, Wp.y)) : 0.0;
+          float mist = dz < 1.0 ? hazeAlong(dist, uCamPos.y, y1, 0.035 * uMist, 1.6, uFogBase + 0.3) * (1.0 - smoothstep(uFogBase - 0.5, uFogBase + 4.0, Wp.y)) : 0.0;
           c = mix(c, inscat, clamp(fog, 0.0, 1.0));
           c = mix(c, uFogC * 1.15 + uSunC * 0.35 * pow(sunAmt, 3.0), clamp(mist * 0.85, 0.0, 0.85));
           c += texture2D(tBloom, vUv).rgb * uBloom;
@@ -131,10 +131,10 @@ export class Post {
           c *= uExposure;
           // grade: warm light, cooler shade, a lifted floor so nothing is crushed to black
           float l = dot(c, vec3(0.3, 0.59, 0.11));
-          c = mix(c * vec3(0.92, 0.98, 1.08), c * vec3(1.06, 1.0, 0.9), smoothstep(0.05, 0.6, l));
-          c = aces(c * 0.9) ;
+          c = mix(c * vec3(0.9, 0.97, 1.1), c * vec3(1.12, 1.0, 0.82), smoothstep(0.04, 0.5, l));
+          c = aces(c * 0.95); c = mix(c, c * c * (3.0 - 2.0 * c), 0.35);   // a little more bite in the mid-tones
           c = c * 0.965 + 0.012;
-          float sat = 0.9; float g = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(g), c, sat);
+          float sat = 1.08; float g = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(g), c, sat);
           vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0); c *= 1.0 - 0.28 * smoothstep(0.35, 0.95, length(q));
           c = srgb(c) + (h(vUv * 911.0 + uTime) - 0.5) / 255.0;
           gl_FragColor = vec4(c, 1.0);

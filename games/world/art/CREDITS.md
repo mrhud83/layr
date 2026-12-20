@@ -26,12 +26,17 @@ The Poly Haven pictures (polyhaven.com, CC0) and the ambientCG tiles (ambientcg.
 
 ## Real assets for the corner mode (`art/real/`)
 
-Scanned and photographed assets used by the street-corner mode (`town.html?corner`, `src/corner/`). Every one is from Poly Haven (polyhaven.com), downloaded through its own API (api.polyhaven.com, dl.polyhaven.org), and dedicated to the public domain under CC0 1.0: free to use, change and ship in a game, no credit required. Credit is given here anyway. They were cut down for phones by the scripts in `tools/real/` (trees: `blender-tree.py`, `bake-tree.mjs`, `pack-tree.mjs`; surfaces: `pack-tex.mjs`). These files are not copied into the iPhone app's bundle.
+Scanned and photographed assets used by the street-corner mode (`town.html?corner`, `src/corner/`). Every one is from Poly Haven (polyhaven.com), downloaded through its own API (api.polyhaven.com, dl.polyhaven.org), and dedicated to the public domain under CC0 1.0: free to use, change and ship in a game, no credit required. Credit is given here anyway. They were cut down for phones by the scripts in `tools/real/` (trees: `blender-tree.py`, `bake-tree.mjs`, `pack-tree.mjs`; props and plants: `blender-prop.py`, `pack-prop.mjs`, `pack-plant.mjs`; surfaces: `pack-tex.mjs`). These files are not copied into the iPhone app's bundle.
 
 | Files | Asset | Authors | Source | Licence |
 | --- | --- | --- | --- | --- |
 | `real/trees/olive*` (gnarled orchard tree) | Island Tree 01 | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/island_tree_01 | CC0 1.0 |
 | `real/trees/birch*` (broadleaf: young trees, and scaled up as the shade trees) | Tree Small 02 | Rico Cilliers | https://polyhaven.com/a/tree_small_02 | CC0 1.0 |
+| `real/plants/tuft*` (grass clumps cut from its picture onto crossed cards) | Grass Medium 01 | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/grass_medium_01 | CC0 1.0 |
+| `real/plants/nettle*` (decimated) | Nettle Plant | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/nettle_plant | CC0 1.0 |
+| `real/plants/weed*` (decimated) | Weed Plant 02 | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/weed_plant_02 | CC0 1.0 |
+| `real/plants/shrub*` (decimated) | Shrub 02 | Rico Cilliers | https://polyhaven.com/a/shrub_02 | CC0 1.0 |
+| `real/plants/bush*` (decimated) | Shrub 04 | Rico Cilliers | https://polyhaven.com/a/shrub_04 | CC0 1.0 |
 | `real/tex/grass-*` | Aerial Grass Rock | Rob Tuytel | https://polyhaven.com/a/aerial_grass_rock | CC0 1.0 |
 | `real/tex/path-*` | Grass Path 3 | Rob Tuytel | https://polyhaven.com/a/grass_path_3 | CC0 1.0 |
 | `real/tex/wetmud-*` | Brown Mud 02 | Rob Tuytel | https://polyhaven.com/a/brown_mud_02 | CC0 1.0 |
