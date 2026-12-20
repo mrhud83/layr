@@ -54,7 +54,7 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
     Object.assign(s.uniforms, U, { uCrownC: { value: new THREE.Vector3(...crown.c) }, uCrownR: { value: new THREE.Vector3(...crown.r) }, tLeafN: { value: t.leafN }, uTint: { value: new THREE.Vector3(...tint) } });
     s.vertexShader = s.vertexShader
       .replace("#include <common>", `#include <common>
-        attribute vec4 color; attribute vec4 tangent;
+        attribute vec4 color; attribute vec4 tangent; attribute vec3 aCorner;
         uniform float uTime, uWind; uniform vec3 uCrownC, uCrownR;
         varying float vShade; varying vec3 vT; varying vec3 vB; varying vec3 vCrownN; varying float vHue; varying vec3 vLobeW;
         float lobeN(vec3 p){ return sin(p.x * 1.3 + sin(p.y * 1.7)) * sin(p.y * 1.1 + sin(p.z * 1.5)) * sin(p.z * 1.2 + sin(p.x * 1.9)); }`)
@@ -73,6 +73,18 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
         #endif`)
       .replace("#include <begin_vertex>", `
         vec3 transformed = position;
+        // each spray turned most of the way toward the eye about its own centre (keeping its own
+        // spin), so a card is never seen edge-on as a flat sheet; lit by the crown normal anyway
+        { mat3 MV = mat3(modelViewMatrix);
+          #ifdef USE_INSTANCING
+          MV = MV * mat3(instanceMatrix);
+          #endif
+          vec3 bR = normalize(vec3(MV[0][0], MV[1][0], MV[2][0])), bU = normalize(vec3(MV[0][1], MV[1][1], MV[2][1]));
+          float bw = step(1e-4, abs(aCorner.x) + abs(aCorner.y)) * 0.62;
+          vec2 cs = vec2(cos(aCorner.z), sin(aCorner.z));
+          vec3 offO = tangent.xyz * aCorner.x + cross(normal, tangent.xyz) * aCorner.y;
+          vec3 offB = bR * (aCorner.x * cs.x - aCorner.y * cs.y) + bU * (aCorner.x * cs.y + aCorner.y * cs.x);
+          transformed = position - offO + mix(offO, offB, bw); }
         // wind: whole sprays sway on their limbs, faster flutter on top
         float ph = color.b * 6.2832;
         #ifdef USE_INSTANCING
@@ -93,6 +105,9 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
         { vec3 fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
           float facing = abs(dot(fn, normalize(vViewPosition))), nearK = 1.0 - smoothstep(2.5, 6.0, length(vViewPosition));
           diffuseColor.a *= mix(1.0, mix(0.55, 1.0, smoothstep(0.1, 0.4, facing)), nearK); }
+        // a dithered cut at the leaf edges instead of one hard threshold: the fringe of each spray
+        // breaks up into single leaves and pixels, as a real crown's outline does
+        diffuseColor.a += (fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.34;
         #include <alphatest_fragment>`);
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>
@@ -116,8 +131,9 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
           diffuseColor.rgb *= mix(vec3(0.7, 0.82, 0.58), vec3(0.9, 0.9, 0.6), vHue); }`)
       .replace("#include <aomap_fragment>", `
         float sh = clamp(vShade * lobeK, 0.0, 1.0);
-        reflectedLight.indirectDiffuse *= mix(0.12, 1.0, sh * sh);
-        reflectedLight.directDiffuse *= mix(0.25, 1.0, sh);
+        // deep in the crown and under it the leaves are in their own shade: dark, a little blue-green
+        reflectedLight.indirectDiffuse *= mix(0.08, 1.0, sh * sh) * mix(vec3(0.8, 0.95, 0.9), vec3(1.0), sh);
+        reflectedLight.directDiffuse *= mix(0.12, 1.0, sh * sh);
         reflectedLight.indirectSpecular *= sh * 0.5;
         // light through the leaves: strongest looking toward the sun
         vec3 V = normalize(vViewPosition);
@@ -134,7 +150,7 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
 }
 
 function barkMaterial(map, nmap) {
-  return new THREE.MeshStandardMaterial({ map, normalMap: nmap, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, color: new THREE.Color(0.72, 0.7, 0.66) });
+  return new THREE.MeshStandardMaterial({ map, normalMap: nmap, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, color: new THREE.Color(0.5, 0.46, 0.42) });
 }
 
 // ---- far trees: hemi-octahedral impostors baked from the near model at load ----

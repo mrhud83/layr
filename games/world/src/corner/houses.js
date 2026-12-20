@@ -6,6 +6,7 @@
 // eaves and verges, a row of ridge tiles, and chimney stacks. All the houses share one draw
 // call per material.
 import * as THREE from "three";
+import { HEX_GLSL } from "./hex.js";
 import { loadSet } from "./ground.js";
 import { BAKE, BAKE_GLSL } from "./bake.js";
 
@@ -32,6 +33,11 @@ class Mesh {
   }
   /// the same quad wound the other way
   rquad(a, b, c, d, n, uvs, col) { this.quad(d, c, b, a, n, [uvs[3], uvs[2], uvs[1], uvs[0]], col); }
+  /// a quad wound to face its normal n, whichever order the corners come in
+  oquad(a, b, c, d, n, uvs, col) {
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+    if ((e1[1] * e2[2] - e1[2] * e2[1]) * n[0] + (e1[2] * e2[0] - e1[0] * e2[2]) * n[1] + (e1[0] * e2[1] - e1[1] * e2[0]) * n[2] >= 0) this.quad(a, b, c, d, n, uvs, col); else this.rquad(a, b, c, d, n, uvs, col);
+  }
   tri(a, b, c, n, uvs, col) {
     const e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2], e2x = c[0] - a[0], e2y = c[1] - a[1], e2z = c[2] - a[2];
     if ((e1y * e2z - e1z * e2y) * n[0] + (e1z * e2x - e1x * e2z) * n[1] + (e1x * e2y - e1y * e2x) * n[2] < 0) { [b, c] = [c, b]; uvs = [uvs[0], uvs[2], uvs[1]]; }
@@ -127,6 +133,13 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const [px, py] = s === 0 ? [r.c[0] + ux * (r.a + 0.6), r.c[1] + uy * (r.a + 0.6)] : s === 1 ? [r.c[0] - ux * (r.a + 0.6), r.c[1] - uy * (r.a + 0.6)] : s === 2 ? [r.c[0] + vx * (r.b + 0.6), r.c[1] + vy * (r.b + 0.6)] : [r.c[0] - vx * (r.b + 0.6), r.c[1] - vy * (r.b + 0.6)];
     return rects.findIndex((q, j) => j !== ri && Math.abs((px - q.c[0]) * q.u[0] + (py - q.c[1]) * q.u[1]) < q.a + 0.1 && Math.abs((px - q.c[0]) * -q.u[1] + (py - q.c[1]) * q.u[0]) < q.b + 0.1);
   };
+  // a row of narrow plots, each gable-on to the street, prints as a regular sawtooth: about half
+  // of them are turned to run their ridge along the street, so a row mixes eaves and gables
+  rects.forEach((r, i) => {
+    if (r.a < 1.45 * r.b || r.n > 1) return;
+    if (!(touches(i, 2) >= 0 || touches(i, 3) >= 0) || hash(r.w.g * 0.53 + i * 2.9) > 0.55) return;
+    rects[i] = { ...r, u: [-r.u[1], r.u[0]], a: r.b, b: r.a, turned: true };
+  });
   // each house's storeys and eave first, so a taller house can show its wall above a lower one
   const GF = 2.6, UF = 2.4;
   const plan = rects.map((r, hi) => {
@@ -135,7 +148,8 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const gs = cs.map(([x, y]) => hAt(x, y)), g0 = Math.min(...gs), gTop = Math.max(...gs);
     const kind = H(1) < 0.4 ? "jetty" : H(1) < 0.68 ? "frame" : H(1) < 0.86 ? "stone" : "cottage";
     const storeys = kind === "cottage" ? 1 : r.h > 8.5 || H(40) < 0.3 ? 3 : 2;
-    const eave = gTop + 0.35 + GF + UF * (storeys - 1) + (kind === "cottage" ? 0.6 : 0) + (H(41) - 0.5) * 0.5;
+    // houses built one by one: each its own eave, so a row never prints as a regular sawtooth
+    const eave = gTop + 0.35 + GF + UF * (storeys - 1) + (kind === "cottage" ? 0.6 : 0) + (H(41) - 0.5) * 1.3;
     return { H, seed, g0, gTop, kind, storeys, eave };
   });
 
@@ -157,13 +171,20 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const e1 = nrm(sub(b, a)), e2 = crs(n, e1), pu = (p) => [dot3(sub(p, a), e1) / tile + a[0] * 0.1, dot3(sub(p, a), e2) / tile + a[2] / tile];
     m.tri(a, b, c, n, [pu(a), pu(b), pu(c)], col);
   }
-  rects.forEach((r, hi) => {
+  rects.forEach((r0, hi) => {
     const { H, g0, gTop, kind, storeys, eave } = plan[hi];
-    const u = r.u, v = [-u[1], u[0]];
+    const u = r0.u, v = [-u[1], u[0]];
+    // inside its own footprint each house stands a little forward or back of its neighbours and
+    // is a little shallower, as houses rebuilt one at a time are (party walls drawn in full)
+    // (the depth runs across the line of neighbours: along v when they touch the ends, else along u)
+    const endNb = touches(hi, 0) >= 0 || touches(hi, 1) >= 0, sideNb = touches(hi, 2) >= 0 || touches(hi, 3) >= 0;
+    const ins = 0.2 + 0.6 * H(70), off = (H(71) - 0.5) * ins;
+    const r = sideNb && !endNb ? { ...r0, a: r0.a - ins / 2, c: [r0.c[0] + u[0] * off / 2, r0.c[1] + u[1] * off / 2] }
+      : { ...r0, b: r0.b - ins / 2, c: [r0.c[0] + v[0] * off / 2, r0.c[1] + v[1] * off / 2] };
     const base = g0 - 0.3, floor1 = gTop + 0.35 + GF;
     for (const m of Object.values(M)) m.cb = g0;
     const floors = []; for (let f = 1; f < storeys; f++) floors.push([floor1 + UF * (f - 1), f === storeys - 1 ? eave : floor1 + UF * f, f]);
-    const roofK = kind === "cottage" && H(2) < 0.07 ? "thatch" : H(3) < 0.97 ? "clay" : "slate";
+    const roofK = (kind === "cottage" && H(2) < 0.3) || H(2) < 0.03 ? "thatch" : H(3) < 0.9 ? "clay" : "slate";
     const tint = [0.86 + 0.22 * H(4), 0.84 + 0.2 * H(5), 0.8 + 0.18 * H(6), H(7)];   // a = dirt / age
     const limeTint = [[0.74, 0.7, 0.62], [0.69, 0.67, 0.63], [0.76, 0.7, 0.6], [0.66, 0.65, 0.62], [0.72, 0.68, 0.6]][Math.floor(H(8) * 5)];   // dirty grey-buff lime
     const pt = [limeTint[0] * tint[0], limeTint[1] * tint[1], limeTint[2] * tint[2], tint[3]];
@@ -259,8 +280,9 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       const out = 0.06, sgn = (x) => x * (1 + out / Math.max(r.a, r.b));
       if (party) {
         // a party wall: only the part standing above the lower neighbour shows
-        const ne = plan[nbr[side]].eave;
-        if (ne < eave - 0.2) face(upMat, upCol, s0, t0, s1, t1, ne - 0.3, eave, [], upTile, ot);
+        // a party wall: drawn in full, since the neighbour may stand forward, back or lower
+        face(lowMat, lowCol, s0, t0, s1, t1, base, zMid, [], lowTile, ot);
+        if (two) face(upMat, upCol, s0, t0, s1, t1, zMid, eave, [], upTile, ot);
         continue;
       }
       face(M.stone, st, sgn(s0), sgn(t0), sgn(s1), sgn(t1), base, gTop + 0.45, [], 3.5, ot);
@@ -355,54 +377,75 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       if (rm2 !== M.thatch) rm2.box(rp[0], rp[1], zr + 0.03, 0.12, rl, 0.06, u, v, 0.5, [rc[0] * 0.85, rc[1] * 0.8, rc[2] * 0.8, rc[3]]);
     }
 
-    // ---- roof: two thick slopes with eaves and verges overhanging, ridge tiles on top ----
+    // ---- roof: two thick slopes with eaves overhanging, ridge tiles on top. Each house its own
+    // pitch, sag and belly; a free end is gabled with verges, or hipped, fully or steeply ----
     const jetMax = jet && two ? jet : 0;
     const bF = r.b + (front === 1 ? jetMax : 0), bB = r.b + (front === -1 ? jetMax : 0);
-    const pitch = Math.tan(THREE.MathUtils.degToRad(45 + 10 * H(42) + (roofK === "thatch" ? 4 : 0)));
+    const pitch = Math.tan(THREE.MathUtils.degToRad((r.turned || r.b > 4.5 ? 32 + 10 * H(42) : 40 + 18 * H(42)) + (roofK === "thatch" ? 5 : 0)));
     const ridgeZ = eave + Math.min(bF, bB) * pitch;
     const ov = roofK === "thatch" ? 0.55 : 0.38, th = roofK === "thatch" ? 0.35 : 0.13;
-    // verges overhang only at free gable ends; between houses the roofs butt
-    const vgE = [nbr[1] >= 0 ? 0.02 : roofK === "thatch" ? 0.4 : 0.28, nbr[0] >= 0 ? 0.02 : roofK === "thatch" ? 0.4 : 0.28];   // at -a, +a
-    const vg = Math.max(...vgE), sA = -r.a - vgE[0], sB = r.a + vgE[1], sMid = (sA + sB) / 2, sHalf = (sB - sA) / 2;
-    const rOld = H(24), rDk = 0.72 + 0.36 * H(25), rm = M[roofK], rt = roofK === "clay" ? [(0.78 + 0.16 * H(20)) * rDk, (0.52 + 0.1 * H(21) + 0.07 * rOld) * rDk, (0.38 + 0.07 * H(21) + 0.07 * rOld) * rDk, Math.min(1, tint[3] * 0.6 + rOld * 0.6)] : roofK === "slate" ? [0.46 + 0.1 * H(22), 0.44 + 0.08 * H(22), 0.42 + 0.06 * H(23), tint[3]] : [0.44, 0.38, 0.29, tint[3]];   // old dark thatch
+    const freeE = [nbr[1] < 0, nbr[0] < 0];   // ends at -a, +a: between houses the roofs butt
+    const hipP = roofK === "thatch" ? 0.8 : roofK === "slate" ? 0.4 : 0.3;
+    const hipF = freeE.map((f, i) => (f && H(72 + i) < hipP ? 0.45 + 0.55 * H(74 + i) : 0));
+    const vgE = freeE.map((f, i) => (!f ? 0.02 : hipF[i] ? ov : roofK === "thatch" ? 0.4 : 0.28));
+    const sA = -r.a - vgE[0], sB = r.a + vgE[1], sMid = (sA + sB) / 2, sHalf = (sB - sA) / 2;
+    const runOf = (sd) => (sd === 1 ? bF : bB) + (nbr[sd === 1 ? 2 : 3] >= 0 ? 0.03 : ov);
+    const hipD = hipF.map((f) => f * Math.min(runOf(1), runOf(-1)) * 0.95);
+    const rsA = sA + hipD[0], rsB = sB - hipD[1];   // the ridge's ends
+    // old clay mostly dark rust-brown, some weathered to grey-brown; few bright
+    const rOld = H(24), rDk = 0.6 + 0.36 * H(25), rm = M[roofK];
+    const rt = roofK === "clay" ? (H(77) < 0.2 ? [0.6 * rDk + 0.12, 0.5 * rDk + 0.1, 0.43 * rDk + 0.09, Math.min(1, 0.5 + rOld * 0.5)]
+      : [(0.72 + 0.14 * H(20)) * rDk, (0.48 + 0.07 * H(21) + 0.05 * rOld) * rDk, (0.38 + 0.05 * H(21) + 0.06 * rOld) * rDk, Math.min(1, tint[3] * 0.5 + rOld * 0.7)])
+      : roofK === "slate" ? [0.36 + 0.08 * H(22), 0.34 + 0.06 * H(22), 0.32 + 0.05 * H(23), Math.max(0.5, tint[3])] : [0.44, 0.38, 0.29, tint[3]];   // old dark thatch
     const tileS = roofK === "clay" ? 4.0 : roofK === "slate" ? 6.0 : 2.5;   // so a clay tile is ~25 cm across, a slate ~23 cm
-    const sag = 0.06 + 0.1 * H(24);   // old ridges sag a little in the middle
+    const sag = 0.07 + 0.2 * H(24) * H(24) + 0.08 * rOld;   // old ridges sag in the middle
+    const belly = 0.04 + 0.1 * H(76) + (roofK === "thatch" ? 0.08 : 0);   // and the slopes dip between ridge and eave
     occBoxes.push({ c: r.c, u: r.u, a: r.a + 0.2, b: Math.max(bF, bB) + 0.3, eave, ridge: ridgeZ, alb: roofK === "clay" ? 0.3 : roofK === "slate" ? 0.18 : 0.25 });
+    const ns = 8, nf = 2, dz = th / Math.cos(Math.atan(pitch));
     for (const sd of [1, -1]) {
-      const bb = sd === 1 ? bF : bB, run = bb + (nbr[sd === 1 ? 2 : 3] >= 0 ? 0.03 : ov), drop = run * pitch;
-      const ns = 8;
+      const run = runOf(sd), drop = run * pitch, slopeL = Math.hypot(run, drop);
+      const nv = new THREE.Vector3(v[0] * sd * pitch, v[1] * sd * pitch, 1).normalize(), n = [nv.x, nv.y, nv.z], un = [-n[0], -n[1], -n[2]];
+      const sOf = (k, f) => { const q = k / ns; return (rsA + (rsB - rsA) * q) * (1 - f) + (sA + (sB - sA) * q) * f; };
+      const P = (k, f, low = 0) => { const q = k / ns, p = L(sOf(k, f), sd * run * f);
+        return [p[0], p[1], ridgeZ - drop * f - sag * Math.sin(Math.PI * q) * (1 - 0.7 * f) - belly * Math.sin(Math.PI * f) * Math.sin(Math.PI * q) - low]; };
+      const UV = (k, f) => [(sOf(k, f) + 9) / tileS, (1 - f) * slopeL / tileS];
+      const edge = [rt[0] * 0.7, rt[1] * 0.7, rt[2] * 0.7, rt[3]], en = [v[0] * sd, v[1] * sd, 0];
       for (let k = 0; k < ns; k++) {
-        const sa = sA + ((sB - sA) * k) / ns, sb = sA + ((sB - sA) * (k + 1)) / ns;
-        const sgA = sag * Math.sin(Math.PI * (k / ns)), sgB = sag * Math.sin(Math.PI * ((k + 1) / ns));
-        const rA = L(sa, 0), rB = L(sb, 0), eA = L(sa, sd * run), eB = L(sb, sd * run);
-        const zr = ridgeZ, ze = ridgeZ - drop;
-        const nrm = new THREE.Vector3(v[0] * sd * pitch, v[1] * sd * pitch, 1).normalize();
-        const n = [nrm.x, nrm.y, nrm.z], slopeL = Math.hypot(run, drop);
-        const u0 = (sa + 9) / tileS, u1 = (sb + 9) / tileS;
-        const top = (p, z) => [p[0], p[1], z];
-        // top surface (tiles run down the slope)
-        if (sd === 1) rm.rquad(top(eA, ze - sgA * 0.3), top(eB, ze - sgB * 0.3), top(rB, zr - sgB), top(rA, zr - sgA), n, [[u0, 0], [u1, 0], [u1, slopeL / tileS], [u0, slopeL / tileS]], rt);
-        else rm.rquad(top(eB, ze - sgB * 0.3), top(eA, ze - sgA * 0.3), top(rA, zr - sgA), top(rB, zr - sgB), n, [[u1, 0], [u0, 0], [u0, slopeL / tileS], [u1, slopeL / tileS]], rt);
-        // underside (seen under the eaves): boarding
-        const un = [-n[0], -n[1], -n[2]];
-        const dn = (p, z) => [p[0], p[1], z - th / Math.cos(Math.atan(pitch))];
-        if (sd === 1) M.oak.rquad(dn(rA, zr - sgA), dn(rB, zr - sgB), dn(eB, ze - sgB * 0.3), dn(eA, ze - sgA * 0.3), un, [[u0, 0], [u1, 0], [u1, slopeL], [u0, slopeL]], [0.5, 0.45, 0.4, 1]);
-        else M.oak.rquad(dn(rB, zr - sgB), dn(rA, zr - sgA), dn(eA, ze - sgA * 0.3), dn(eB, ze - sgB * 0.3), un, [[u1, 0], [u0, 0], [u0, slopeL], [u1, slopeL]], [0.5, 0.45, 0.4, 1]);
+        for (let j = 0; j < nf; j++) {
+          const f0 = j / nf, f1 = (j + 1) / nf;
+          rm.oquad(P(k, f1), P(k + 1, f1), P(k + 1, f0), P(k, f0), n, [UV(k, f1), UV(k + 1, f1), UV(k + 1, f0), UV(k, f0)], rt);
+          // underside (seen under the eaves): boarding
+          M.oak.oquad(P(k, f0, dz), P(k + 1, f0, dz), P(k + 1, f1, dz), P(k, f1, dz), un, [[k, f0 * slopeL], [k + 1, f0 * slopeL], [k + 1, f1 * slopeL], [k, f1 * slopeL]], [0.5, 0.45, 0.4, 1]);
+        }
         // eave edge: the thickness of the roof
-        const en = [v[0] * sd, v[1] * sd, 0];
-        if (sd === 1) rm.rquad(dn(eA, ze - sgA * 0.3), dn(eB, ze - sgB * 0.3), top(eB, ze - sgB * 0.3), top(eA, ze - sgA * 0.3), en, [[u0, 0], [u1, 0], [u1, th / tileS], [u0, th / tileS]], [rt[0] * 0.7, rt[1] * 0.7, rt[2] * 0.7, rt[3]]);
-        else rm.rquad(dn(eB, ze - sgB * 0.3), dn(eA, ze - sgA * 0.3), top(eA, ze - sgA * 0.3), top(eB, ze - sgB * 0.3), en, [[u1, 0], [u0, 0], [u0, th / tileS], [u1, th / tileS]], [rt[0] * 0.7, rt[1] * 0.7, rt[2] * 0.7, rt[3]]);
+        const e0 = UV(k, 1)[0], e1 = UV(k + 1, 1)[0];
+        rm.oquad(P(k, 1, dz), P(k + 1, 1, dz), P(k + 1, 1), P(k, 1), en, [[e0, 0], [e1, 0], [e1, th / tileS], [e0, th / tileS]], edge);
       }
-      // verges: the slope's end faces
-      for (const e of [-1, 1]) {
-        const s = e < 0 ? sA : sB, R0 = L(s, 0), E0 = L(s, sd * run), zr = ridgeZ, ze = ridgeZ - drop, d = th / Math.cos(Math.atan(pitch));
-        const n = [u[0] * e, u[1] * e, 0];
-        const a = [R0[0], R0[1], zr], b = [E0[0], E0[1], ze], c = [E0[0], E0[1], ze - d], dd = [R0[0], R0[1], zr - d];
-        if (e * sd > 0) M.oak.quad(dd, c, b, a, n, [[0, 0], [run, 0], [run, 0.2], [0, 0.2]], ot); else M.oak.quad(a, b, c, dd, n, [[0, 0], [run, 0], [run, 0.2], [0, 0.2]], ot);
+      // verges: the slope's end faces at gabled ends
+      for (const [i, e] of [[0, -1], [1, 1]]) if (!hipF[i]) {
+        const k = i ? ns : 0, nn = [u[0] * e, u[1] * e, 0];
+        for (let j = 0; j < nf; j++) { const f0 = j / nf, f1 = (j + 1) / nf;
+          M.oak.oquad(P(k, f0), P(k, f1), P(k, f1, dz), P(k, f0, dz), nn, [[f0 * run, 0], [f1 * run, 0], [f1 * run, 0.2], [f0 * run, 0.2]], ot); }
+      }
+    }
+    // hipped ends: a sloped triangle from the eaves up to the shortened ridge, and its edge
+    for (const [i, e] of [[0, -1], [1, 1]]) if (hipF[i]) {
+      const s0 = i ? sB : sA, sR = i ? rsB : rsA, rF = runOf(1), rB2 = runOf(-1);
+      const a = [...L(s0, rF), ridgeZ - rF * pitch], b = [...L(s0, -rB2), ridgeZ - rB2 * pitch], c = [...L(sR, 0), ridgeZ];
+      ta(rm, a, b, c, [u[0] * e, u[1] * e, 0.8], rt, tileS);
+      const lo = (p) => [p[0], p[1], p[2] - dz];
+      rm.oquad(lo(a), lo(b), b, a, [u[0] * e, u[1] * e, 0], [[0, 0], [(rF + rB2) / tileS, 0], [(rF + rB2) / tileS, th / tileS], [0, th / tileS]], [rt[0] * 0.7, rt[1] * 0.7, rt[2] * 0.7, rt[3]]);
+      // a row of hip tiles down each hip line
+      for (const q of [a, b]) {
+        const nh = 5;
+        for (let k = 0; k < nh; k++) { const f = (k + 0.5) / nh, x = c[0] + (q[0] - c[0]) * f, y = c[1] + (q[1] - c[1]) * f, z = c[2] + (q[2] - c[2]) * f;
+          const dx = q[0] - c[0], dy = q[1] - c[1], dl = Math.hypot(dx, dy) || 1;
+          if (roofK !== "thatch") M[roofK].box(x, y, z + 0.03, dl / nh / 2 + 0.02, 0.1, 0.06, [dx / dl, dy / dl], [-dy / dl, dx / dl], 0.5, [rt[0] * 0.8, rt[1] * 0.76, rt[2] * 0.76, rt[3]]); }
       }
     }
     // gable ends (plaster or stone triangles up to the ridge)
     for (const e of [-1, 1]) {
+      if (hipF[e === 1 ? 1 : 0]) continue;
       const s = e * r.a, A = L(s, -bB), B = L(s, bF), C = L(s, 0);
       const gm = kind === "stone" ? M.stone : M.plaster, gc = gm === M.stone ? st : pt, gt = gm === M.stone ? 3.5 : 2.0;
       const n = [u[0] * e, u[1] * e, 0];
@@ -432,11 +475,13 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     }
     // ridge: a row of half-round tiles
     if (roofK !== "thatch") {
-      const nr = Math.max(4, Math.round((2 * sHalf) / 0.4));
+      const rl = rsB - rsA, nr = Math.max(3, Math.round(rl / 0.4));
       for (let k = 0; k < nr; k++) {
-        const s = sA + (2 * sHalf * (k + 0.5)) / nr, sg = sag * Math.sin(Math.PI * ((k + 0.5) / nr));
+        const s = rsA + (rl * (k + 0.5)) / nr, sg = sag * Math.sin(Math.PI * ((k + 0.5) / nr)), tk = 0.7 + 0.35 * hash(s * 2.3 + hi * 1.7);
         const P = L(s, 0);
-        M[roofK === "clay" ? "clay" : "slate"].box(P[0], P[1], ridgeZ - sg + 0.04, sHalf / nr + 0.01, 0.14, 0.07, u, v, 0.5, [rt[0] * 0.85, rt[1] * 0.8, rt[2] * 0.8, rt[3]]);
+        // each ridge tile its own firing; now and then one lifted or gone
+        if (hash(s * 5.1 + hi) < 0.04) continue;
+        M[roofK === "clay" ? "clay" : "slate"].box(P[0], P[1], ridgeZ - sg + 0.04 + (hash(s + hi * 3.3) - 0.5) * 0.04, rl / nr / 2 + 0.01, 0.14, 0.07, u, v, 0.5, [rt[0] * 0.85 * tk, rt[1] * 0.8 * tk, rt[2] * 0.8 * tk, rt[3]]);
       }
       // the eave course: a row of tile ends standing up along the eaves, so the tiling has
       // real relief where the eye catches the edge
@@ -446,7 +491,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
         const ne = Math.max(3, Math.round((2 * sHalf) / 0.26));
         for (let k = 0; k < ne; k++) {
           const s = sA + (2 * sHalf * (k + 0.5)) / ne, P = L(s, sd * (run - 0.06));
-          M.clay.box(P[0], P[1], ze + 0.035 + (hash(s * 3.1 + hi) - 0.5) * 0.02, sHalf / ne * 0.82, 0.07, 0.04, u, v, 0.4, [rt[0] * (0.8 + 0.25 * hash(s + hi * 2.1)), rt[1] * 0.85, rt[2] * 0.85, rt[3]]);
+          M.clay.box(P[0], P[1], ze - 0.3 * sag * Math.sin(Math.PI * (k + 0.5) / ne) + 0.035 + (hash(s * 3.1 + hi) - 0.5) * 0.02, sHalf / ne * 0.82, 0.07, 0.04, u, v, 0.4, [rt[0] * (0.8 + 0.25 * hash(s + hi * 2.1)), rt[1] * 0.85, rt[2] * 0.85, rt[3]]);
         }
       }
     } else {
@@ -968,6 +1013,8 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   const farUnits = [];
   far.forEach((w, fi) => {
     let r = rectOf(w, roofOf.get(w.g)); if (r.b > r.a) r = { ...r, u: [-r.u[1], r.u[0]], a: r.b, b: r.a };
+    // as near: about half the narrow plots turn their ridge along the street, so rows never saw-tooth
+    if (r.a < 7 && r.a > 1.45 * r.b && hash(fi * 3.7 + 0.2) < 0.5) r = { ...r, u: [-r.u[1], r.u[0]], a: r.b, b: r.a, turned: true };
     const n = r.a > 7 ? Math.max(2, Math.round((2 * r.a) / (6 + 2 * hash(fi * 1.3)))) : 1;
     const deep = r.b > 6;   // deep plans become cross-ranges: gable to the front, half the depth each
     for (let k = 0; k < n; k++) {
@@ -983,12 +1030,12 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const gs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => hAt(...L(i * r.a, j * r.b, 0).slice(0, 2)));
     const g0 = Math.min(...gs) - 0.3, gT = Math.max(...gs);
     for (const m of Object.values(M)) m.cb = g0 + 0.3;
-    const eave = gT + 3.0 + 2.4 * (H(1) < 0.35 ? 2 : 1) + (H(2) - 0.5) * 0.6;
-    // big footprints (halls, later blocks) get a lower roof so they do not tower over the town
-    const pitch = Math.tan((47 + 8 * H(3)) * Math.PI / 180), ridge = eave + r.b * pitch;
+    const eave = gT + 3.0 + 2.4 * (H(1) < 0.35 ? 2 : 1) + (H(2) - 0.5) * 1.4;
+    // big footprints (halls, later blocks) and turned ones get a lower roof so they do not tower
+    const pitch = Math.tan(((r.turned || r.b > 4.5) ? 30 + 10 * H(3) : 40 + 18 * H(3)) * Math.PI / 180), ridge = eave + r.b * pitch;
     // further off, walls and roofs a shade darker and cooler than the near houses
     const wm = H(4) < 0.4 ? M.stone : M.plaster, wc = wm === M.stone ? [0.62, 0.6, 0.56, 0.5 + 0.5 * H(5)] : [[0.6, 0.56, 0.5], [0.55, 0.53, 0.5], [0.62, 0.57, 0.49]][Math.floor(H(6) * 3)].concat(0.5 + 0.5 * H(5));
-    const rk = H(7) < 0.9 ? M.clay : M.slate, rc = rk === M.clay ? [0.92 + 0.2 * H(8), 0.52 + 0.12 * H(8), 0.38 + 0.08 * H(8), 0.4 + 0.6 * H(9)] : [0.48, 0.45, 0.42, H(9)];
+    const rk = H(7) < 0.9 ? M.clay : M.slate, fd = 0.6 + 0.36 * H(12), rc = rk === M.clay ? (H(13) < 0.2 ? [0.6 * fd + 0.12, 0.5 * fd + 0.1, 0.43 * fd + 0.09, 0.5 + 0.5 * H(9)] : [(0.74 + 0.14 * H(8)) * fd, (0.48 + 0.08 * H(8)) * fd, (0.38 + 0.06 * H(8)) * fd, 0.4 + 0.6 * H(9)]) : [0.38, 0.36, 0.34, H(9)];
     const tl = wm === M.stone ? 3.5 : 2.0;
     const C = [L(-r.a, -r.b, 0), L(r.a, -r.b, 0), L(r.a, r.b, 0), L(-r.a, r.b, 0)];
     for (let k = 0; k < 4; k++) {
@@ -1050,7 +1097,10 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           // the courses: each row of slates laps the one below, a dark shadow line at its foot,
           // the butts staggered, odd slates slipped or missing
           { float cv = fract(vMapUv.y * 22.0), cu = fract(vMapUv.x * 26.0 + 0.5 * mod(cell.y, 2.0));
-            diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(0.0, 0.16, cv)) * mix(0.75, 1.0, smoothstep(0.0, 0.05, min(cu, 1.0 - cu)));
+            // the course lines fade to their mean once a course is under a few pixels, so the far
+            // roof never shimmers into a printed grid
+            float cf = 1.0 - smoothstep(0.12, 0.45, max(fwidth(vMapUv.y * 22.0), fwidth(vMapUv.x * 26.0)));
+            diffuseColor.rgb *= mix(0.86, mix(0.5, 1.0, smoothstep(0.0, 0.16, cv)) * mix(0.75, 1.0, smoothstep(0.0, 0.05, min(cu, 1.0 - cu))), cf);
             diffuseColor.rgb *= mix(1.0, 0.35, step(0.985, th));
             // rust-brown and green weathering streaks down the fall line
             float fl = n3(vec3(vMapUv.x * 9.0, vMapUv.y * 0.6, 3.0));
@@ -1077,7 +1127,12 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           float lum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum) * ${name === "clay" ? "vec3(1.32, 0.9, 0.58)" : "vec3(1.08, 0.97, 0.86)"}, ${name === "clay" ? "0.2" : "0.2"});
           float streak = smoothstep(0.45, 0.85, n3(vec3(vWp.x * 2.6, vWp.y * 0.25, vWp.z * 2.6)));
-          diffuseColor.rgb *= 1.0 - streak * (0.22 + 0.2 * age);` : ""}
+          diffuseColor.rgb *= 1.0 - streak * (0.3 + 0.25 * age);
+          ${name === "clay" ? `
+          // slipped and missing tiles: a dark gap under a lifted tile, here and there in clusters
+          { vec2 tc = floor(vMapUv * vec2(16.0, 8.5)); float sl = fract(sin(dot(tc, vec2(41.3, 17.7))) * 9431.7);
+            float cl = smoothstep(0.55, 0.8, n3(vWp * 0.5 + 5.0));
+            diffuseColor.rgb *= mix(1.0, 0.3, step(0.993 - 0.03 * cl * age, sl) * smoothstep(0.1, 0.5, fract(vMapUv.y * 8.5))); }` : ""}` : ""}
           ${name === "stone" || name === "plaster" ? `
           // damp rising from the ground: dark, a little green, ragged; moss at the very foot
           { float hb = vWp.y - vBase, dn = n3(vWp * vec3(2.3, 0.0, 2.3)) * 0.5 + n3(vWp * 7.0) * 0.2;
@@ -1098,7 +1153,10 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           // soot from the chimneys, darkest just round and below each stack
           { float so = 0.0;
             for (int i = 0; i < 48; i++) { if (i >= uChimN) break; vec3 d = vWp - uChim[i]; d.y = min(0.0, d.y * 0.6);
-              so += exp(-dot(d.xz, d.xz) / 1.6 - d.y * d.y / 4.0) * step(vWp.y, uChim[i].y + 2.0); }
+              so += exp(-dot(d.xz, d.xz) / 1.6 - d.y * d.y / 4.0) * step(vWp.y, uChim[i].y + 2.0);
+              // and a dark tongue of soot and wet washed down the slope below the stack
+              if (vWn.y > 0.3) { vec2 nh = normalize(vWn.xz + 1e-4); vec3 e = vWp - uChim[i]; float al = dot(e.xz, nh); vec2 pp = e.xz - nh * al;
+                so += 0.8 * exp(-dot(pp, pp) / (0.1 + 0.06 * max(al, 0.0))) * smoothstep(-0.5, 0.3, al) * exp(-max(al, 0.0) / 3.5) * step(vWp.y, uChim[i].y + 0.6) * (0.6 + 0.6 * n3(vec3(pp.x * 5.0, al * 0.6, pp.y * 5.0))); } }
             diffuseColor.rgb *= 1.0 - clamp(so, 0.0, 1.0) * 0.6 * (0.7 + 0.3 * n3(vWp * 4.0)); }` : ""}
           ${name === "stone" || name === "plaster" || name === "oak" ? `
           // rain streaks down the walls, grime low down
@@ -1107,7 +1165,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.68, 0.6), smoothstep(0.55, 0.85, n3(vWp * 0.45 + 9.0)) * 0.5 * age);` : ""}
           // aged and grimed: nothing clean or bright; colour dulled toward a dusty brown
           { float gl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(gl) * vec3(1.06, 0.98, 0.86), ${name === "plaster" ? "0.45" : name === "clay" ? "0.26" : "0.2"}) * ${name === "plaster" ? "0.74" : name === "clay" ? "0.74" : name === "stone" ? "0.85" : "0.9"}; }`)
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(gl) * vec3(1.06, 0.98, 0.86), ${name === "plaster" ? "0.45" : name === "clay" ? "0.4" : "0.2"}) * ${name === "plaster" ? "0.74" : name === "clay" ? "0.72" : name === "stone" ? "0.85" : "0.9"}; }`)
         .replace(/float damp = .*?\n/, "")
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
           ${name === "clay" || name === "thatch" || name === "stone" || name === "plaster" ? "roughnessFactor = max(roughnessFactor, 0.86);" : name === "slate" ? "roughnessFactor = max(roughnessFactor, 0.74);" : ""}`)
@@ -1125,6 +1183,21 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           normal = normalize(mix(normal, nonPerturbedNormal, smoothstep(14.0, 70.0, length(vViewPosition)) * 0.65));
           ${name === "clay" || name === "slate" || name === "thatch" ? "normal = normalize(normal + 0.07 * (viewMatrix * vec4(n3(vWp * 0.55) - 0.5, 0.0, n3(vWp * 0.55 + 7.0) - 0.5, 0.0)).xyz);" : ""}`);
     };
+    // hex-tiled photo (hex.js) so no wall, roof or board prints its repeat: plaster turned any
+    // way, rubble only half turns (its courses stay level), tiles and slates shifted whole tiles
+    // only so the courses still run true, boards and thatch shifted along their grain
+    const HX = { plaster: [1, "0.0, 0.0", 0.8], stone: [-1, "0.0, 0.0", 0.8], clay: [0, "16.0, 8.5", 0.6], slate: [0, "26.0, 22.0", 0.6], oak: [0, "0.0, 0.0", 0.7], thatch: [0, "0.0, 0.0", 0.8] }[name];
+    if (HX) {
+      const prev = m.onBeforeCompile;
+      m.onBeforeCompile = (s) => {
+        prev(s);
+        s.fragmentShader = s.fragmentShader
+          .replace("#include <common>", "#include <common>\n" + HEX_GLSL)
+          .replace("#include <map_fragment>", `HX hxm = hxSetup(vMapUv, ${HX[0].toFixed(1)}, vec2(${HX[1]}), ${HX[2]});\n` + THREE.ShaderChunk.map_fragment.replace("texture2D( map, vMapUv )", "hxTex( map, hxm )"))
+          .replace("#include <roughnessmap_fragment>", THREE.ShaderChunk.roughnessmap_fragment.replace("texture2D( roughnessMap, vRoughnessMapUv )", "hxTex( roughnessMap, hxm )"))
+          .replace("#include <normal_fragment_maps>", THREE.ShaderChunk.normal_fragment_maps.replaceAll("texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0", "hxNorm( normalMap, hxm )"));
+      };
+    }
     m.customProgramCacheKey = () => "house-" + name;
     return m;
   };

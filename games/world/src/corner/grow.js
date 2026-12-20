@@ -37,7 +37,7 @@ function bend(a, b, sag, rnd, segs = 4) {
   const pts = [];
   for (let i = 0; i <= segs; i++) {
     const t = i / segs, k = Math.sin(t * Math.PI);
-    pts.push([a[0] + (b[0] - a[0]) * t + (rnd() - 0.5) * 0.15 * k, a[1] + (b[1] - a[1]) * t + sag * k + (rnd() - 0.5) * 0.1 * k, a[2] + (b[2] - a[2]) * t + (rnd() - 0.5) * 0.15 * k]);
+    pts.push([a[0] + (b[0] - a[0]) * t + (rnd() - 0.5) * 0.4 * k, a[1] + (b[1] - a[1]) * t + sag * k + (rnd() - 0.5) * 0.1 * k, a[2] + (b[2] - a[2]) * t + (rnd() - 0.5) * 0.4 * k]);
   }
   return pts;
 }
@@ -51,25 +51,34 @@ export function growBroadleaf(seed, { cards = 1 } = {}) {
   const limbs = [], lobes = [];
   const nL = 5 + Math.floor(rnd() * 2), a0 = rnd() * 6.28;
   for (let i = 0; i < nL; i++) {
-    const az = a0 + (i / nL) * 6.283 + (rnd() - 0.5) * 0.6, el = (32 + rnd() * 30) * Math.PI / 180, len = 3.0 + rnd() * 1.6;
+    // main limbs rise steeply and spread, each a little crooked; the crown is a full dome of
+    // lobes along and round them, not a ring of tufts at the limb ends
+    const az = a0 + (i / nL) * 6.283 + (rnd() - 0.5) * 0.6, el = (42 + rnd() * 26) * Math.PI / 180, len = 3.2 + rnd() * 1.6;
     const s = [top[0] * (0.8 + 0.2 * rnd()), fork - 0.3 + rnd() * 0.6, top[2] * (0.8 + 0.2 * rnd())];
     const e = [s[0] + Math.cos(az) * Math.cos(el) * len, s[1] + Math.sin(el) * len, s[2] + Math.sin(az) * Math.cos(el) * len];
     limbs.push({ s, e, r0: 0.17, r1: 0.06, main: true });
-    lobes.push({ c: [e[0] * 1.05, e[1] + 0.9, e[2] * 1.05], r: 1.7 + rnd() * 0.6 });
-    // side limbs off the main one
-    for (let j = 0; j < 2; j++) {
-      const t = 0.45 + rnd() * 0.35, m = [s[0] + (e[0] - s[0]) * t, s[1] + (e[1] - s[1]) * t, s[2] + (e[2] - s[2]) * t];
-      const az2 = az + (j ? 1 : -1) * (0.6 + rnd() * 0.5), el2 = el + (rnd() - 0.3) * 0.5, l2 = 1.6 + rnd() * 1.2;
+    lobes.push({ c: [e[0] * 1.05, e[1] + 0.8, e[2] * 1.05], r: 2.0 + rnd() * 0.6 });
+    lobes.push({ c: [s[0] + (e[0] - s[0]) * 0.55, s[1] + (e[1] - s[1]) * 0.55 + 0.9, s[2] + (e[2] - s[2]) * 0.55], r: 1.7 + rnd() * 0.4 });
+    // side limbs off the main one, and twigs off those
+    for (let j = 0; j < 3; j++) {
+      const t = 0.35 + rnd() * 0.45, m = [s[0] + (e[0] - s[0]) * t, s[1] + (e[1] - s[1]) * t, s[2] + (e[2] - s[2]) * t];
+      const az2 = az + (j === 2 ? (rnd() - 0.5) * 0.6 : (j ? 1 : -1) * (0.6 + rnd() * 0.6)), el2 = el + (rnd() - 0.4) * 0.6, l2 = 1.6 + rnd() * 1.4;
       const e2 = [m[0] + Math.cos(az2) * Math.cos(el2) * l2, m[1] + Math.sin(el2) * l2, m[2] + Math.sin(az2) * Math.cos(el2) * l2];
       limbs.push({ s: m, e: e2, r0: 0.075, r1: 0.025 });
-      lobes.push({ c: [e2[0], e2[1] + 0.5, e2[2]], r: 1.2 + rnd() * 0.5 });
+      lobes.push({ c: [e2[0], e2[1] + 0.4, e2[2]], r: 1.3 + rnd() * 0.5 });
+      for (let q = 0; q < 2; q++) {
+        const t3 = 0.4 + rnd() * 0.5, m3 = [m[0] + (e2[0] - m[0]) * t3, m[1] + (e2[1] - m[1]) * t3, m[2] + (e2[2] - m[2]) * t3];
+        const e3 = [m3[0] + (rnd() - 0.5) * 1.6, m3[1] + 0.3 + rnd() * 0.8, m3[2] + (rnd() - 0.5) * 1.6];
+        limbs.push({ s: m3, e: e3, r0: 0.03, r1: 0.012, twig: true });
+      }
     }
   }
   // a leader up the middle and the crown's top
   const lead = [lean[0] * 1.4, H0 - 2.6, lean[1] * 1.4];
   limbs.push({ s: top, e: lead, r0: 0.16, r1: 0.05, main: true });
-  lobes.push({ c: [lead[0], lead[1] + 0.6, lead[2]], r: 2.0 + rnd() * 0.4 });
-  lobes.push({ c: [lead[0] * 0.5, fork + 2.8, lead[2] * 0.5], r: 2.2 });   // filling the middle
+  lobes.push({ c: [lead[0], lead[1] + 0.6, lead[2]], r: 2.2 + rnd() * 0.4 });
+  lobes.push({ c: [lead[0] * 0.5, fork + 2.8, lead[2] * 0.5], r: 2.4 });   // filling the middle
+  lobes.push({ c: [lead[0] * 0.7, fork + 4.2, lead[2] * 0.7], r: 2.3 });
   // the crown's overall extent, for bent normals and shade
   const bb = new THREE.Box3();
   for (const l of lobes) { bb.expandByPoint(new THREE.Vector3(l.c[0] - l.r, l.c[1] - l.r, l.c[2] - l.r)); bb.expandByPoint(new THREE.Vector3(l.c[0] + l.r, l.c[1] + l.r, l.c[2] + l.r)); }
@@ -85,7 +94,7 @@ export function growBroadleaf(seed, { cards = 1 } = {}) {
     if (!lod) tube(o, [[0, -0.3, 0], [0, 0.25, 0]], 0.55, 0.36, sides, 1.6);
     for (const l of limbs) {
       if (lod && !l.main) continue;
-      tube(o, bend(l.s, l.e, l.main ? 0.25 : 0.15, rnd, lod ? 2 : l.main ? 4 : 3), l.r0, l.r1, l.main ? sides : Math.max(4, sides - 3), 1.6);
+      tube(o, bend(l.s, l.e, l.main ? 0.4 : l.twig ? 0.1 : 0.25, rnd, lod ? 2 : l.main ? 5 : 3), l.r0, l.r1, l.main ? sides : l.twig ? 3 : Math.max(4, sides - 3), 1.6);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(o.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(o.n, 3));
@@ -93,18 +102,19 @@ export function growBroadleaf(seed, { cards = 1 } = {}) {
     return g;
   };
   const leaves = (lod) => {
-    const P = [], N = [], UV = [], T = [], COL = [], I = [];
+    const P = [], N = [], UV = [], T = [], COL = [], I = [], CR = [];
     const r2 = rng(seed * 31 + lod * 977 + 5);
     const tmp = new THREE.Vector3(), nrm = new THREE.Vector3(), rt = new THREE.Vector3(), up = new THREE.Vector3();
     for (const [li, L] of lobes.entries()) {
-      const cnt = Math.round((lod ? 22 : 58) * cards * (L.r / 1.8) ** 2);
+      // many small sprays rather than a few big sheets, so no single card reads as a plane
+      const cnt = Math.round((lod ? 22 : 78) * cards * (L.r / 1.8) ** 2);
       const ph = r2();
       for (let k = 0; k < cnt; k++) {
         // a point in the lobe, most of them near its skin
         const z = r2() * 2 - 1, th = r2() * 6.2832, sx = Math.sqrt(1 - z * z);
         const d = new THREE.Vector3(sx * Math.cos(th), z, sx * Math.sin(th));
         if (d.y < -0.4 && r2() < 0.5) d.y *= 0.5;   // flatter underside
-        const depth = 1 - 0.55 * r2() ** 1.6;
+        const depth = 1 - 0.7 * r2() ** 1.4;
         const p = new THREE.Vector3(L.c[0], L.c[1], L.c[2]).addScaledVector(d, L.r * depth);
         p.y = (p.y - C.y) * sy + C.y;
         nrm.copy(d).addScaledVector(tmp.set(r2() - 0.5, r2() - 0.5, r2() - 0.5), 0.9).normalize();
@@ -112,7 +122,7 @@ export function growBroadleaf(seed, { cards = 1 } = {}) {
         up.crossVectors(nrm, rt).normalize();
         const spin = r2() * 6.2832, c = Math.cos(spin), s = Math.sin(spin);
         const ax = rt.clone().multiplyScalar(c).addScaledVector(up, s), ay = up.clone().multiplyScalar(c).addScaledVector(rt, -s);
-        const size = (lod ? 1.9 : 1.35) * (0.8 + 0.4 * r2()) * 0.5;
+        const size = (lod ? 1.6 : 0.95) * (0.75 + 0.5 * r2()) * 0.5;
         // shade: outer and upper parts of the crown lit, the inside and underside dark
         const q = new THREE.Vector3((p.x - crown.c[0]) / crown.r[0], (p.y - crown.c[1]) / crown.r[1], (p.z - crown.c[2]) / crown.r[2]);
         const shade = Math.max(0.05, Math.min(1, 0.1 + 0.55 * Math.min(1, q.length()) ** 1.5 + 0.45 * (depth - 0.45) / 0.55 + 0.2 * q.y));
@@ -123,6 +133,7 @@ export function growBroadleaf(seed, { cards = 1 } = {}) {
           N.push(nrm.x, nrm.y, nrm.z); T.push(ax.x, ax.y, ax.z, 1);
           UV.push(cu + (i < 0 ? m : 0.25 - m), cv + (j < 0 ? m : 0.25 - m));
           COL.push(shade, Math.min(1, 0.4 + 0.6 * Math.hypot(p.x, p.z) / 4.5), (ph + li * 0.13) % 1, 1);
+          CR.push(i * size, j * size, spin);   // the corner, for turning the card partly to the eye
         }
         I.push(b, b + 1, b + 2, b, b + 2, b + 3);
       }
@@ -130,7 +141,7 @@ export function growBroadleaf(seed, { cards = 1 } = {}) {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute("tangent", new THREE.Float32BufferAttribute(T, 4));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(COL, 4)); g.setIndex(I); g.computeBoundingSphere();
+    g.setAttribute("color", new THREE.Float32BufferAttribute(COL, 4)); g.setAttribute("aCorner", new THREE.Float32BufferAttribute(CR, 3)); g.setIndex(I); g.computeBoundingSphere();
     return g;
   };
   const named = (g, name) => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()); m.material.name = name; return m; };

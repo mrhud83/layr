@@ -4,6 +4,7 @@
 // under trees.
 import * as THREE from "three";
 import { BAKE, BAKE_GLSL } from "./bake.js";
+import { HEX_GLSL } from "./hex.js";
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
@@ -154,11 +155,17 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
           return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
         // a photo tile sampled twice at different turns and sizes, blended by slow noise: no visible repeat
         struct G { vec3 c; vec3 n; float r; float ao; float h; };
+        // now hex-tiled (hex.js): three copies shifted and turned at random per cell, so the
+        // photo's repeat never lines up; and the same photo at three times the size laid over it
+        // as a soft modulation, so no single size of feature repeats either
+        ${HEX_GLSL}
         G layer(sampler2D C, sampler2D Nn, sampler2D A, vec2 w, float size, float k){
-          G g; vec2 uv = w / size, uv2 = rot(w, 1.7) / (size * 1.37) + 0.31;
-          g.c = mix(texture2D(C, uv).rgb, texture2D(C, uv2).rgb, k);
-          g.n = mix(texture2D(Nn, uv).xyz, texture2D(Nn, uv2).xyz, k) * 2.0 - 1.0;
-          vec3 a = mix(texture2D(A, uv).rgb, texture2D(A, uv2).rgb, k); g.ao = a.r; g.r = a.g; g.h = a.b; return g; }`)
+          G g; HX h = hxSetup(w / size, 1.0, vec2(0.0), 0.9);
+          g.c = hxTex(C, h).rgb;
+          vec3 c2 = texture(C, rot(w, 1.7) / (size * 3.3) + 0.31).rgb, cm = textureLod(C, vec2(0.5), 12.0).rgb;
+          g.c *= mix(vec3(1.0), clamp(c2 / max(cm, vec3(0.04)), 0.4, 1.8), 0.4);
+          g.n = hxNorm(Nn, h);
+          vec3 a = hxTex(A, h).rgb; g.ao = a.r; g.r = a.g; g.h = a.b; return g; }`)
       .replace("#include <map_fragment>", `
         vec2 muv = vec2(vW.x + uR, vW.y + uR) / (2.0 * uR);
         vec4 mA = texture2D(tMaskA, muv), mB = texture2D(tMaskB, muv);
@@ -360,24 +367,27 @@ function farGround({ R, farR, hAt, farLines, grass, path, phone }) {
       float fn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5), b = fract(sin(dot(i + vec2(1, 0), vec2(127.1, 311.7))) * 43758.5);
         float c = fract(sin(dot(i + vec2(0, 1), vec2(127.1, 311.7))) * 43758.5), d = fract(sin(dot(i + vec2(1, 1), vec2(127.1, 311.7))) * 43758.5);
-        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }`)
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
+      ${HEX_GLSL}`)
       .replace("#include <map_fragment>", `
       if (abs(vW2.x) < uIn && abs(vW2.y) < uIn) discard;
-      vec3 gc = mix(texture2D(map, vW2 / 7.5).rgb, texture2D(map, vW2 / 23.0 + 0.3).rgb, 0.5);
+      vec3 gc = mix(hxTex(map, hxSetup(vW2 / 7.5, 1.0, vec2(0.0), 0.8)).rgb, hxTex(map, hxSetup(vW2 / 23.0 + 0.3, 1.0, vec2(0.0), 0.8)).rgb, 0.5);
       gc = mix(vec3(dot(gc, vec3(0.3, 0.59, 0.11))), gc, 0.5) * vec3(0.95, 0.93, 0.74) * 0.8;   // muted olive-brown
       gc *= 0.8 + 0.4 * (fn(vW2 / 37.0) * 0.6 + fn(vW2 / 9.0) * 0.4);
       // fields in strips: each its own crop or plough, set at its own angle, hedged round
-      { vec2 fq = mat2(0.95, -0.31, 0.31, 0.95) * vW2; vec2 fs = vec2(64.0, 42.0); vec2 fc = floor(fq / fs); vec2 fl = fract(fq / fs);
+      // (the grid warped and turned region by region, so fields are never a printed checkerboard)
+      { float ra = fn(floor(vW2 / 210.0) + 3.0) * 1.2 - 0.6; vec2 wv = vW2 + vec2(fn(vW2 / 95.0) - 0.5, fn(vW2 / 95.0 + 7.0) - 0.5) * 70.0;
+        vec2 fq = mat2(cos(ra), -sin(ra), sin(ra), cos(ra)) * wv; vec2 fs = vec2(52.0 + 30.0 * fn(floor(vW2 / 210.0) + 9.0), 34.0 + 20.0 * fn(floor(vW2 / 210.0) + 5.0)); vec2 fc = floor(fq / fs); vec2 fl = fract(fq / fs);
         float fh = fract(sin(dot(fc, vec2(41.3, 289.1))) * 43758.5);
         float strip = step(0.5, fract((fh > 0.5 ? fl.x * fs.x : fl.y * fs.y) / (5.0 + fh * 5.0)));
-        vec3 plough = texture2D(tPathC2, vW2 / 2.3).rgb * vec3(0.6, 0.5, 0.38);
+        vec3 plough = hxTex(tPathC2, hxSetup(vW2 / 2.3, 1.0, vec2(0.0), 0.8)).rgb * vec3(0.6, 0.5, 0.38);
         vec3 fieldC = fh < 0.3 ? mix(plough, plough * 0.8, strip) : fh < 0.55 ? mix(gc, gc * vec3(1.05, 0.95, 0.75), strip * 0.6) : gc * mix(0.85, 1.0, strip);
         gc = mix(gc, fieldC, 0.85);
         vec2 eb = min(fl, 1.0 - fl) * fs; float hedge = (1.0 - smoothstep(0.8, 2.2, min(eb.x, eb.y))) * smoothstep(0.3, 0.5, fn(vW2 / 6.0 + fc));
         gc = mix(gc, vec3(0.07, 0.08, 0.035), hedge * 0.9); }
       vec2 muv = (vW2 + uFarR) / (2.0 * uFarR); float road = 0.0;
       if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) road = texture2D(tFarM, muv).r;
-      vec3 pc = texture2D(tPathC2, vW2 / 1.9).rgb * vec3(0.72, 0.64, 0.52);
+      vec3 pc = hxTex(tPathC2, hxSetup(vW2 / 1.9, 1.0, vec2(0.0), 0.8)).rgb * vec3(0.72, 0.64, 0.52);
       diffuseColor.rgb = mix(gc, pc, smoothstep(0.25, 0.7, road + (fn(vW2 / 2.0) - 0.5) * 0.3)) * 0.84;`);
   };
   mat.customProgramCacheKey = () => "corner-far-ground";
