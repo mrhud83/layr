@@ -148,7 +148,8 @@ export function plantSpots({ R, walls, lines, doors, onHouse, hAt, blockedProp }
         const x = ax + (bx - ax) * s / L + nx * o * sd, y = ay + (by - ay) * s / L + ny * o * sd;
         if (!ok(x, y, 0.3)) continue;
         const h = hash(i * 0.77);
-        if (h < 0.025 && l.k !== "trail") add("weed", x, y, 1, i); else if (h < 0.8) add("tuft", x, y, 0.8 + hash(i * 3.1) * 0.7, i);
+        const jx = (hash(i * 4.1) - 0.5) * 0.5, jy = (hash(i * 5.3) - 0.5) * 0.5;
+        if (h < 0.025 && l.k !== "trail") add("weed", x + jx, y + jy, 1, i); else if (h < (l.k === "trail" ? 0.4 : 0.8)) add("tuft", x + jx, y + jy, 0.8 + hash(i * 3.1) * 0.7, i);
       }
     }
   }

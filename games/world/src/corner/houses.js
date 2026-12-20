@@ -547,7 +547,8 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const L = (s, t, z) => [r.c[0] + u[0] * s + v[0] * t, r.c[1] + u[1] * s + v[1] * t, z];
     const gs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => hAt(...L(i * r.a, j * r.b, 0).slice(0, 2)));
     const g0 = Math.min(...gs) - 0.3, gT = Math.max(...gs), eave = gT + 3.0 + 2.4 * (H(1) < 0.35 ? 2 : 1) + (H(2) - 0.5) * 0.6;
-    const pitch = Math.tan((47 + 8 * H(3)) * Math.PI / 180), ridge = eave + r.b * pitch;
+    // big footprints (halls, later blocks) get a lower roof so they do not tower over the town
+    const pitch = Math.tan((r.b > 6 ? 32 : 47 + 8 * H(3)) * Math.PI / 180), ridge = eave + r.b * pitch;
     const wm = H(4) < 0.3 ? M.stone : M.plaster, wc = wm === M.stone ? [0.9, 0.88, 0.84, H(5)] : [[0.86, 0.82, 0.74], [0.8, 0.78, 0.74], [0.9, 0.84, 0.72]][Math.floor(H(6) * 3)].concat(H(5));
     const rk = H(7) < 0.65 ? M.clay : M.slate, rc = rk === M.clay ? [0.8 + 0.2 * H(8), 0.76 + 0.16 * H(8), 0.7, H(9)] : [0.42, 0.42, 0.44, H(9)];
     const tl = wm === M.stone ? 3.5 : 2.0;

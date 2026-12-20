@@ -7,6 +7,7 @@ import { buildGround } from "./ground.js";
 import { buildHouses, loadHouseArt } from "./houses.js";
 import { buildProps, loadProps } from "./props.js";
 import { buildPlants, loadPlants, plantSpots } from "./plants.js";
+import { buildLife } from "./life.js";
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const near = (p, R) => p.some(([x, y]) => Math.hypot(x, y) < R);
@@ -87,7 +88,7 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
   const groundPart = await buildGround({ base, R: R + 40, hAt, lines, walls, trees: spots.slice(0, nearSpots), phone, flat: mode === "trees", farLines, farR: mode === "trees" ? 0 : FAR + 40 });
   group.add(groundPart.group);
   let houses = { group: new THREE.Group(), update: () => false, ridge: () => -1e9, stats: () => ({}) };
-  let props = { stats: () => ({}) }, plants = { stats: () => ({}), update: null };
+  let props = { stats: () => ({}) }, plants = { stats: () => ({}), update: null }, life = null;
   if (mode !== "trees") {
     const [art, propArt, plantArt] = await Promise.all([loadHouseArt(base), loadProps(base), loadPlants(base)]);
     houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse, far: farWalls });
@@ -98,6 +99,8 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
     const ps = plantSpots({ R: R + 10, walls, lines, doors: houses.doors, onHouse, hAt, blockedProp: (x, y) => spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < 0.5) });
     plants = buildPlants({ art: plantArt, spots: ps, hAt, U });
     group.add(plants.group);
+    life = buildLife({ chimneys: houses.chimneys, hAt, U, glass: houses.glass, R, center: firstView(scene).target });
+    group.add(life.group);
   }
 
   // ---- how low the eye may go: over roofs and crowns, with room to spare ----
@@ -118,7 +121,8 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
     return Math.max(c, hAt(x, y) + 12);
   };
 
-  function update(camera, force) {
+  function update(camera, force, t = 0) {
+    if (life) life.update(t, camera);
     let ch = trees.update(camera, force);
     ch = houses.update(camera, force) || ch;
     if (plants.update) plants.update(camera, force);
@@ -126,6 +130,6 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
   }
   return {
     group, update, clear, view: firstView(scene),
-    stats: () => ({ trees: nearSpots, farTrees: spots.length - nearSpots, farHouses: farWalls.length, treeTris: trees.triangles(), houses: walls.length, ...houses.stats(), ...props.stats(), ...plants.stats() }),
+    stats: () => ({ trees: nearSpots, farTrees: spots.length - nearSpots, farHouses: farWalls.length, treeTris: trees.triangles(), houses: walls.length, ...houses.stats(), ...props.stats(), ...plants.stats(), ...(life ? life.stats() : {}) }),
   };
 }
