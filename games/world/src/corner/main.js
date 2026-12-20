@@ -145,6 +145,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
         const A = post.air, grey = new THREE.Color(0.5, 0.53, 0.57).multiplyScalar(1 - 0.9 * night);
         A.uFogC.value.lerp(grey, cl * 0.7); A.uSunC.value.multiplyScalar(1 - 0.8 * cl);
         A.uCloud.value = 0.5 * Math.sin(Math.PI * Math.min(cl, 1)) + 0.1;
+        post.finalMat.uniforms.uRays.value = 0.5 * (1 - cl) * (1 - night) * (1 - wx.fog);
         A.uFogD.value += wx.fog * 0.011 + wx.rain * 0.003 + wx.snow * 0.004;
         A.uFogH.value += wx.fog * 20;
         A.uMist.value = Math.max(A.uMist.value, wx.fog * 0.9);
