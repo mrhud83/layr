@@ -92,7 +92,7 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
       .replace("#include <normal_fragment_maps>", "")
       .replace("#include <map_fragment>", `vec4 sampledDiffuseColor = texture(map, vMapUv, -0.7); diffuseColor *= sampledDiffuseColor; diffuseColor.rgb *= uTint;
         // natural greens: a little grey in them, each tree its own shade of olive
-        { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, 0.78);
+        { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, 0.7);
           diffuseColor.rgb *= mix(vec3(0.9, 0.95, 0.85), vec3(1.08, 1.02, 0.85), vHue); }`)
       .replace("#include <aomap_fragment>", `
         float sh = clamp(vShade, 0.0, 1.0);
@@ -104,14 +104,14 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
         float back = pow(max(dot(V, -uSunV) * -1.0 + 0.0, 0.0), 1.0);
         float through = pow(clamp(dot(-V, -uSunV) * 0.5 + 0.5, 0.0, 1.0), 6.0) * 0.9 + max(dot(normal, -uSunV), 0.0) * 0.25;
         reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.9, 0.5) * uSunCol * through * sh * sh * 0.22;
-        reflectedLight.directDiffuse *= 1.0 + vec3(0.35, 0.3, 0.05) * through;`);
+        reflectedLight.directDiffuse *= 1.0 + vec3(0.2, 0.17, 0.03) * through;`);
   };
   m.customProgramCacheKey = () => "leaf" + tint.join(",");
   return m;
 }
 
 function barkMaterial(map, nmap) {
-  return new THREE.MeshStandardMaterial({ map, normalMap: nmap, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
+  return new THREE.MeshStandardMaterial({ map, normalMap: nmap, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, color: new THREE.Color(0.72, 0.7, 0.66) });
 }
 
 // ---- far trees: hemi-octahedral impostors baked from the near model at load ----

@@ -241,7 +241,11 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         float pool = smoothstep(0.38, 0.6, pud + (n2(vW * 1.6) - 0.5) * 0.14) * worked;
         col = mix(col, col * 0.4 * vec3(0.95, 0.9, 0.8), pool); rough = mix(rough, 0.06, pool);
         nn = mix(nn, vec3((n2(vW * 2.1) - 0.5) * 0.05, (n2(vW * 2.1 + 5.0) - 0.5) * 0.05, 1.0), pool);   // muddy water, a faint ripple
-        col *= 0.88 + 0.24 * big;
+        col *= 0.74 + 0.5 * big;
+        // broad wet dark patches and pale dry ones over the worked ground, as a painter would lay them
+        float patchW = smoothstep(0.55, 0.75, n2(vW / 6.5 + 40.0) * 0.7 + n2(vW / 2.0) * 0.3);
+        col = mix(col, col * vec3(0.62, 0.55, 0.48), patchW * worked * 0.8);
+        col = mix(col, col * vec3(1.18, 1.12, 1.02), smoothstep(0.6, 0.8, n2(vW / 5.0 + 70.0)) * worked * (1.0 - patchW) * 0.7);
         float shade = 1.0 - mB.g * 0.6;
         diffuseColor.rgb = col * mix(1.0, shade, 0.7);
         float gAO = aoT * shade;`)

@@ -140,9 +140,9 @@ export class Post {
           // grade: warm light, cooler shade, a lifted floor so nothing is crushed to black
           float l = dot(c, vec3(0.3, 0.59, 0.11));
           c = mix(c * vec3(0.9, 0.97, 1.1), c * vec3(1.12, 1.0, 0.82), smoothstep(0.04, 0.5, l));
-          c = aces(c * 0.95); c = mix(c, c * c * (3.0 - 2.0 * c), 0.35);   // a little more bite in the mid-tones
+          c = aces(c * 0.92); c = mix(c, c * c * (3.0 - 2.0 * c), 0.5);   // a little more bite in the mid-tones
           c = c * 0.965 + 0.012;
-          float sat = 1.08; float g = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(g), c, sat);
+          float sat = 1.12; float g = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(g), c, sat);
           vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0); c *= 1.0 - 0.28 * smoothstep(0.35, 0.95, length(q));
           c = srgb(c) + (h(vUv * 911.0 + uTime) - 0.5) / 255.0;
           gl_FragColor = vec4(c, 1.0);
