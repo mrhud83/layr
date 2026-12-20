@@ -60,7 +60,7 @@ export function buildProps({ art, doors, hAt, blocked, extra = [] }) {
     group.add(m);
     sets.push({ m, list, mats4, per: (art[k].geo.index ? art[k].geo.index.count : art[k].geo.attributes.position.count) / 3 });
   }
-  // only what is in view and within 75 m is drawn (the shadow map is refitted round the view)
+  // only what is in view and within 110 m is drawn (the shadow map is refitted round the view)
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), last = new THREE.Matrix4(), cam = new THREE.Vector3(), sph = new THREE.Sphere();
   function update(camera, force) {
     pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -70,7 +70,7 @@ export function buildProps({ art, doors, hAt, blocked, extra = [] }) {
       let n = 0;
       st.list.forEach((p, i) => {
         sph.center.set(p.x, st.mats4[i].elements[13] + 0.4, -p.y); sph.radius = 2.5;   // a little wide, for shadows cast into view
-        if (sph.center.distanceTo(cam) > 75 || !fr.intersectsSphere(sph)) return;
+        if (sph.center.distanceTo(cam) > 110 || !fr.intersectsSphere(sph)) return;
         st.m.setMatrixAt(n++, st.mats4[i]);
       });
       st.m.count = n; st.m.instanceMatrix.needsUpdate = true; tris += n * st.per;

@@ -65,7 +65,7 @@ export function buildPlants({ art, spots, hAt, U }) {
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   // grass: three crossed cards. Tufts stand in the verges and along walls; the sward is a dense
   // carpet of low clumps near the eye only, shrinking away into the ground's own grass colour.
-  for (const [kind, maxD, fade] of [["tuft", 55, 0], ["sward", 60, 1]]) {
+  for (const [kind, maxD, fade] of [["tuft", 55, 0], ["sward", 74, 1]]) {
   const tl = spots[kind] || [];
   if (tl.length) {
     const g = new THREE.BufferGeometry(), P = [], UV = [], I = [];

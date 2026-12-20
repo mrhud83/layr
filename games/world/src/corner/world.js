@@ -36,13 +36,13 @@ function firstView(scene) {
   if (best) {
     const [ax, ay] = best.l.p[best.i - 1], [bx, by] = best.l.p[best.i];
     heading = (Math.atan2(bx - ax, by - ay) * 180) / Math.PI;
-    // stand off low beside the street and look along its row of house fronts, so roofs,
-    // fronts and the far haze are all in the picture, with the home in the middle
+    // stand off above the street and look down along its row of house fronts, so roofs, fronts
+    // and the worked ground before them fill the picture, with the home in the middle
     const vx = bx - ax, vy = by - ay, L = Math.hypot(vx, vy) || 1, t = Math.max(0, Math.min(1, (-ax * vx - ay * vy) / (L * L)));
     const px = ax + vx * t, py = ay + vy * t;
     target = [px * 0.6 + (vx / L) * 6, py * 0.6 + (vy / L) * 6];
   }
-  return { target, heading: heading + 128, pitch: 25, dist: 44 };
+  return { target, heading: heading + 113, pitch: 34, dist: 56 };
 }
 
 export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeArt, mode, renderer }) {

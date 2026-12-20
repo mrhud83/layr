@@ -70,16 +70,16 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
   }
   // puddles on the trodden frontage: a few broad shallow ones where carts turn and feet go
   fronts.forEach((f, fi) => {
-    const n = 1 + Math.floor(hash(fi * 3.7 + 1) * 3.5);
+    const n = Math.floor(hash(fi * 3.7 + 1) * 2.6);
     for (let k = 0; k < n; k++) {
       const a = (hash(fi * 5.1 + k) - 0.5) * 2 * (f.hw + 0.5), t = 1.5 + hash(fi * 2.3 + k * 1.9) * Math.max(0.5, f.M - 1.5);
       const cx = f.c[0] + f.n[0] * t + f.e[0] * a, cy = f.c[1] + f.n[1] * t + f.e[1] * a;
-      const ra = 0.5 + hash(fi + k * 7.7) * 1.3, rb = ra * (0.35 + hash(fi * 9.1 + k) * 0.35), th = hash(fi * 1.3 + k * 3.3) * 3.14;
+      const ra = 0.5 + hash(fi + k * 7.7) * 1.2, rb = ra * (0.22 + hash(fi * 9.1 + k) * 0.25), th = hash(fi * 1.3 + k * 3.3) * 3.14;
       const ux = Math.cos(th), uy = Math.sin(th), r = Math.ceil(ra * ca) + 2, ci = Math.round((cx + R) * ca), cj = Math.round((R - cy) * ca);
       for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
         if (i < 0 || j < 0 || i >= NA || j >= NA) continue;
         const px = i / ca - R - cx, py = R - j / ca - cy, a1 = (px * ux + py * uy) / ra, b1 = (-px * uy + py * ux) / rb;
-        const q = 1 - Math.hypot(a1, b1) + (vnoise(px * 2.3 + k, py * 2.3) - 0.5) * 0.5;
+        const q = 1 - Math.hypot(a1, b1) + (vnoise(px * 2.3 + k, py * 2.3) - 0.5) * 0.7 + (vnoise(px * 6.1, py * 6.1 + k) - 0.5) * 0.25;
         if (q > 0) pud[j * NA + i] = Math.max(pud[j * NA + i], Math.min(1, q * 2.2));
       }
     }
@@ -225,7 +225,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         float track = (1.0 - smoothstep(0.02, 0.14, tk)) * smoothstep(0.45, 0.7, n2(vW / 6.0 + 9.0)) * smoothstep(0.3, 0.6, n2(vW * 1.1 + 4.0));
         float fp = smoothstep(0.8, 0.86, n2(vW * 5.3 + 17.0)) * smoothstep(0.55, 0.75, n2(vW / 1.5));
         yc *= 1.0 - 0.16 * track - 0.2 * fp;
-        col = mix(col, yc, yard);
+        col = mix(col, yc, max(yard, road ? lane * (0.55 + 0.3 * smoothstep(0.4, 0.7, n2(vW / 6.0 + 2.0))) : 0.0));   // roads churned the same way
         hR += yard * (-0.025 * track - 0.015 * fp + 0.03 * (churn - 0.5));
         // straw and dung on the road
         float fleck = n2(vW * 7.0) * n2(vW * 2.3 + 5.0);
@@ -254,7 +254,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
           vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
           vec3 gr = sign(det) * (dhx * r1 + dhy * r2) * (1.0 - pool); normal = normalize(abs(det) * normal - gr * 1.0); }`)
       .replace("#include <aomap_fragment>", `
-        reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO, 1.0, max(pool, wet * 0.15)); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(dot(reflectedLight.indirectSpecular, vec3(0.33))) * vec3(1.0, 0.9, 0.75), pool * 0.5);`);
+        reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO, 2.4, max(pool, wet * 0.12)); reflectedLight.indirectSpecular = mix(reflectedLight.indirectSpecular, vec3(dot(reflectedLight.indirectSpecular, vec3(0.33))) * vec3(1.0, 0.9, 0.75), pool * 0.5);`);
   };
   mat.customProgramCacheKey = () => "corner-ground";
   const mesh = new THREE.Mesh(geo, mat);

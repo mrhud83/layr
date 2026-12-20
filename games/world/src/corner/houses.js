@@ -680,7 +680,11 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       const P = F(a, t), rot = [e[0] * Math.cos(G(103) * 6) - n[0] * Math.sin(G(103) * 6), e[1] * Math.cos(G(103) * 6) - n[1] * Math.sin(G(103) * 6)];
       if (g < 0.2) loadedCart(P, rot, hi * 3 + gi);
       else if (g < 0.32 && clear(P[0], P[1], 1.4)) { trestle(P, e, n, hi * 11); take(P[0], P[1], 1.4); }
-      else if (g < 0.44 && clear(P[0], P[1], 0.9)) { M.stone.box(P[0], P[1], hAt(...P) + 0.3, 0.75, 0.32, 0.3, rot, [-rot[1], rot[0]], 2.0, stoneC(hi)); M.glass.box(P[0], P[1], hAt(...P) + 0.55, 0.64, 0.22, 0.02, rot, [-rot[1], rot[0]], 1, [1, 1, 1, 1]); take(P[0], P[1], 0.9); }
+      else if (g < 0.44 && clear(P[0], P[1], 0.9)) {   // a plank trough on legs, water in it
+        const z = hAt(...P), q = [-rot[1], rot[0]], c = oakC(hi + 3);
+        M.oak.box(P[0], P[1], z + 0.32, 0.8, 0.3, 0.03, rot, q, 1.2, c);
+        for (const sd of [-1, 1]) { M.oak.box(P[0] + q[0] * sd * 0.28, P[1] + q[1] * sd * 0.28, z + 0.5, 0.8, 0.025, 0.18, rot, q, 1.2, c); M.oak.box(P[0] + rot[0] * sd * 0.78, P[1] + rot[1] * sd * 0.78, z + 0.5, 0.025, 0.3, 0.18, rot, q, 1.2, c); M.oak.box(P[0] + rot[0] * sd * 0.6, P[1] + rot[1] * sd * 0.6, z + 0.15, 0.05, 0.32, 0.15, rot, q, 1.2, c); }
+        M.glass.box(P[0], P[1], z + 0.6, 0.75, 0.25, 0.01, rot, q, 1, [1, 1, 1, 1]); take(P[0], P[1], 0.9); }
       else if (g < 0.56 && clear(P[0], P[1], 1.0)) { heap(P, 0.7 + H(104) * 0.5, hi * 17); take(P[0], P[1], 1.0); }
       else if (g < 0.66) { for (let i = 0; i < 3; i++) prop(["barrel", "barrel", "bucket"][i], P[0] + Math.cos(i * 2.1) * 0.6, P[1] + Math.sin(i * 2.1) * 0.6, H(105 + i) * 6, 0.95); }
       else if (g < 0.74 && clear(P[0], P[1], 1.2)) { for (let i = 0; i < 5; i++) M.oak.box(P[0] + n[0] * i * 0.07, P[1] + n[1] * i * 0.07, hAt(...P) + 0.03 + (i % 3) * 0.05, 1.4 + hash(hi + i) * 0.3, 0.12, 0.022, rot, [-rot[1], rot[0]], 1.2, oakC(hi + i)); take(P[0], P[1], 1.2); }
@@ -694,11 +698,39 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     }
     if (H(111) < 0.5) { const P = F((H(112) - 0.5) * hw, 1.5 + H(113) * Math.max(0.5, D - 2)); if (free(P[0], P[1], 0.6)) heap(P, 0.35 + H(114) * 0.25, hi * 23, M.thatch, [0.55, 0.45, 0.3, 1]); }
   });
+  // the roads near the first view: stones worked up out of the mud, kicked boards and straw on the
+  // verges, the odd barrel or crate set down at the roadside
+  {
+    const fx = fronts.length ? fronts.reduce((a, f) => a + f.c[0], 0) / fronts.length : 0, fy = fronts.length ? fronts.reduce((a, f) => a + f.c[1], 0) / fronts.length : 0;
+    for (let k = 0; k < 2600; k++) {
+      const x = fx + (hash(k * 1.31) - 0.5) * 150, y = fy + (hash(k * 2.77) - 0.5) * 150;
+      if (!onRoad(x, y, 1.8) || onHouse(x, y, 0.5)) continue;
+      const verge = !onRoad(x, y, 0), h = hash(k * 4.1);
+      const z = hAt(x, y), t2 = hash(k * 5.3) * 6.28, ex = [Math.cos(t2), Math.sin(t2)];
+      if (h < 0.7) { const sz = 0.03 + hash(k * 6.1) * (verge ? 0.12 : 0.06); M.stone.obox([x, y, z + sz * 0.05], [ex[0] * sz * 1.2, ex[1] * sz * 1.2, sz * 0.1], [-ex[1] * sz * 0.9, ex[0] * sz * 0.9, 0], [0, 0, sz * 0.35], 1.0, stoneC(k)); }
+      else if (verge && h < 0.8) M.oak.box(x, y, z + 0.02, 0.7 + hash(k) * 0.6, 0.1, 0.02, ex, [-ex[1], ex[0]], 1.2, oakC(k));
+      else if (verge && h < 0.9 && clear(x, y, 0.8)) heap([x, y], 0.3 + hash(k * 7.7) * 0.3, k, M.thatch, h < 0.85 ? [0.92, 0.8, 0.55, 0.6] : [0.55, 0.45, 0.3, 1]);
+      else if (verge && h < 0.93) prop(hash(k * 8.8) < 0.5 ? "barrel" : "crate", x, y, hash(k) * 6);
+    }
+  }
 
   // ---- the town beyond the corner: each map house as a plain block with a steep gabled roof,
   // a row of dark windows; seen only through haze, it shares the near houses' draw calls ----
+  // a long or big footprint (a terrace, a hall) is drawn as a row of gabled houses, each its own
+  // height and roof, so nothing on the skyline reads as a modern block
+  const farUnits = [];
   far.forEach((w, fi) => {
     let r = rectOf(w, roofOf.get(w.g)); if (r.b > r.a) r = { ...r, u: [-r.u[1], r.u[0]], a: r.b, b: r.a };
+    const n = r.a > 7 ? Math.max(2, Math.round((2 * r.a) / (6 + 2 * hash(fi * 1.3)))) : 1;
+    const deep = r.b > 6;   // deep plans become cross-ranges: gable to the front, half the depth each
+    for (let k = 0; k < n; k++) {
+      const sc = -r.a + (2 * r.a * (k + 0.5)) / n;
+      const base = { ...r, c: [r.c[0] + r.u[0] * sc, r.c[1] + r.u[1] * sc], a: r.a / n };
+      if (deep) for (const sd of [-1, 1]) farUnits.push({ w, fi: fi * 13 + k * 2 + (sd > 0), r: { ...base, c: [base.c[0] - r.u[1] * sd * r.b / 2, base.c[1] + r.u[0] * sd * r.b / 2], b: r.b / 2 } });
+      else farUnits.push({ w, fi: fi * 13 + k, r: base });
+    }
+  });
+  farUnits.forEach(({ w, fi, r }) => {
     const H = (k) => hash(w.g * 0.31 + fi * 2.7 + k * 7.1), u = r.u, v = [-u[1], u[0]];
     const L = (s, t, z) => [r.c[0] + u[0] * s + v[0] * t, r.c[1] + u[1] * s + v[1] * t, z];
     const gs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => hAt(...L(i * r.a, j * r.b, 0).slice(0, 2)));
@@ -706,9 +738,10 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     for (const m of Object.values(M)) m.cb = g0 + 0.3;
     const eave = gT + 3.0 + 2.4 * (H(1) < 0.35 ? 2 : 1) + (H(2) - 0.5) * 0.6;
     // big footprints (halls, later blocks) get a lower roof so they do not tower over the town
-    const pitch = Math.tan((r.b > 6 ? 32 : 47 + 8 * H(3)) * Math.PI / 180), ridge = eave + r.b * pitch;
-    const wm = H(4) < 0.3 ? M.stone : M.plaster, wc = wm === M.stone ? [0.9, 0.88, 0.84, H(5)] : [[0.86, 0.82, 0.74], [0.8, 0.78, 0.74], [0.9, 0.84, 0.72]][Math.floor(H(6) * 3)].concat(H(5));
-    const rk = H(7) < 0.65 ? M.clay : M.slate, rc = rk === M.clay ? [0.8 + 0.2 * H(8), 0.76 + 0.16 * H(8), 0.7, H(9)] : [0.42, 0.42, 0.44, H(9)];
+    const pitch = Math.tan((47 + 8 * H(3)) * Math.PI / 180), ridge = eave + r.b * pitch;
+    // further off, walls and roofs a shade darker and cooler than the near houses
+    const wm = H(4) < 0.4 ? M.stone : M.plaster, wc = wm === M.stone ? [0.66, 0.66, 0.66, H(5)] : [[0.7, 0.67, 0.62], [0.64, 0.63, 0.62], [0.72, 0.68, 0.6]][Math.floor(H(6) * 3)].concat(H(5));
+    const rk = H(7) < 0.6 ? M.clay : M.slate, rc = rk === M.clay ? [0.62 + 0.14 * H(8), 0.56 + 0.1 * H(8), 0.52, H(9)] : [0.34, 0.35, 0.38, H(9)];
     const tl = wm === M.stone ? 3.5 : 2.0;
     const C = [L(-r.a, -r.b, 0), L(r.a, -r.b, 0), L(r.a, r.b, 0), L(-r.a, r.b, 0)];
     for (let k = 0; k < 4; k++) {

@@ -86,7 +86,7 @@ export class Post {
     });
     this.finalMat = new THREE.ShaderMaterial({
       uniforms: { ...common, ...this.air, tBloom: { value: this.bloomA.texture }, uBloom: { value: 0.22 }, uTimeA: { value: 0 },
-        tScene: { value: this.main.texture }, tAO: { value: this.aoA.texture }, tRays: { value: this.rays.texture }, uExposure: { value: 1.0 }, uAO: { value: 0.75 }, uSun: { value: this.sunUV }, uAspect: { value: 1 }, uRays: { value: 0.5 }, uTime: { value: 0 } },
+        tScene: { value: this.main.texture }, tAO: { value: this.aoA.texture }, tRays: { value: this.rays.texture }, uExposure: { value: 1.0 }, uAO: { value: 0.6 }, uSun: { value: this.sunUV }, uAspect: { value: 1 }, uRays: { value: 0.5 }, uTime: { value: 0 } },
       vertexShader: FULL, depthTest: false, depthWrite: false,
       fragmentShader: `uniform sampler2D tScene, tAO, tRays, tBloom; uniform float uExposure, uAO, uAspect, uRays, uTime, uBloom, uTimeA; uniform vec3 uSun; varying vec2 vUv;
         ${VIEWPOS}
@@ -121,10 +121,18 @@ export class Post {
           }
           float sunAmt = max(dot(rd, uSunW), 0.0);
           vec3 inscat = uFogC * (1.0 + 0.25 * rd.y) + uSunC * (pow(sunAmt, 2.0) * 0.35 + pow(sunAmt, 6.0) * 0.9 + pow(sunAmt, 48.0) * 1.6);
-          float fog = hazeAlong(dist, uCamPos.y, y1, uFogD, uFogH, uFogBase);
+          // the first 45 m of air stay clear: haze gathers beyond, over the far town
+          float fog = hazeAlong(max(dist - 45.0, 0.0), uCamPos.y, y1, uFogD, uFogH, uFogBase);
           if (dz >= 1.0) fog *= 0.55;
-          float mist = dz < 1.0 ? hazeAlong(dist, uCamPos.y, y1, 0.035 * uMist, 1.6, uFogBase + 0.3) * (1.0 - smoothstep(uFogBase - 0.5, uFogBase + 4.0, Wp.y)) : 0.0;
+          float mist = dz < 1.0 ? hazeAlong(max(dist - 30.0, 0.0), uCamPos.y, y1, 0.035 * uMist, 1.6, uFogBase + 0.3) * (1.0 - smoothstep(uFogBase - 0.5, uFogBase + 4.0, Wp.y)) : 0.0;
           c = mix(c, inscat, clamp(fog, 0.0, 1.0));
+          // shafts of low sun through the haze, fanning out from the sun (on or off the picture):
+          // stripes in angle round the sun's place on screen, as deep as the air is thick
+          { vec2 sd = (vUv - uSun.xy) * vec2(uAspect, 1.0); float ang = atan(sd.y, sd.x);
+            float st = n2(vec2(ang * 34.0, uTimeA * 0.05)) * 0.6 + n2(vec2(ang * 91.0, 3.0)) * 0.4;
+            float shaft = smoothstep(0.45, 0.85, st) * smoothstep(0.0, 0.5, sunAmt);
+            float deep = clamp(fog * 2.2, 0.0, 1.0) * (dz >= 1.0 ? 0.4 : 1.0);
+            c += uSunC * shaft * deep * uRays * 0.5; }
           c = mix(c, uFogC * 1.15 + uSunC * 0.35 * pow(sunAmt, 3.0), clamp(mist * 0.85, 0.0, 0.85));
           c += texture2D(tBloom, vUv).rgb * uBloom;
           c += texture2D(tRays, vUv).rgb * uRays * vec3(1.0, 0.82, 0.55) * uSun.z;
@@ -166,7 +174,7 @@ export class Post {
     this.blurMat.uniforms.tAO.value = this.aoB.texture; this.blurMat.uniforms.uDir.value.set(0, this.aoMat.uniforms.uPx.value.y); this.pass(this.blurMat, this.aoA);
     if (sunWorld) {
       const p = sunWorld.clone().project(camera);
-      this.sunUV.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, p.z < 1 ? 1 : 0);
+      this.sunUV.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, p.z < 1 ? 1 : 0); this.finalMat.uniforms.uTimeA.value = t;
       this.pass(this.raysMat, this.rays);
     }
     this.finalMat.uniforms.uTime.value = t % 7;
