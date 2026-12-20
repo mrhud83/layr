@@ -74,7 +74,7 @@ const FAMILY = {
   pine: { cell: "needle", cards: 54, far: 12, bark: [0.3, 0.21, 0.16], tint: [0.15, 0.2, 0.14], spread: 0.3, base: 0.22, top: 1.0, lumps: 0 },
   willow: { cell: "small", cards: 100, far: 14, bark: [0.26, 0.23, 0.19], tint: [0.37, 0.41, 0.21], spread: 0.6, base: 0.3, top: 0.85, lumps: 6 },
   dead: { cell: "broad", cards: 8, far: 4, bark: [0.36, 0.33, 0.29], tint: [0.42, 0.4, 0.22], spread: 0.55, base: 0.3, top: 0.95, lumps: 5 },
-  bush: { cell: "broad", cards: 26, far: 8, bark: [0.3, 0.26, 0.22], tint: [0.25, 0.29, 0.12], spread: 1.0, base: 0.0, top: 1.0, lumps: 3 },
+  bush: { cell: "broad", cards: 60, far: 8, bark: [0.3, 0.26, 0.22], tint: [0.25, 0.29, 0.12], spread: 1.0, base: 0.0, top: 1.0, lumps: 3 },
 };
 export const TREE_KINDS = Object.keys(FAMILY);
 
@@ -141,10 +141,19 @@ function treeGeometry(fam, seed, far, phone) {
       card(p, [Math.cos(an) * 0.5, 0.85, Math.sin(an) * 0.5], (far ? 0.3 : 0.17) * (0.8 + rad * 2), 1);
     }
   } else if (fam === "bush") {
-    for (let i = 0; i < cards; i++) {
-      const an = q() * 6.28, el = q() * 1.3, d = 0.35 + q() * 0.2;
+    // A clump, not a dome: three to five leaf masses of different size on short stems, each a
+    // shell of small cards, so the outline is ragged and light gets in between the masses.
+    const nl = 3 + Math.floor(q() * 3), lumps = [];
+    for (let i = 0; i < nl; i++) {
+      const an = (i / nl) * 6.28 + q() * 0.9, d = i === 0 ? 0.05 : 0.22 + q() * 0.18;
+      lumps.push([Math.cos(an) * d, 0.28 + q() * 0.3 + (i === 0 ? 0.12 : 0), Math.sin(an) * d, 0.2 + q() * 0.16]);
+    }
+    if (!far) for (const [x, y, z] of lumps) limb([x * 0.2, -0.02, z * 0.2], [x * 0.8, y - 0.1, z * 0.8], 0.018, 0.008, 4, 0, 0.5);
+    const nc = phone && !far ? Math.round(F.cards * 0.27) : cards;
+    for (let i = 0; i < nc; i++) {
+      const L = lumps[i % nl], an = q() * 6.28, el = (q() - 0.15) * 1.5, d = L[3] * (0.55 + 0.45 * Math.sqrt(q()));
       const n = [Math.cos(an) * Math.cos(el), Math.sin(el), Math.sin(an) * Math.cos(el)];
-      card([n[0] * d, 0.35 + n[1] * d * 0.7, n[2] * d], n, far ? 0.75 : 0.5, 1);
+      card([L[0] + n[0] * d, L[1] + n[1] * d * 0.85, L[2] + n[2] * d], n, (far ? 0.62 : 0.27) * (0.8 + q() * 0.4), 1);
     }
   } else {
     // Trunk up to where it forks, then limbs out to the leaf masses.

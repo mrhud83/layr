@@ -170,7 +170,7 @@ export function terrain(scene, { exaggerate = 1, area = null } = {}) {
   }
   for (const l of scene.lines) if (l.k !== "trail") stroke(l.p, l.w, 0.12, 1.5);
   const at0 = (x, y) => grid(x, y) - bil(cut, cn, (x + half) / cs, (y + half) / cs);
-  if (!area) return { at: at0, flat: !H };
+  if (!area) return { at: at0, flat: !H, carve: stroke };
   // Beyond the wall the ground falls away in rough cliffs to the wild land far below.
   let rin = 1e9;
   for (let i = 0; i < area.length; i++) rin = Math.min(rin, segDist(0, 0, ...area[i], ...area[(i + 1) % area.length]));
@@ -195,7 +195,7 @@ export function terrain(scene, { exaggerate = 1, area = null } = {}) {
     // Past the foot the ground keeps sinking, under the wild land, so it never shows as a shelf.
     return h - sm * (150 + rough * 2) - Math.min(u, 4) * 0.6 + rough * sm - Math.min(140, Math.max(0, u - 58) * 1.5);
   };
-  return { at, flat: !H, floor: -150 };
+  return { at, flat: !H, floor: -150, carve: stroke };
 }
 
 function vnoise2(x, y) {
@@ -516,7 +516,27 @@ function weathered(mat, noiseTex, { roof = false, tiles = 8, key, windows = fals
       gThatch = step(5.0, vColor.r);
       ${key === "slate" ? `
       // Slate is dark and cool, whatever the warm light does to it.
-      { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(vec3(l) * vec3(0.78, 0.85, 1.0), diffuseColor.rgb, 0.25) * 0.62; }` : ""}
+      { float l = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(vec3(l) * vec3(0.78, 0.85, 1.0), diffuseColor.rgb, 0.25) * 0.62; }
+      if (step(5.0, vColor.r) < 0.5) {
+        // Big slate roofs never read as one sheet: courses of differing slate (by the metre, so it
+        // survives the distance), patches re-slated in a bluer or browner slate, slipped and
+        // missing slates in small dark groups, moss and gold lichen on the north slope.
+        vec2 rm = vMapUv * 2.2;
+        float crs = floor(rm.y / 0.9), ch = fract(sin(crs * 17.13 + floor(rm.x / 13.0) * 3.7) * 43758.5);
+        diffuseColor.rgb *= 0.8 + 0.36 * ch;
+        // Runs down the slope a metre or two wide, and damp low on the roof by the eave.
+        float run = fract(sin(floor(rm.x / 1.3 + texture2D(tNoise, rm / 37.0).r * 2.0) * 31.7) * 43758.5);
+        diffuseColor.rgb *= mix(1.0, 0.72 + 0.5 * run, 0.6) * mix(0.72, 1.0, smoothstep(0.0, 5.0, rm.y));
+        vec2 pc = floor(rm / vec2(3.1, 1.8)), ph = fract(sin(vec2(dot(pc, vec2(12.9, 78.2)), dot(pc, vec2(39.3, 11.1)))) * 43758.5);
+        float patchS = step(0.74, ph.x) * smoothstep(0.0, 0.25, min(fract(rm.x / 3.1), 1.0 - fract(rm.x / 3.1)) * 3.1) ;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(vec3(0.95, 1.02, 1.18), vec3(1.15, 1.0, 0.86), ph.y), patchS * 0.8);
+        vec2 sc = floor(rm / vec2(0.55, 0.32)), sh2 = fract(sin(vec2(dot(sc, vec2(27.1, 61.7)), dot(sc, vec2(91.3, 17.9)))) * 43758.5);
+        float grp = step(0.93, fract(sin(dot(floor(rm / 2.4), vec2(5.1, 9.7))) * 43758.5));
+        diffuseColor.rgb *= 1.0 - step(0.82, sh2.x) * grp * 0.75 - step(0.997, sh2.y) * 0.6;
+        float north = smoothstep(-0.1, 0.6, -vWorldN.z);
+        float mossN = smoothstep(0.55, 0.95, texture2D(tNoise, vWorld.xz / 5.3).g * 0.6 + texture2D(tNoise, vWorld.xz / 1.3).b * 0.4 + north * 0.2 - rm.y * 0.02);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.7, 0.78, 0.55), mossN * north * 0.6);
+      }` : ""}
       if (gThatch > 0.5) {
         // Thatch: long straw laid in courses, golden-grey when fresh, grey-brown with age,
         // re-laid patches, moss and rot low on the roof, a thick dark edge at the eave.
@@ -528,7 +548,9 @@ function weathered(mat, noiseTex, { roof = false, tiles = 8, key, windows = fals
         vec3 th = mix(vec3(0.2, 0.15, 0.09), vec3(0.095, 0.083, 0.064), smoothstep(0.36, 0.62, age));
         th *= (0.72 + 0.5 * strand) * mix(0.8, 1.0, course);
         // Rain has run down it in dark streaks; the straw lies in long combed bands.
-        float runs = texture2D(tNoise, vec2(tu.x * 0.45, tu.y * 0.035) + vColor.g).g, runs2 = texture2D(tNoise, vec2(tu.x * 0.11, tu.y * 0.012) + vColor.g * 3.0).r;
+        // (Offset by place, not by the vertex shade: the shade differs per roof segment, and as an
+        // offset it cut the streaks into blocks.)
+        float runs = texture2D(tNoise, vec2(tu.x * 0.45, tu.y * 0.035) + vWorld.xz * 0.003).g, runs2 = texture2D(tNoise, vec2(tu.x * 0.11, tu.y * 0.012) + vWorld.xz * 0.001).r;
         th *= mix(1.15, 0.6, smoothstep(0.42, 0.68, runs)) * mix(1.15, 0.55, smoothstep(0.4, 0.7, runs2));
         th *= 0.86 + 0.28 * texture2D(tNoise, vWorld.xz / 2.9 + vWorld.y * 0.1).r;
         th *= 0.88 + 0.24 * texture2D(tNoise, vec2(tu.x * 0.12, tu.y * 0.6) + 0.3).b;
@@ -547,7 +569,7 @@ function weathered(mat, noiseTex, { roof = false, tiles = 8, key, windows = fals
         float mossT = smoothstep(0.5, 0.95, texture2D(tNoise, vWorld.xz / 3.7).g * 0.8 + texture2D(tNoise, vWorld.xz / 0.9).b * 0.2 + lowR * 0.3);
         th = mix(th, vec3(0.05, 0.058, 0.025), mossT * 0.4);
         th *= mix(0.55, 1.0, smoothstep(0.0, 0.5, tu.y));
-        diffuseColor.rgb = th * vColor.g * (1.0 - uWet * 0.3);
+        diffuseColor.rgb = th * mix(1.0, vColor.g, 0.5) * (1.0 - uWet * 0.3);
       }
       #endif`,
       normal_fragment_maps: "if (gThatch > 0.5) normal = normalize(mix(normal, nonPerturbedNormal, 0.9));",
@@ -1128,7 +1150,21 @@ export function buildTown(scene0, opts = {}) {
       const hub = Math.max(1.2, R - 0.6 + Math.min(0, cur.drop));
       // A wheel that turns where the mill stands on running water (drawn by the life layer);
       // a mill away from water has none.
-      if (bd < 30) { wheels.push({ x: wx, y: wy, z: hub + LIFT, ang: ax, R, owner: cur?.id }); T.trim.box(wx, wy, hub - 0.3, hub + 0.3, 0.3, 0.6, ax, lin(0x3a2c20)); return; }
+      // The wheel needs water under it: a leat is dug along that wall from the stream and back
+      // into it (carved into the ground, painted and filled like a stream), and the wheel's foot
+      // dips into it. (It used to stand half buried in dry grass.)
+      if (bd < 30 && best && land.carve) {
+        const near = (px, py) => { let bp = null, bdd = 1e9; for (const l of scene.waterLines || []) { if (l.k === "leat") continue; for (let i = 0; i < l.p.length - 1; i++) { const [x0, y0] = l.p[i], [x1, y1] = l.p[i + 1], dx = x1 - x0, dy = y1 - y0, L2 = dx * dx + dy * dy || 1, t = clamp(((px - x0) * dx + (py - y0) * dy) / L2, 0, 1), qx = x0 + dx * t, qy = y0 + dy * t, d = Math.hypot(px - qx, py - qy); if (d < bdd) { bdd = d; bp = [qx, qy]; } } } return bp; };
+        const [lx, ly] = C(0, toS * (q.b + 1.0)), ext = q.a + 3;
+        const up = [lx - ux * ext, ly - uy * ext], dn = [lx + ux * ext, ly + uy * ext], s0 = near(...up), s1 = near(...dn);
+        if (s0 && s1) {
+          const path = [s0, up, [lx - ux * 2, ly - uy * 2], [lx + ux * 2, ly + uy * 2], dn, s1];
+          land.carve(path, 2.0, 1.4, 1.2);
+          scene.waterLines.push({ k: "leat", w: 2.4, p: path });
+        }
+        const floor0 = cur.z, wz = hAt(wx, wy) - floor0, hubL = Math.max(wz + R - 0.1, 0.9);
+        wheels.push({ x: wx, y: wy, z: hubL + LIFT, ang: ax, R, owner: cur?.id }); T.trim.box(wx, wy, hubL - 0.3, hubL + 0.3, 0.3, 0.6, ax, lin(0x3a2c20)); return;
+      }
       if (bd >= 30) return;
       for (let k = 0; k < 12; k++) {
         const a = (k / 12) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
@@ -1874,6 +1910,21 @@ export function buildTown(scene0, opts = {}) {
       const tA = out0 + 2.2, xE = naveEave - 1.2, xRise = Math.min(xA * Math.tan(rad(58)), nRise - 0.8);
       box(sX - xA, sX + xA, -tA, tA, 0, xE, T.masonry, mul3(stone, 0.97));
       roof({ c: C(sX, 0), u: [vx, vy], a: tA, b: xA, eave: xE, rise: xRise, hip: false, mat: "slate", tint: [0.5, 0.51, 0.55], wall: "stone", gable: stone, oe: 0.35, og: 0.3, seed: 11, sag: 0.1 });
+      // Lead in the valleys where the transept roof runs into the nave's, and along the top of
+      // each aisle roof against the nave wall: pale dull strips that break the slate.
+      {
+        const lead = [0.3, 0.31, 0.32], Bn = b + 0.4, En = naveEave - (nRise * 0.4) / b, Rn = naveEave + nRise - 0.2;
+        const Bx = xA + 0.35, Ex = xE - (xRise * 0.35) / xA, Hx = xE + xRise;
+        const tOf = (h) => ((Rn - h) * Bn) / (Rn - En), q = (sv, tv, h) => { const [x, y] = C(sv, tv); return P(x, y, h + 0.06); };
+        if (Hx < Rn && Ex > En) for (const ss of [-1, 1]) for (const ts of [-1, 1]) {
+          const a0 = [sX + ss * Bx, ts * tOf(Ex), Ex], a1 = [sX, ts * tOf(Hx), Hx], w = 0.28;
+          T.masonry.quad(q(a0[0] - w, a0[1], a0[2]), q(a0[0] + w, a0[1], a0[2]), q(a1[0] + w * 0.4, a1[1], a1[2]), q(a1[0] - w * 0.4, a1[1], a1[2]), null, [0, 0], [0.1, 0], [0.1, 1], [0, 1], lead);
+        }
+        if (aisle) for (const sd of [-1, 1]) {
+          const tR = sd * b, tL = sd * (b + 0.35);
+          T.masonry.quad(q(sNave - naveA + 0.1, tR, AT + 0.1), q(sNave + naveA - 0.1, tR, AT + 0.1), q(sNave + naveA - 0.1, tL, AT - 0.1), q(sNave - naveA + 0.1, tL, AT - 0.1), null, [0, 0], [1, 0], [1, 0.1], [0, 0.1], lead);
+        }
+      }
       for (const sd of [-1, 1]) lancet(sX, sd * tA, sd, 2.4, xE - 1.6, 0.9);
     }
     // Buttresses at uneven bays on the outer wall, stepped and capped, clear of the transept.
@@ -2505,13 +2556,45 @@ function coopGeo() {
   for (const [x, z] of [[-0.55, -0.4], [0.55, -0.4], [-0.55, 0.4], [0.55, 0.4]]) parts.push(boxAt(0.07, 0.4, 0.07, x, 0.18, z, [0.7, 0.65, 0.58]));
   return mergeGeometries(parts);
 }
+/// A vegetable bed: earthed-up ridges with a furrow between, and in them rows of single plants:
+/// cabbages (a heart in a few spread leaves), leeks and onions (upright blades), beans climbing
+/// a row of sticks. (Cheaper than the old row of balls, and it reads as plants close up.)
 function vegGeo() {
-  const parts = [];
+  const P0 = [], C0 = [], q = rng(41);
+  const tri = (a, b, c, col) => { P0.push(...a, ...b, ...c); C0.push(...col, ...col, ...col); };
+  const soil = [0.3, 0.21, 0.14], soilD = [0.2, 0.14, 0.09];
   for (let r = 0; r < 5; r++) {
-    parts.push(boxAt(3.4, 0.12, 0.42, 0, 0.06, -1.1 + r * 0.55, [0.42, 0.3, 0.2]));
-    for (let k = 0; k < 8; k++) { const g = new THREE.SphereGeometry(0.17, 5, 3); g.scale(1, 0.7, 1); g.translate(-1.5 + k * 0.43, 0.2, -1.1 + r * 0.55); parts.push(colored(g, r % 2 ? [0.38, 0.55, 0.2] : [0.3, 0.46, 0.22])); }
+    const z = -1.1 + r * 0.55, kind = [0, 1, 0, 2, 1][r];
+    // The ridge: two sloping faces and its ends.
+    const L = 1.7, w = 0.24, h = 0.13;
+    tri([-L, 0, z - w], [L, 0, z - w], [L, h, z], soilD); tri([-L, 0, z - w], [L, h, z], [-L, h, z], soilD);
+    tri([-L, h, z], [L, h, z], [L, 0, z + w], soil); tri([-L, h, z], [L, 0, z + w], [-L, 0, z + w], soil);
+    for (let k = 0; k < 8; k++) {
+      const x = -1.5 + k * 0.43 + (q() - 0.5) * 0.08, s = 0.8 + q() * 0.4;
+      if (kind === 0) {
+        // Cabbage: a dark heart and four leaves turned out.
+        const cH = [0.13, 0.2, 0.12], cL = [0.17, 0.26, 0.13], y0 = h, a0 = q() * 6.28;
+        for (let i = 0; i < 4; i++) { const a = a0 + (i / 4) * 6.28, b = a + 1.2, rr = 0.2 * s; tri([x, y0 + 0.02, z], [x + Math.cos(a) * rr, y0 + 0.06, z + Math.sin(a) * rr], [x + Math.cos(b) * rr, y0 + 0.08, z + Math.sin(b) * rr], cL); }
+        for (let i = 0; i < 3; i++) { const a = a0 + (i / 3) * 6.28, b = a + 2.1, rr = 0.09 * s; tri([x, y0 + 0.17 * s, z], [x + Math.cos(a) * rr, y0 + 0.05, z + Math.sin(a) * rr], [x + Math.cos(b) * rr, y0 + 0.05, z + Math.sin(b) * rr], cH); }
+      } else if (kind === 1) {
+        // Leeks and onions: three blades fanning up.
+        const cB = [0.2, 0.3, 0.13];
+        for (let i = 0; i < 3; i++) { const a = q() * 6.28, tx = x + Math.cos(a) * 0.08, tz = z + Math.sin(a) * 0.08, ww = 0.022; tri([x - ww, h, z], [x + ww, h, z], [tx, h + 0.32 * s, tz], cB); }
+      } else {
+        // Beans: a stick and leaves climbing it.
+        const cS = [0.3, 0.24, 0.17], cB = [0.16, 0.25, 0.11];
+        tri([x - 0.015, h, z], [x + 0.015, h, z], [x, h + 1.3, z], cS); tri([x, h, z - 0.015], [x, h, z + 0.015], [x, h + 1.3, z], cS);
+        for (let i = 0; i < 4; i++) { const y = h + 0.25 + i * 0.25, a = q() * 6.28; tri([x, y, z], [x + Math.cos(a) * 0.16, y + 0.1, z + Math.sin(a) * 0.16], [x + Math.cos(a + 1) * 0.14, y - 0.06, z + Math.sin(a + 1) * 0.14], cB); }
+      }
+    }
   }
-  return mergeGeometries(parts);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(P0, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(C0, 3));
+  g.computeVertexNormals();
+  // Soft upward normals: small leaves lit as a mass rather than facet by facet.
+  const n = g.attributes.normal; for (let i = 0; i < n.count; i++) { const y = Math.abs(n.getY(i)); n.setXYZ(i, n.getX(i) * 0.5, y + 0.6, n.getZ(i) * 0.5); }
+  return g;
 }
 function washGeo() {
   const parts = [boxAt(0.08, 2.2, 0.08, -2.4, 1.1, 0, [0.7, 0.62, 0.52]), boxAt(0.08, 2.2, 0.08, 2.4, 1.1, 0, [0.7, 0.62, 0.52]), boxAt(4.8, 0.015, 0.015, 0, 2.05, 0, [0.5, 0.48, 0.45])];
@@ -2591,7 +2674,7 @@ function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plo
     ladder: { geo: ladderGeo(), mat: wood, list: [], pal: [0x9a7a58, 0x8a6a48], blot: 0.5 },
     bench: { geo: benchGeo(), mat: wood, list: [], pal: [0x9a7a58, 0x8a6a48, 0xa08060], blot: 0.6 },
     coop: { geo: coopGeo(), mat: wood, list: [], pal: [0xa08868, 0x8a7458], blot: 0.9 },
-    veg: { geo: vegGeo(), mat: rock, list: [], pal: [0xffffff, 0xf0f0e0], blot: 0 },
+    veg: { geo: vegGeo(), mat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }), list: [], pal: [0xffffff, 0xe8f0e0, 0xf0e8d8], blot: 0 },
     washing: { geo: washGeo(), mat: rock, list: [], pal: [0xffffff, 0xf4efe6], blot: 0.3 },
     hitch: { geo: hitchGeo(), mat: wood, list: [], pal: [0x8a7a64, 0x7a6a56], blot: 0.5 },
     walkway: { geo: walkGeo(), mat: wood, list: [], pal: [0xa89a88, 0x9a8c7a, 0xb0a490], blot: 0 },
