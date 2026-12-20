@@ -1,0 +1,108 @@
+// The lens the town is seen through: the frame is drawn into a soft-edged high-range picture,
+// then one pass adds the haze and shafts of low sun, maps the range down filmically (ACES),
+// warms the colour, darkens the corners and adds a trace of grain.
+//
+// Costs one extra small pass (a quarter-size picture of the bright parts, smeared toward the
+// sun) on top of the frame itself; phones can turn the shafts off.
+import * as THREE from "three";
+
+const FULL = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+export class Look {
+  constructor(renderer, { samples = 4, rays = true } = {}) {
+    this.renderer = renderer;
+    this.rays = rays;
+    this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples, depthBuffer: true });
+    this.small = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false }));
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+    this.quad.frustumCulled = false;
+    this.flat = new THREE.Scene(); this.flat.add(this.quad);
+    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.sunUV = new THREE.Vector2(0.2, 1.4);
+    // The bright parts, weighted toward the far, hazy top of the frame.
+    this.bright = new THREE.ShaderMaterial({
+      uniforms: { tScene: { value: null } },
+      vertexShader: FULL, depthTest: false, depthWrite: false,
+      fragmentShader: `uniform sampler2D tScene; varying vec2 vUv;
+        void main(){ vec3 c = texture2D(tScene, vUv).rgb; float l = dot(c, vec3(0.3, 0.59, 0.11));
+          gl_FragColor = vec4(c * smoothstep(0.3, 1.2, l) * (0.35 + 0.65 * vUv.y), 1.0); }`,
+    });
+    // Smear toward the sun: shafts of light through the haze.
+    this.smear = new THREE.ShaderMaterial({
+      uniforms: { tSrc: { value: null }, uSun: { value: this.sunUV }, uAspect: { value: 1 } },
+      vertexShader: FULL, depthTest: false, depthWrite: false,
+      fragmentShader: `uniform sampler2D tSrc; uniform vec2 uSun; uniform float uAspect; varying vec2 vUv;
+        void main(){ vec2 d = (uSun - vUv); float L = length(d * vec2(uAspect, 1.0)); d *= min(1.0, 0.55 / max(L, 1e-3));
+          vec3 s = vec3(0.0); float w = 1.0, tot = 0.0; vec2 p = vUv;
+          for (int i = 0; i < 24; i++) { s += texture2D(tSrc, p).rgb * w; tot += w; w *= 0.93; p += d / 24.0; }
+          gl_FragColor = vec4(s / tot, 1.0); }`,
+    });
+    this.final = new THREE.ShaderMaterial({
+      uniforms: {
+        tScene: { value: null }, tRays: { value: null }, uRays: { value: rays ? 1 : 0 }, uSun: { value: this.sunUV }, uAspect: { value: 1 },
+        uExposure: { value: 1.45 }, uTop: { value: 1 }, uGrain: { value: 0.012 },
+      },
+      vertexShader: FULL, depthTest: false, depthWrite: false,
+      fragmentShader: `uniform sampler2D tScene, tRays; uniform float uRays, uAspect, uExposure, uTop, uGrain; uniform vec2 uSun; varying vec2 vUv;
+        vec3 aces(vec3 v){ v *= 0.6; return clamp((v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14), 0.0, 1.0); }
+        float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+        void main(){
+          vec3 c = texture2D(tScene, vUv).rgb * uExposure;
+          vec2 d = (vUv - uSun) * vec2(uAspect, 1.0);
+          float toward = exp(-length(d) * 1.1);
+          // Warm air between us and the far ground, thickest toward the sun.
+          vec3 haze = vec3(1.0, 0.78, 0.5);
+          c += haze * (0.015 + 0.16 * toward) * smoothstep(0.2, 1.0, vUv.y) * uTop;
+          // The side of the frame toward the sun glows, as a lens does looking into low light.
+          vec2 sd = normalize((uSun - 0.5) * vec2(uAspect, 1.0) + 1e-4);
+          float side = clamp(dot((vUv - 0.5) * vec2(uAspect, 1.0), sd) * 1.4 + 0.15, 0.0, 1.0);
+          // Shafts: the glow broken into rays fanning from the sun, through the haze.
+          float ang = atan(d.y, d.x);
+          float streak = 0.55 + 0.45 * sin(ang * 61.0 + sin(ang * 17.0) * 2.3) * sin(ang * 23.0 + 1.7);
+          c += haze * side * side * 0.34 * uTop * mix(1.0, streak * 1.5, 0.7);
+          c += texture2D(tRays, vUv).rgb * vec3(1.0, 0.82, 0.58) * 2.4 * uRays;
+          c = aces(c);
+          c = srgb(c);
+          // Grade: warm highlights, brown lifted shadows, a little less saturation, an S curve.
+          float l = dot(c, vec3(0.299, 0.587, 0.114));
+          c = mix(vec3(l), c, 0.8);
+          c = pow(c, vec3(1.08)) * vec3(1.05, 0.99, 0.9) + vec3(0.018, 0.012, 0.006) * (1.0 - l);
+          c = mix(c, c * c * (3.0 - 2.0 * c), 0.45);
+          // Lens: corners fall away, fine grain.
+          vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0) / max(uAspect, 1.0);
+          c *= mix(0.42, 1.0, smoothstep(0.85, 0.2, length(q)));
+          c += (h(vUv * 911.7) - 0.5) * uGrain;
+          gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+        }`,
+    });
+  }
+  setSize(w, h) {
+    this.target.setSize(w, h);
+    for (const s of this.small) s.setSize(Math.max(4, Math.round(w / 4)), Math.max(4, Math.round(h / 4)));
+    this.final.uniforms.uAspect.value = this.smear.uniforms.uAspect.value = w / h;
+  }
+  /// Where the sun is on the screen (it may be far off the edge), for the haze and shafts.
+  aim(camera, sunDir) {
+    const p = camera.position.clone().addScaledVector(sunDir, 5000).project(camera);
+    const behind = camera.getWorldDirection(new THREE.Vector3()).dot(sunDir) < -0.2;
+    this.sunUV.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5);
+    if (behind || !isFinite(p.x)) this.sunUV.set(0.5, 3);
+    // From straight above the sun is beside us, and the haze would be wrong.
+    this.final.uniforms.uTop.value = THREE.MathUtils.clamp((camera.getWorldDirection(new THREE.Vector3()).y + 0.98) * 6, 0, 1);
+  }
+  render(scene, camera) {
+    const r = this.renderer;
+    r.setRenderTarget(this.target); r.render(scene, camera);
+    if (this.rays) {
+      this.quad.material = this.bright; this.bright.uniforms.tScene.value = this.target.texture;
+      r.setRenderTarget(this.small[0]); r.render(this.flat, this.cam);
+      this.quad.material = this.smear; this.smear.uniforms.tSrc.value = this.small[0].texture;
+      r.setRenderTarget(this.small[1]); r.render(this.flat, this.cam);
+    }
+    this.quad.material = this.final;
+    this.final.uniforms.tScene.value = this.target.texture; this.final.uniforms.tRays.value = this.small[1].texture;
+    r.setRenderTarget(null); r.render(this.flat, this.cam);
+  }
+  dispose() { this.target.dispose(); for (const s of this.small) s.dispose(); this.quad.geometry.dispose(); for (const m of [this.bright, this.smear, this.final]) m.dispose(); }
+}

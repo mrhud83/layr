@@ -1,4 +1,4 @@
-// Photograph a scene file in each style.
+// Photograph a scene file as the Wasteland (the Realm has its own: town-shots.mjs).
 //   node tools/shots.mjs <scene.json> <folder for the pictures> [heading]
 import { createRequire } from "node:module";
 import http from "node:http";
@@ -27,7 +27,7 @@ const port = server.address().port;
 fs.mkdirSync(out, { recursive: true });
 
 const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-const want = (process.env.SHOTS || "fantasy:play,apocalypse:play,fantasy:wide,apocalypse:wide").split(",").map((s) => s.split(":"));
+const want = (process.env.SHOTS || "apocalypse:play,apocalypse:wide").split(",").map((s) => s.split(":"));
 for (const [theme, view] of want) {
   // "play" is the game's own framing on a phone; "near" is the same from lower and closer.
   const [w, h] = view === "play" || view === "near" ? [786, 1704] : view === "top" ? [1400, 1400] : [1700, 1000];

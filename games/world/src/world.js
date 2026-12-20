@@ -29,23 +29,9 @@ function makeNoise(seed) {
   };
 }
 
-// ---- the looks ---------------------------------------------------------------------------------
+// ---- the look ----------------------------------------------------------------------------------
+// The Wasteland. (The Realm is drawn by town.js.)
 export const THEMES = {
-  // Late light over a walled realm: warm sun, blue shade, lit windows and lanterns.
-  fantasy: {
-    sun: 0xffc48a, sunPower: 4.2, sunDir: [-0.58, 0.62, 0.5],
-    skyLight: 0x9db0de, groundLight: 0x4a3c2a, ambient: 2.6,
-    fog: 0x4b5273, fogDensity: 0.00105, exposure: 1.3,
-    ground: [0x2c4426, 0x48652f, 0x70823c, 0x8b7b3e], woodFloor: 0x1d2f1b,
-    pitch: 0x6c9443, play: 0xb39a64, trail: 0x9a7f52, trailEdge: 0x4a3b24,
-    road: 0x8b7d66, roadEdge: 0x3a3226, main: 0xa1978a, mainEdge: 0x554c40,
-    water: 0x1d5564, waterRim: 0x79c4c0, waterGlow: 0x000000,
-    wall: [0xdccfb2, 0xcdbb98, 0xe4d9c4, 0xb9a98a, 0xc9b9a2], roof: [0x6a7896, 0xb05c3c, 0x8a8548, 0x8c3f36, 0x5f7570, 0xa27c44],
-    trunk: 0x4a3524, leaf: [0x2a5527, 0x35692f, 0x437a34, 0x244a33, 0x4f7f38, 0x2f6048], accent: [0xb98a34, 0x9a4a30, 0xc4a04a], accentShare: 0.035,
-    glow: 0xffb35c, bloom: 0.55,
-    rivers: true,          // the big roads run with water; the lanes stay lanes
-    detail: { grass: ["grass", 9], wood: ["leaves", 10], trail: ["dirt", 6], road: ["cobbles", 6.5] },
-  },
   // After the end: flat sick light, ash, dead trees, roofs fallen in.
   apocalypse: {
     sun: 0xf0e2b0, sunPower: 3.6, sunDir: [-0.45, 0.66, 0.42],
@@ -200,8 +186,8 @@ function paintGround(scene, T, name, size, art = {}) {
   };
 
   // Roads: a dark verge, the surface, then what the surface is made of.
-  const mains = kind("main"), wetRoads = T.rivers ? mains : [];
-  for (const [list, face, edge] of [[kind("road"), T.road, T.roadEdge], [T.rivers ? [] : mains, T.main, T.mainEdge]]) {
+  const mains = kind("main"), wetRoads = [];
+  for (const [list, face, edge] of [[kind("road"), T.road, T.roadEdge], [mains, T.main, T.mainEdge]]) {
     if (!list.length) continue;
     soft(6, (tc) => { tc.lineCap = tc.lineJoin = "round"; tc.strokeStyle = css(edge, 0.75); strokes(tc, list, 4.5); });
     c.strokeStyle = css(edge, 0.9); strokes(c, list, 0.45);
@@ -267,7 +253,7 @@ function paintGround(scene, T, name, size, art = {}) {
     m.scale(1024 / S, 1024 / S); m.lineCap = m.lineJoin = "round";
     m.fillStyle = "#00f"; traceOn(m, scene.wood); m.fill("evenodd");
     m.strokeStyle = "#0f0"; strokes(m, trails);
-    m.strokeStyle = "#f00"; strokes(m, kind("road")); if (!T.rivers) strokes(m, mains);
+    m.strokeStyle = "#f00"; strokes(m, kind("road")); strokes(m, mains);
     m.fillStyle = m.strokeStyle = "#fff"; wet(m);
   }
   spare.width = spare.height = 1;          // hand the memory back
@@ -290,40 +276,7 @@ function wallTextures(name, art = {}) {
   col.width = lit.width = W; col.height = lit.height = H;
   const c = col.getContext("2d"), e = lit.getContext("2d"), r = rng(3);
   e.fillStyle = "#000"; e.fillRect(0, 0, W, H);
-  if (name === "fantasy") {
-    c.fillStyle = "#ffffff"; c.fillRect(0, 0, W, H);
-    if (art.plaster) { c.drawImage(art.plaster, 0, 0, 256, 256); c.drawImage(art.plaster, 256, 0, 256, 256); c.fillStyle = "rgba(255,255,255,0.42)"; c.fillRect(0, 0, W, H); }
-    for (let i = 0; i < 2600; i++) { c.fillStyle = `rgba(${90 + r() * 60},${70 + r() * 50},${40 + r() * 40},${r() * 0.07})`; c.fillRect(r() * W, r() * H, 2 + r() * 14, 1 + r() * 5); }
-    // Stone footing.
-    c.fillStyle = "rgba(96,90,82,0.9)"; c.fillRect(0, H - 54, W, 54);
-    if (art.cobbles) { for (const x of [0, 170, 340]) c.drawImage(art.cobbles, 0, 0, 512, 162, x, H - 54, 172, 54); }
-    else for (let y = H - 54; y < H; y += 18) for (let x = (y / 18) % 2 ? -20 : 0; x < W; x += 40) {
-      c.fillStyle = `rgba(${150 + r() * 60},${140 + r() * 55},${125 + r() * 50},0.55)`; c.fillRect(x + 1.5, y + 1.5, 37, 15);
-    }
-    // Timber frame.
-    // Beams: painted wood where there is a picture of it, plain dark brown otherwise.
-    let beam = "#3a2a1c";
-    if (art.timber) {
-      const t = document.createElement("canvas"); t.width = 256; t.height = 96;
-      const tc = t.getContext("2d");
-      tc.drawImage(art.timber, 0, 190, 512, 180, 0, 0, 256, 96); tc.fillStyle = "rgba(20,10,4,0.45)"; tc.fillRect(0, 0, 256, 96);
-      beam = c.createPattern(t, "repeat");
-    }
-    c.fillStyle = beam;
-    for (const x of [0, 248, 256, 504]) c.fillRect(x, 0, 8, H - 54);
-    c.fillRect(0, 0, W, 9); c.fillRect(0, H - 62, W, 9); c.fillRect(0, 96, W, 6);
-    c.save(); c.strokeStyle = beam; c.lineWidth = 7;
-    c.beginPath(); c.moveTo(8, 96); c.lineTo(70, 9); c.moveTo(504, 96); c.lineTo(442, 9); c.stroke(); c.restore();
-    // Windows: the left one lit, the right one dark.
-    for (const [x, on] of [[90, true], [346, false]]) {
-      c.fillStyle = "#2a1d12"; c.fillRect(x - 6, 108, 88, 84);
-      const g = c.createLinearGradient(0, 114, 0, 186);
-      if (on) { g.addColorStop(0, "#ffd88a"); g.addColorStop(1, "#e08a2c"); } else { g.addColorStop(0, "#2c3a4c"); g.addColorStop(1, "#161d28"); }
-      c.fillStyle = g; c.fillRect(x, 114, 76, 72);
-      c.fillStyle = "#2a1d12"; c.fillRect(x + 36, 114, 4, 72); c.fillRect(x, 148, 76, 4);
-      if (on) { const eg = e.createLinearGradient(0, 114, 0, 186); eg.addColorStop(0, "#ffd88a"); eg.addColorStop(1, "#d97a20"); e.fillStyle = eg; e.fillRect(x, 114, 76, 72); e.fillStyle = "#000"; e.fillRect(x + 36, 114, 4, 72); e.fillRect(x, 148, 76, 4); }
-    }
-  } else {
+  {
     c.fillStyle = "#e8e6de"; c.fillRect(0, 0, W, H);
     if (art.stained) { c.drawImage(art.stained, 0, 0, 256, 256); c.drawImage(art.stained, 256, 0, 256, 256); c.fillStyle = "rgba(232,230,222,0.3)"; c.fillRect(0, 0, W, H); }
     for (let y = 0; y < H; y += 16) { c.fillStyle = `rgba(0,0,0,${0.06 + r() * 0.08})`; c.fillRect(0, y, W, 2); }           // siding
@@ -351,25 +304,7 @@ function roofTexture(name, art = {}) {
   const S = 256, cv = document.createElement("canvas");
   cv.width = cv.height = S;
   const c = cv.getContext("2d"), r = rng(8);
-  if (name === "fantasy" && art.tiles) {
-    // Painted clay tiles, taken to grey so each roof can be its own colour.
-    c.drawImage(art.tiles, 0, 0, S, S);
-    const im = c.getImageData(0, 0, S, S), d = im.data;
-    let mean = 0;
-    for (let i = 0; i < d.length; i += 4) mean += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
-    mean /= d.length / 4;
-    for (let i = 0; i < d.length; i += 4) { const v = Math.min(255, ((d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11) / mean) * 170); d[i] = d[i + 1] = d[i + 2] = v; }
-    c.putImageData(im, 0, 0);
-  } else if (name === "fantasy") {
-    c.fillStyle = "#8a8a8a"; c.fillRect(0, 0, S, S);
-    const row = 20, w = 26;
-    for (let y = -row; y < S + row; y += row) for (let x = (Math.round(y / row) % 2) * (w / 2) - w; x < S + w; x += w) {
-      const v = 130 + r() * 110;
-      c.fillStyle = `rgb(${v},${v},${v})`;
-      c.beginPath(); c.moveTo(x, y); c.lineTo(x + w - 1.5, y); c.lineTo(x + w - 1.5, y + row * 0.7); c.quadraticCurveTo(x + w / 2, y + row * 1.25, x, y + row * 0.7); c.closePath(); c.fill();
-      c.fillStyle = "rgba(0,0,0,0.33)"; c.fillRect(x, y + row - 3, w, 3);
-    }
-  } else {
+  {
     c.fillStyle = "#b8b4aa"; c.fillRect(0, 0, S, S);
     if (art.rust) { c.drawImage(art.rust, 0, 0, S, S); c.fillStyle = "rgba(210,200,185,0.45)"; c.fillRect(0, 0, S, S); }
     for (let x = 0; x < S; x += 32) { c.fillStyle = "rgba(0,0,0,0.28)"; c.fillRect(x, 0, 3, S); c.fillStyle = "rgba(255,255,255,0.08)"; c.fillRect(x + 3, 0, 3, S); }
@@ -425,7 +360,7 @@ const P = (x, y, up) => [x, up, -y];
 
 // ---- the world ---------------------------------------------------------------------------------
 export function buildWorld(scene, name, opts = {}) {
-  const T = THEMES[name], apoc = name === "apocalypse";
+  const T = THEMES.apocalypse, apoc = true;
   const root = new THREE.Group(), r = rng(21);
   const half = scene.half;
 
@@ -625,32 +560,23 @@ export function buildWorld(scene, name, opts = {}) {
   }
 
   // ---- what stands along the roads ----
-  const posts = [], wrecks = [];
+  const wrecks = [];
   for (const l of scene.lines) {
-    if (l.k === "trail" || (T.rivers && l.k === "main")) continue;
+    if (l.k === "trail") continue;
     let carry = r() * 20;
     for (let i = 0; i < l.p.length - 1; i++) {
       const [ax, ay] = l.p[i], [bx, by] = l.p[i + 1], len = Math.hypot(bx - ax, by - ay);
       const dx = (bx - ax) / len, dy = (by - ay) / len;
-      const gap = apoc ? 30 : 26;
+      const gap = 30;
       for (let d = carry; d < len; d += gap) {
         const side = r() < 0.5 ? 1 : -1;
-        if (apoc) { if (r() < 0.55) wrecks.push([ax + dx * d - dy * side * l.w * 0.22, ay + dy * d + dx * side * l.w * 0.22, Math.atan2(dy, dx) + (r() - 0.5) * 0.9]); }
-        else posts.push([ax + dx * d - dy * side * (l.w / 2 + 0.7), ay + dy * d + dx * side * (l.w / 2 + 0.7)]);
+        if (r() < 0.55) wrecks.push([ax + dx * d - dy * side * l.w * 0.22, ay + dy * d + dx * side * l.w * 0.22, Math.atan2(dy, dx) + (r() - 0.5) * 0.9]);
       }
       carry = (carry - len) % gap; if (carry < 0) carry += gap;
     }
   }
   const inside = ([x, y]) => Math.abs(x) < half - 4 && Math.abs(y) < half - 4;
-  if (!apoc) {
-    const list = posts.filter(inside);
-    const post = new THREE.CylinderGeometry(0.06, 0.09, 3.1, 6); post.translate(0, 1.55, 0);
-    const pm = new THREE.InstancedMesh(post, new THREE.MeshStandardMaterial({ color: 0x1f1a15, roughness: 0.7 }), list.length);
-    const lamp = new THREE.InstancedMesh(new THREE.SphereGeometry(0.24, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(T.glow).multiplyScalar(4.5), toneMapped: false }), list.length);
-    list.forEach(([x, y], i) => { dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.position.set(x, 0, -y); dummy.updateMatrix(); pm.setMatrixAt(i, dummy.matrix); dummy.position.set(x, 3.25, -y); dummy.updateMatrix(); lamp.setMatrixAt(i, dummy.matrix); glows.push([x, y, 9, 0.5]); });
-    pm.castShadow = true;
-    root.add(pm, lamp);
-  } else {
+  {
     const list = wrecks.filter(inside);
     const body = new THREE.BoxGeometry(4.6, 0.85, 1.95); body.translate(0, 0.68, 0);
     const cab = new THREE.BoxGeometry(2.4, 0.7, 1.75); cab.translate(-0.25, 1.42, 0);

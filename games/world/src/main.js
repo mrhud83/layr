@@ -1,5 +1,5 @@
 // Shows one scene file in one style from one camera, and holds still so it can be photographed.
-//   /src/index.html?data=/data/scene.json&theme=fantasy&view=play&w=780&h=1690
+//   /src/index.html?data=/data/scene.json&theme=apocalypse&view=play&w=780&h=1690
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -9,7 +9,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { buildWorld } from "./world.js";
 
 const q = new URLSearchParams(location.search);
-const theme = q.get("theme") || "fantasy", view = q.get("view") || "play";
+const theme = q.get("theme") || "apocalypse", view = q.get("view") || "play";
 const W = +(q.get("w") || innerWidth), H = +(q.get("h") || innerHeight);
 const heading = +(q.get("heading") || 20);          // which way the player faces, degrees from north
 

@@ -15,17 +15,20 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { buildWorld, disposeWorld } from "./world.js";
+import { buildTown, loadTownArt, LIGHT } from "./town.js";
+import { Look } from "./look.js";
 import { loadArea, CREDIT } from "./tiles.js";
 import { makeScene } from "./prep.js";
 
 const HALF = 400;                 // how far the built world reaches from its centre, metres
 const REBUILD_AT = 230;           // walk this far from the centre and the world is rebuilt round you
-const LOOKS = { realm: "fantasy", waste: "apocalypse" };
+// The Realm is the old town (town.js); the Wasteland is world.js.
+const TOWN = (theme) => theme !== "waste";
 // What each level of detail costs. A phone that cannot keep up is moved down a level.
 const TIERS = {
-  high: { ground: 4096, shadow: 4096, ratio: 2, bloom: true, trees: "near" },
-  mid: { ground: 2048, shadow: 2048, ratio: 1.5, bloom: true, trees: 1 },
-  low: { ground: 2048, shadow: 2048, ratio: 1.25, bloom: false, trees: 1 },
+  high: { ground: 4096, shadow: 4096, ratio: 2, bloom: true, trees: "near", rays: true },
+  mid: { ground: 2048, shadow: 2048, ratio: 1.5, bloom: true, trees: 1, rays: true },
+  low: { ground: 2048, shadow: 2048, ratio: 1.25, bloom: false, trees: 1, rays: false },
 };
 // The three views, as the app's own map had them: close behind, further back, the whole field.
 const RIGS = [{ dist: 150, pitch: 62, ahead: 16 }, { dist: 330, pitch: 52, ahead: 40 }];
@@ -35,7 +38,7 @@ const say = (m) => { try { window.webkit.messageHandlers.layr.postMessage(m); } 
 const rad = (d) => (d * Math.PI) / 180;
 const colour = (h, mul = 1) => new THREE.Color(h).multiplyScalar(mul);
 
-let renderer, composer, bloom, three, cam, tierName, tier;
+let renderer, composer, bloom, three, cam, tierName, tier, look = null;
 let cfg = null, world = null, centre = [0, 0], building = false, failed = false;
 let state = null, stateText = "", wake = 0, hidden = false;
 const eye = { x: 0, y: 0, h: 0, dist: 150, pitch: 62, ahead: 16, top: 0, set: false };
@@ -47,6 +50,7 @@ function size() {
   const w = innerWidth, h = innerHeight, r = Math.min(devicePixelRatio || 1, tier.ratio);
   renderer.setPixelRatio(r); renderer.setSize(w, h);
   if (composer) { composer.setPixelRatio(r); composer.setSize(w, h); }
+  if (look) { const v = renderer.getDrawingBufferSize(new THREE.Vector2()); look.setSize(v.x, v.y); }
   cam.aspect = w / h; cam.updateProjectionMatrix();
   wake = performance.now() + 500;
 }
@@ -54,7 +58,9 @@ function size() {
 function setTier(name) {
   tierName = name; tier = TIERS[name];
   composer = null;
-  if (tier.bloom) {
+  if (look) { look.dispose(); look = null; }
+  if (cfg && TOWN(cfg.theme)) look = new Look(renderer, { samples: name === "low" ? 0 : 2, rays: tier.rays });
+  else if (tier.bloom) {
     composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
     composer.addPass(new RenderPass(three, cam));
     bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), world ? world.theme.bloom : 0.5, 0.7, 0.9);
@@ -96,8 +102,8 @@ function fail(why) { if (!failed) { failed = true; say({ t: "failed", why: Strin
 // Small photographs and paintings of grass, cobbles, plaster, roof tiles and the like, carried
 // in the app beside this script (games/world/art). Any that fail to load are simply left out
 // and that surface is painted by code instead.
-const ART = ["grass", "leaves", "dirt", "cobbles", "plaster", "timber", "tiles", "ash", "mud", "cracked", "asphalt", "stained", "rust"];
-let art = null;
+const ART = ["ash", "mud", "cracked", "asphalt", "stained", "rust"];
+let art = null, townArt = null;
 function loadArt() {
   const out = {};
   return Promise.all(ART.map((name) => new Promise((done) => {
@@ -118,14 +124,20 @@ async function build(at) {
       const layers = await loadArea(cfg.origin, HALF, fetch, at);
       scene = makeScene(layers, HALF);
     }
-    art ||= await loadArt();
+    const town = TOWN(cfg.theme);
+    if (town) townArt ||= await loadTownArt();
+    else art ||= await loadArt();
     const t1 = performance.now();
     let made = null;
     // Too much for this phone? Step down and try again rather than give up.
     for (const name of Object.keys(TIERS).slice(Object.keys(TIERS).indexOf(tierName))) {
       try {
         const q = TIERS[name];
-        made = buildWorld(scene, LOOKS[cfg.theme] || "fantasy", { groundSize: q.ground, shadowSize: q.shadow, treeDetail: q.trees, chunk: 130, art });
+        if (town) {
+          // Built round the spot the world is centred on, so the church is never where you stand.
+          const t = buildTown(scene, { art: townArt, tier: "phone", groundSize: q.ground, shadowSize: q.shadow, sunAzimuth: 235, centre: [0, 0] });
+          made = { root: t.root, fog: t.fog, town: t, theme: { fog: LIGHT.fog, exposure: 1, bloom: 0 } };
+        } else made = buildWorld(scene, "apocalypse", { groundSize: q.ground, shadowSize: q.shadow, treeDetail: q.trees, chunk: 130, art });
         if (name !== tierName) setTier(name);
         break;
       } catch (e) { if (name === "low") throw e; }
@@ -137,6 +149,14 @@ async function build(at) {
     three.fog = world.fog;
     three.background = new THREE.Color(world.theme.fog);
     renderer.toneMappingExposure = world.theme.exposure;
+    renderer.toneMapping = town ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
+    if (town) {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      if (three.environment) three.environment.dispose();
+      three.environment = pmrem.fromEquirectangular(world.town.sky).texture;
+      three.environmentIntensity = LIGHT.envPower;
+      pmrem.dispose();
+    } else three.environment = null;
     if (bloom) bloom.strength = world.theme.bloom;
     renderer.shadowMap.needsUpdate = true;
     wake = performance.now() + 1500;
@@ -360,7 +380,14 @@ function frame(now) {
   }
 
   renderer.info.reset(); total++;
-  if (composer) composer.render(); else renderer.render(three, cam);
+  if (world.town) {
+    // The town follows the camera: tree detail by distance, and its shadow fitted to the view.
+    const town = world.town, local = cam.clone();
+    local.position.x -= world.root.position.x; local.position.z -= world.root.position.z; local.updateMatrixWorld();
+    if (town.update(local)) renderer.shadowMap.needsUpdate = true;
+    look.aim(cam, town.sunDir);
+    look.render(three, cam);
+  } else if (composer) composer.render(); else renderer.render(three, cam);
 
   // Keeping up? If a second's worth of pictures each took too long, draw less.
   frames++;

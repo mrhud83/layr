@@ -11,16 +11,10 @@ What it does, with no hand work per place and no AI:
 
 1. `tools/fetch.py` reads open map data for a square round any point: house outlines, roads and paths, water, woods, pitches, and a coarse satellite-derived layer saying where the ground is tree-covered.
 2. `tools/prep.py` tidies it: touching houses become rows, each house keeps its own stretch of roof, roads become ribbons, trees are planted in the woods and scattered through leafy gardens.
-3. `src/world.js` builds a 3D world from that in one of the looks, by giving each kind of thing a themed object:
+3. That scene is drawn in one of two looks:
 
-| In the data | The Realm (fantasy) | The Wasteland (apocalypse) |
-| --- | --- | --- |
-| Houses | Timber-framed houses, tiled roofs, lit windows, chimneys | The same houses stained and boarded, a third with the roof gone and the walls broken |
-| Lanes | Cobbled lanes with lanterns | Cracked asphalt, faded markings, wrecked cars, a few fires |
-| Main roads | Rivers | Wider cracked roads |
-| Woods and garden trees | Full trees, a few in autumn colour | Dead trunks, stumps, a few sick survivors |
-| Streams | Clear water | Glowing green water |
-| Open ground | Meadow with tufts and flowers | Ash and scorched earth |
+- **The Realm** (`src/town.js`, with the picture finish in `src/look.js`): an old market town seen from the air late on a clear afternoon. Every real house outline gets steep clay or slate roofs (split per unit along a row, with varied ridges, dormers, chimneys and deep eaves), timber, plaster or stone walls with small dark windows, and is kept to one and a half to two and a half storeys. One compact block near the middle becomes the church: a long nave, a tall stone tower and a tiled spire. Roads become rutted mud with wheel tracks and pale puddles; yards are worn earth and grass; streams get banks. Sheds, barrels, crates, carts, woodpiles, fences and stones are scattered by the houses, and big rounded trees fill the woods and gardens. A low golden sun throws long soft shadows (drawn once, not every frame), and the finish adds warm haze, light shafts round the sun, a filmic tone curve, a warm grade and a vignette. Everything is placed by hash, so a place always looks the same.
+- **The Wasteland** (`src/world.js`): the same houses stained and boarded, a third with the roof gone, cracked asphalt, wrecked cars, dead trees, ash and glowing water.
 
 ## Try it
 
@@ -32,7 +26,15 @@ cd games/world && npm install
 node tools/shots.mjs data/central-park.json shots
 ```
 
-That writes four pictures into `shots/` (it needs Playwright). `data/central-park.json` is a sample place. To make another:
+That writes pictures of the Wasteland into `shots/` (it needs Playwright). For the Realm:
+
+```bash
+node tools/town-shots.mjs <scene.json> <folder> portrait,landscape,top,phone
+node tools/town-page.mjs <scene.json> <folder>      # a self-contained page: no outside files, works under a strict content policy
+node tools/page-check.mjs <folder>                  # serves that page with outside requests blocked and reports errors and draw counts
+```
+
+`src/town.html` is the same page against the source files (serve `games/world/` and add `?data=` with a scene file). Drag to move, right-drag or twist to turn and tilt, pinch or wheel to zoom; the buttons switch to straight down and back. Phones get fewer trees, props and shadow detail automatically (`?tier=phone` forces it). `data/central-park.json` is a sample place. To make another:
 
 ```bash
 pip install pyarrow shapely
@@ -42,7 +44,7 @@ pip install pyarrow shapely
 python3 tools/fetch.py /tmp/place -73.9665 40.7812 && python3 tools/prep.py /tmp/place -73.9665 40.7812 data/place.json
 ```
 
-`prep.py` also takes an aerial picture of the same square as a last argument. With one, trees are planted where the picture is dark green (a plain colour rule), so they stand where they really do. Put the picture beside the scene file as `sat.jpg` and `SHOTS=satellite:play,fantasy:play node tools/shots.mjs ...` draws the real place and the restyled one from the same camera.
+`prep.py` also takes an aerial picture of the same square as a last argument. With one, trees are planted where the picture is dark green (a plain colour rule), so they stand where they really do. Put the picture beside the scene file as `sat.jpg` and `SHOTS=satellite:play,apocalypse:play node tools/shots.mjs ...` draws the real place and the restyled one from the same camera.
 
 Files under `data/` other than the sample are not kept in git, so a study of your own street stays on your machine.
 
@@ -56,8 +58,8 @@ npm run build && NODE_USE_ENV_PROXY=1 node tools/app-shots.mjs -73.9665 40.7812 
 
 ## What this is not, yet
 
-- **Not final art.** The surfaces are real: photographed grass, earth and asphalt and painted cobbles, plaster and roof tiles from public-domain packs (`art/CREDITS.md`). The shapes are not: every house, tree and car is still built from simple shapes by code. Modelled houses, trees and props from the same packs are the next step.
-- **Not measured on a phone.** It has been drawn on a server with no graphics card and in the iPhone simulator. Frame rate, heat and battery on a real iPhone are unknown. The app picks a level of detail from the phone's memory and steps down by itself if it cannot keep up.
+- **Not final art.** The surfaces are real photographs and paintings from public-domain sources (`art/CREDITS.md`). The shapes are not: every house, tree and prop is built from simple shapes by code, so close up it reads as a well-lit model village rather than the painted aerial it is aimed at. Houses are as large and as spread out as the real ones, so a suburb stays roomier than a medieval town.
+- **Not measured on a phone.** It has been drawn on a server with no graphics card (software drawing, so its frame times say nothing about a phone) and in the iPhone simulator. A Realm view draws about 40 to 60 batches of 1 to 2 million triangles on a computer and about 36 batches of 0.6 million on the phone level. Frame rate, heat and battery on a real iPhone are unknown. The app picks a level of detail from the phone's memory and steps down by itself if it cannot keep up.
 - **Needs a signal when the game starts.** The map data is fetched then. With no signal, or on a phone that cannot draw it, the app stays on Apple's map.
 - **Only as good as the map data.** Houses and roads are well covered in towns. Single trees mostly are not recorded, so garden trees are plausible, not true. The app does not use the aerial-picture trick: that needs a picture source whose terms allow it everywhere.
 - **No world for Neon yet.** The Realm and the Wasteland have one; Neon games show Apple's map.
