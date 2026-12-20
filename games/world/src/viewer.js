@@ -46,7 +46,7 @@ function sceneKey(scene) {
 
 async function main() {
   // Corner mode (?corner): one street corner from real scanned assets, in place of the town.
-  if (q.has("corner")) {
+  if (q.has("corner") || window.TOWN_CORNER) {
     const scene = window.TOWN_SCENE || (q.get("data") ? await (await fetch(q.get("data"))).json() : null);
     if (!scene) { say("Corner mode needs a scene."); return; }
     for (const id of ["dock", "skypanel", "tray", "placepanel", "grip"]) $(id)?.remove();

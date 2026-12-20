@@ -20,7 +20,7 @@ for (const mat of root.listMaterials()) {
   const kind = /branch/i.test(mat.getName()) ? "branch" : "trunk";
   for (const [slot, tex] of [["", mat.getBaseColorTexture()], ["-n", mat.getNormalTexture()]]) {
     if (!tex) continue;
-    const size = kind === "branch" ? Math.min(256, +barkSize) : +barkSize;
+    const size0 = kind === "branch" ? Math.min(256, +barkSize) : +barkSize, size = slot ? Math.max(128, size0 / 2) : size0;   // surface direction at half size
     await sharp(Buffer.from(tex.getImage())).resize(size, size).webp({ quality: 82 }).toFile(path.join(out, `${name}-${kind}${slot}.webp`));
   }
   mat.setName(kind);
@@ -58,6 +58,6 @@ await doc.transform(prune({ keepAttributes: true, keepLeaves: true }), dedup(), 
 await io.write(path.join(out, `${name}.glb`), doc);
 // leaf pictures
 await sharp(path.join(dir, `${name}-leaf.png`)).webp({ quality: 85, alphaQuality: 90 }).toFile(path.join(out, `${name}-leaf.webp`));
-await sharp(path.join(dir, `${name}-leaf-n.png`)).resize(512, 512).webp({ quality: 85 }).toFile(path.join(out, `${name}-leaf-n.webp`));
+await sharp(path.join(dir, `${name}-leaf-n.png`)).resize(256, 256).webp({ quality: 85 }).toFile(path.join(out, `${name}-leaf-n.webp`));
 fs.copyFileSync(path.join(dir, `${name}-crown.json`), path.join(out, `${name}-crown.json`));
 for (const f of fs.readdirSync(out).filter((f) => f.startsWith(name))) console.log(f, (fs.statSync(path.join(out, f)).size / 1024).toFixed(0), "KB");
