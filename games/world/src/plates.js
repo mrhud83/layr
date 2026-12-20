@@ -1,9 +1,9 @@
-// The illustrated map: the scene from prep.js, seen from straight above and assembled from
-// the Woodland Pen plates (games/art/woodland). This file draws no art of its own. It lays
-// ground tiles, runs road and bank strips along the real lines, picks a house plate for each
-// real building (or cuts roof material to its shape), plants the trees and adds one shared
-// shadow. Nothing here is random: the same scene and the same edits give the same map on
-// every phone, and the map can be painted a square at a time with no seams.
+// The illustrated map: the scene from prep.js, seen from straight above in the daylight look
+// (games/art/woodland/10_daylight). Every real building gets one of the drawn roofs, every tree
+// one of the drawn crowns, and one shared blue shadow falls from all of them to the lower left.
+// Ground, roads and water are flat washes in the study's colours. Nothing here is random: the
+// same scene and the same edits give the same map on every phone, and the map can be painted
+// a square at a time with no seams.
 //
 //   const art = await loadArt("art/", ids);          // the plates, by the ids in manifest.json
 //   const plan = layout(scene, art, edits);          // decide once what goes where, in metres
@@ -11,25 +11,16 @@
 //   hit(plan, x, y, hidden)                          // what is under a point of the map
 //   cutout(item, art, scale)                         // one thing from the plan as its own picture
 
-const INK = "#35291f", SHADE = "#27303b";
-// Light comes from the upper left, as the plates are drawn: shadows fall down and to the right.
-export const SUN = [0.6, 0.8];
+const INK = "#545265", MILK = "#fff5ce", SHADE = "#244aa9";
+// Low sun from the upper right: shadows fall down and to the left, as long as `tall` metres.
+export const SUN = [-0.6, 0.8];
 
-const HOUSES = ["house_6x8_a", "house_6x8_b", "house_7x10_a", "house_7x10_b", "house_8x12_a", "house_8x12_b", "house_8x12_c", "house_8x16_a", "house_8x16_b", "house_10x20_a", "house_10x20_b", "barn_10x16_a", "stable_6x14_a"];
-const ROOFS = [["thatch_16x16_a", "thatch_ridge_16x1_a"], ["clay_tile_16x16_a", "tile_ridge_16x1_a"], ["slate_16x16_a", "tile_ridge_16x1_a"], ["wood_shingle_16x16_a", "thatch_ridge_16x1_a"]];
-const LEAFY = ["leafy_tree_8x8_a", "leafy_tree_8x8_b", "leafy_tree_9x9_a", "leafy_tree_9x9_b", "leafy_tree_10x10_a", "leafy_tree_10x10_b"];
-const PINES = ["pine_6x6_a", "pine_7x7_a", "pine_8x8_a"], AUTUMN = ["autumn_tree_8x8_a", "autumn_tree_8x8_b"];
-const BUSHES = ["bush_2x2_a", "bush_2x2_b", "bush_2.5x2.5_a", "bush_3x3_a"];
-const ROCKS = ["rock_1x1_a", "rock_1x1_b", "rock_2x2_a", "rock_2x2_b", "rock_3x3_a", "rock_3x3_b"];
-const FLOWERS = ["flower_patch_3x2_a", "flower_patch_3x2_b", "flower_patch_3x2_c", "flower_patch_3x2_d"];
-const YARD = ["vegetable_bed_5x3_a", "vegetable_bed_5x3_b", "woodpile_4x2_a", "barrels_crates_3x2_a", "barrels_crates_3x2_b", "barrels_crates_3x2_c", "haystack_3x3_a", "cart_4x2_a", "well_3x3_a"];
-const GROUND = ["grass_32x32_a", "grass_32x32_b", "grass_32x32_c", "meadow_32x32_a", "forest_floor_32x32_a", "water_32x32_a", "river_bank_16x3_a"];
-const WAYS = ["dirt_road_16x8_a", "cobbled_road_16x8_a", "cart_track_16x4_a", "footpath_16x2_a", "junction_dirt_10x10_a", "junction_cobble_10x10_a"];
+const HOUSES = ["day_house_a", "day_house_b", "day_house_c", "day_house_d", "day_house_e", "day_house_f"];
+const CROWNS = ["day_crown_a", "day_crown_b", "day_crown_c"];
 const GAME = ["boundary_16x2_a", "team_base_11.5x11.5_a", "flag_stand_3.5x3.5_a", "supply_cache_3.5x3.5_a"];
-const FINISH = ["paper_64x64_a", "watercolour_64x64_a"];
-/// Every plate the map itself uses. The builder's tray loads more.
-export const NEEDED = [...GROUND, ...WAYS, ...HOUSES, ...ROOFS.flat(), "chimney_1x1_a", "chimney_1x1_b", "moss_patch_3.5x3.5_a", ...LEAFY, ...PINES, ...AUTUMN, ...BUSHES, ...ROCKS, ...FLOWERS, ...YARD, ...GAME, ...FINISH]
-  .filter((id, i, all) => all.indexOf(id) === i);
+const GRAIN = "day_grain_64x64_a";
+/// Every plate the map itself uses.
+export const NEEDED = [...HOUSES, ...CROWNS, GRAIN, ...GAME];
 
 /// Fetch the plates. `base` is the folder that holds manifest.json. Plates saved smaller than
 /// the manifest says (a lighter copy for the web) work unchanged.
@@ -61,13 +52,6 @@ const box = (pts) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, 
 
 const inRing = (pts, x, y) => { let inside = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside; } return inside; };
 
-/// Which plate a road of a kind and width is drawn with, and how much wider than the road the plate runs.
-function surface(k, w) {
-  if (k === "main") return ["cobbled_road_16x8_a", 1.3];
-  if (k === "trail") return [w < 2.2 ? "footpath_16x2_a" : "cart_track_16x4_a", 1.6];
-  return [w < 5 ? "cart_track_16x4_a" : "dirt_road_16x8_a", 1.35];
-}
-
 // ================================================================================================
 /// Decide what goes where. `edits.ways[i]` changes street i of the scene: `{ wide }` multiplies
 /// its width, `{ as }` redraws it as "main", "road", "trail", "water" or "gone".
@@ -78,142 +62,140 @@ export function layout(scene, art, edits = {}) {
     const e = E[i] || {}, k = e.as || l.k, w = Math.max(1.2, l.w * (e.wide || 1));
     if (k === "gone") return;
     if (k === "water") { rivers.push({ key: "w" + i, way: i, w: Math.max(3, w), p: l.p, box: box(l.p) }); return; }
-    const [id, wide] = surface(k, w);
-    ways.push({ key: "w" + i, way: i, k, w, id, across: w * wide, p: l.p, box: box(l.p) });
+    ways.push({ key: "w" + i, way: i, k, w, across: w, p: l.p, box: box(l.p) });
   });
-  ways.sort((a, b) => a.across - b.across);   // narrow first, so a lane runs into a road and not over it
-
-  // Where three or more ways meet, a worn patch covers the seams.
-  const joins = [];
-  {
-    const key = ([x, y]) => `${Math.round(x * 2)},${Math.round(y * 2)}`, nodes = new Map();
-    for (const l of ways) l.p.forEach((p, i) => {
-      const n = nodes.get(key(p)) || { p, arms: 0, w: 0, main: false, trail: true };
-      n.arms += i === 0 || i === l.p.length - 1 ? 1 : 2; n.w = Math.max(n.w, l.w); n.main ||= l.k === "main"; n.trail &&= l.k === "trail";
-      nodes.set(key(p), n);
-    });
-    for (const n of nodes.values()) if (n.arms >= 3 && !n.trail && n.w >= 5) joins.push({ id: n.main ? "junction_cobble_10x10_a" : "junction_dirt_10x10_a", x: n.p[0], y: n.p[1], d: n.w * 1.75, turn: roll(n.p[0], n.p[1]) * 6.28 });
-  }
+  ways.sort((a, b) => a.across - b.across);
 
   const wet = [...scene.water, ...scene.pools].map((p) => ({ p, box: box(p[0]) }));
   const greens = [
-    { id: "grass_32x32_c", soft: 1.2, shapes: scene.lawns.filter((l) => l.k === "lawn").map((l) => ({ p: l.p, box: box(l.p[0]) })) },
-    { id: "meadow_32x32_a", soft: 1.2, shapes: scene.lawns.filter((l) => l.k !== "lawn").map((l) => ({ p: l.p, box: box(l.p[0]) })) },
-    { id: "forest_floor_32x32_a", soft: 3, shapes: scene.wood.map((p) => ({ p, box: box(p[0]) })) },
+    { colour: "#7f9c58", alpha: 0.16, soft: 3, shapes: scene.wood.map((p) => ({ p, box: box(p[0]) })) },
+    { colour: "#a9bf72", alpha: 0.1, soft: 1.5, shapes: scene.lawns.map((l) => ({ p: l.p, box: box(l.p[0]) })) },
   ];
 
-  // ---- buildings ----
-  const items = [];
-  const corners = (r) => { const [ux, uy] = r.u, vx = -uy, vy = ux; return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([i, j]) => [r.c[0] + ux * r.a * i + vx * r.b * j, r.c[1] + uy * r.a * i + vy * r.b * j]); };
-  // A whole house plate, if one is close to a footprint (L along its row, D deep) without being
-  // pulled out of shape. A house in a terrace is deeper than it is wide, so its plate may sit
-  // with the gable to the street.
-  const fit = (L, D, x, y, loose) => {
-    let best = null;
-    HOUSES.forEach((h, hi) => {
-      for (const across of [false, true]) {
-        const [w, d] = art[h].m.metersXY, fx = (across ? D : L) / w, fy = (across ? L : D) / d, lo = loose ? 0.62 : 0.72, top = loose ? 1.55 : 1.38;
-        const cost = Math.abs(Math.log(fx)) + Math.abs(Math.log(fy)) + Math.abs(Math.log(fx / fy)) + roll(x, y, hi) * 0.3;
-        if (fx > lo && fx < top && fy > lo && fy < top && (!best || cost < best.cost)) best = { h, cost, across };
-      }
-    });
-    return best;
+  // ---- buildings: one drawn roof to a dwelling ----
+  const items = [], wants = [];
+  // A roof on a footprint L long (along `turn`) and D deep. The drawing's long side follows
+  // the footprint's long side. `garden` asks for a plot behind it if the ground is free.
+  const roof = (key, x, y, L, D, turn, n, flip, garden) => {
+    const across = D > L, w = across ? D : L, h = across ? L : D;
+    items.push({ key, kind: "plate", id: HOUSES[((n % 6) + 6) % 6], x, y, w, h, turn: turn + (across ? Math.PI / 2 : 0) + (flip ? Math.PI : 0), tall: Math.min(5.5, 0.4 * w) });
+    if (garden) wants.push({ key, x, y, L, D, turn, first: garden });
   };
+  // One footprint, as one roof or, when it is long, as a terrace of them. False if it is too deep for either.
+  const stand = (key, x, y, L, D, turn, seed, row) => {
+    const long = Math.max(L, D), short = Math.min(L, D);
+    if (short > 14) return false;
+    const side = roll(seed, 8) < 0.5 ? 1 : -1, flip = roll(seed, 9) < 0.5;
+    // A house in a terrace keeps the row's direction, so its plot lies behind the row and not at its end.
+    if (D > L && !(row && long <= 22)) { [L, D] = [D, L]; turn += Math.PI / 2; }
+    if (long <= 22 && long / short <= 2.7) { roof(key, x, y, L, D, turn, row ? row * 5 + Math.floor(roll(seed, 3) * 6) : Math.floor(roll(x, y, 3) * 6), row ? flip : roll(x, y, 9) < 0.5, row || roll(x, y, 20) < 0.5 ? side : 0); return true; }
+    const n = Math.max(2, Math.round(L / (D / 1.55))), unit = L / n, ux = Math.cos(turn), uy = -Math.sin(turn), base = Math.floor(roll(seed, 3) * 6);
+    for (let j = 0; j < n; j++) { const o = (j + 0.5) * unit - L / 2; roof(`${key}.${j}`, x + ux * o, y + uy * o, unit, D, turn, j * 5 + base, flip, side); }
+    return true;
+  };
+  // A big block has no place in this world: its ground is given to rows of houses along its longest wall.
+  const quarter = (key, ring, angle, seed) => {
+    const ux = Math.cos(angle), uy = -Math.sin(angle), vx = -uy, vy = ux, before = items.length;
+    let s0 = 1e9, s1 = -1e9, t0 = 1e9, t1 = -1e9;
+    for (const [x, y] of ring) { const sa = x * ux + y * uy, ta = x * vx + y * vy; if (sa < s0) s0 = sa; if (sa > s1) s1 = sa; if (ta < t0) t0 = ta; if (ta > t1) t1 = ta; }
+    const rows = Math.max(1, Math.round((t1 - t0) / 11.5)), deep = (t1 - t0) / rows;
+    for (let rw = 0; rw < rows; rw++) {
+      const flip = roll(seed, rw, 9) < 0.5, base = Math.floor(roll(seed, rw, 3) * 6);
+      for (let sa = s0, n = 0; sa < s1 - 3; n++) {
+        const wide = Math.min(s1 - sa, 6.4 + roll(seed, rw, n) * 3), sm = sa + wide / 2, tm = t0 + (rw + 0.5) * deep, x = sm * ux + tm * vx, y = sm * uy + tm * vy;
+        sa += wide;
+        // The house must stand on the block: its middle and most of its corners.
+        const inset = 0.8, cs = [[1, 1], [-1, 1], [-1, -1], [1, -1]].filter(([i, j]) => inRing(ring, x + ux * (wide / 2 - inset) * i + vx * (deep / 2 - inset) * j, y + uy * (wide / 2 - inset) * i + vy * (deep / 2 - inset) * j)).length;
+        if (wide >= 4.5 && cs >= 3 && inRing(ring, x, y)) roof(`${key}.${rw}.${n}`, x, y, wide, deep, angle, n * 5 + base, flip, 0);
+      }
+    }
+    return items.length > before;
+  };
+  const corners = (r) => { const [ux, uy] = r.u, vx = -uy, vy = ux; return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([i, j]) => [r.c[0] + ux * r.a * i + vx * r.b * j, r.c[1] + uy * r.a * i + vy * r.b * j]); };
   scene.roofs.forEach((r, ri) => {
-    const L = 2 * r.a, D = 2 * r.b, turn = Math.atan2(-r.u[1], r.u[0]), id = Math.floor(r.g / 64), [x, y] = r.c;
-    const best = fit(L, D, x, y, r.row);
-    if (best) {
-      // Along a terrace every gable faces the same way; a house on its own may face either.
-      const flip = (r.row ? roll(id, 9) : roll(x, y, 9)) < 0.5 ? Math.PI : 0;
-      items.push({ key: "r" + ri, kind: "plate", id: best.h, x, y, w: best.across ? D : L, h: best.across ? L : D, turn: turn + (best.across ? Math.PI / 2 : 0) + flip, tall: 2.4, roof: r });
-      return;
-    }
-    const stamps = [];
-    if (L >= 4.5) {
-      // A chimney just off the ridge, and now and then a patch of moss.
-      const t = (roll(x, y, 1) - 0.5) * 1.3, o = (roll(x, y, 2) < 0.5 ? 1 : -1) * Math.min(1.6, r.b * 0.35), vx = -r.u[1], vy = r.u[0];
-      if (roll(x, y, 4) < 0.25 && r.b > 3) stamps.push({ id: "moss_patch_3.5x3.5_a", x: x - r.u[0] * r.a * t * 0.6 - vx * o * 1.4, y: y - r.u[1] * r.a * t * 0.6 - vy * o * 1.4, w: 2.6, h: 2.6, turn });
-      stamps.push({ id: roll(x, y, 5) < 0.5 ? "chimney_1x1_a" : "chimney_1x1_b", x: x + r.u[0] * r.a * t + vx * o, y: y + r.u[1] * r.a * t + vy * o, turn });
-    }
-    items.push({ key: "r" + ri, kind: "cut", x, y, pts: corners(r), angle: turn, mat: pick(ROOFS, roll(id, 3)), ridge: [[x - r.u[0] * r.a, y - r.u[1] * r.a], [x + r.u[0] * r.a, y + r.u[1] * r.a]], stamps, tall: 2.4, reach: Math.hypot(r.a, r.b), roof: r });
+    const L = 2 * r.a, D = 2 * r.b, turn = Math.atan2(-r.u[1], r.u[0]), [x, y] = r.c, seed = r.row ? Math.floor(r.g / 64) : ri + 0.5;
+    if (!stand("r" + ri, x, y, L, D, turn, seed, r.row ? ri + 1 : 0) && !quarter("r" + ri, corners(r), turn, ri))
+      roof("r" + ri, x, y, L, D, turn, ri, false, 0);
   });
   scene.flats.forEach((f, fi) => {
-    const ring = f.p.slice(0, -1), b = box(ring);
-    // Courses follow the longest wall.
+    const ring = f.p.slice(0, -1);
     let long = 0, angle = 0;
     for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length], d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d > long) { long = d; angle = Math.atan2(-(q[1] - p[1]), q[0] - p[0]); } }
-    // A big modern block has no place in this world: its ground is given to a quarter of
-    // houses, in rows along its longest wall, and whatever they do not cover becomes yard.
-    if (long > 16 && (b[2] - b[0]) * (b[3] - b[1]) > 260) {
-      const ux = Math.cos(angle), uy = -Math.sin(angle), vx = -uy, vy = ux;
-      let s0 = 1e9, s1 = -1e9, t0 = 1e9, t1 = -1e9;
-      for (const [x, y] of ring) { const sa = x * ux + y * uy, ta = x * vx + y * vy; if (sa < s0) s0 = sa; if (sa > s1) s1 = sa; if (ta < t0) t0 = ta; if (ta > t1) t1 = ta; }
-      const rows = Math.max(1, Math.round((t1 - t0) / 11.5)), deep = (t1 - t0) / rows, made = [];
-      for (let rw = 0; rw < rows; rw++) {
-        const flip = roll(fi, rw, 9) < 0.5 ? Math.PI : 0;
-        for (let sa = s0, n = 0; sa < s1 - 3; n++) {
-          const wide = Math.min(s1 - sa, 6.4 + roll(fi, rw, n) * 3), sm = sa + wide / 2, tm = t0 + (rw + 0.5) * deep, x = sm * ux + tm * vx, y = sm * uy + tm * vy;
-          sa += wide;
-          // The house must stand on the block: its middle and most of its corners.
-          const inset = 0.8, cs = [[1, 1], [-1, 1], [-1, -1], [1, -1]].filter(([i, j]) => inRing(ring, x + ux * (wide / 2 - inset) * i + vx * (deep / 2 - inset) * j, y + uy * (wide / 2 - inset) * i + vy * (deep / 2 - inset) * j)).length;
-          if (wide < 4.5 || cs < 3 || !inRing(ring, x, y)) continue;
-          const best = fit(wide, deep, x, y, true);
-          if (best) made.push({ key: `f${fi}.${rw}.${n}`, kind: "plate", id: best.h, x, y, w: best.across ? deep : wide, h: best.across ? wide : deep, turn: angle + (best.across ? Math.PI / 2 : 0) + flip, tall: 2.4 });
-        }
-      }
-      if (made.length) { items.push(...made); return; }
-    }
-    items.push({ key: "f" + fi, kind: "cut", x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, pts: ring, angle, mat: pick([ROOFS[2], ROOFS[3], ROOFS[2], ROOFS[1]], roll(f.g, 7)), ridge: null, stamps: [], tall: 3.4, reach: Math.hypot(b[2] - b[0], b[3] - b[1]) / 2 });
+    // The footprint's own frame: along its longest wall and across it.
+    const ux = Math.cos(angle), uy = -Math.sin(angle), vx = -uy, vy = ux;
+    let s0 = 1e9, s1 = -1e9, t0 = 1e9, t1 = -1e9;
+    for (const [x, y] of ring) { const sa = x * ux + y * uy, ta = x * vx + y * vy; if (sa < s0) s0 = sa; if (sa > s1) s1 = sa; if (ta < t0) t0 = ta; if (ta > t1) t1 = ta; }
+    const L = s1 - s0, D = t1 - t0, sm = (s0 + s1) / 2, tm = (t0 + t1) / 2, x = sm * ux + tm * vx, y = sm * uy + tm * vy, big = Math.max(L, D) > 16 && L * D > 260;
+    if (big && quarter("f" + fi, ring, angle, fi + 0.25)) return;
+    if (!stand("f" + fi, x, y, L, D, angle, fi + 0.25, false)) roof("f" + fi, x, y, L, D, angle, fi, false, 0);
   });
 
   // ---- open ground: a picture of what is taken, two pixels to the metre ----
-  const q = 2, N = Math.ceil(2 * half * q), taken = sheet(N, N), tc = taken.getContext("2d");
+  const q = 2, N = Math.ceil(2 * half * q), taken = sheet(N, N), tc = taken.getContext("2d", { willReadFrequently: true });
   const GX = (x) => (x + half) * q, GY = (y) => (half - y) * q, line = (pts, closed) => { tc.beginPath(); pts.forEach(([x, y], i) => (i ? tc.lineTo(GX(x), GY(y)) : tc.moveTo(GX(x), GY(y)))); if (closed) tc.closePath(); };
   tc.fillStyle = tc.strokeStyle = "#000"; tc.lineJoin = tc.lineCap = "round";
-  for (const l of ways) { tc.lineWidth = (l.across + 1.5) * q; line(l.p); tc.stroke(); }
+  for (const l of ways) { tc.lineWidth = (l.across + 1) * q; line(l.p); tc.stroke(); }
   for (const l of rivers) { tc.lineWidth = (l.w + 3.5) * q; line(l.p); tc.stroke(); }
   for (const w of wet) for (const r of w.p) { tc.lineWidth = 3 * q; line(r, true); tc.fill(); tc.stroke(); }
-  for (const s of greens[1].shapes) { line(s.p[0], true); tc.fill(); }
-  tc.lineWidth = 1.6 * q;
-  const frame = (o) => { const c = Math.cos(o.turn), sn = -Math.sin(o.turn); return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([i, j]) => [o.x + c * (o.w / 2) * i - sn * (o.h / 2) * j, o.y + sn * (o.w / 2) * i + c * (o.h / 2) * j]); };
-  for (const o of items) { line(o.kind === "cut" ? o.pts : frame(o), true); tc.fill(); tc.stroke(); }
-  const bits = tc.getImageData(0, 0, N, N).data;
-  const free = (x, y) => { const a = Math.floor(GX(x)), b = Math.floor(GY(y)); return a >= 0 && b >= 0 && a < N && b < N && bits[(b * N + a) * 4 + 3] < 30; };
-  const room = (x, y, r) => free(x, y) && free(x - r, y) && free(x + r, y) && free(x, y - r) && free(x, y + r) && free(x - r * 0.7, y - r * 0.7) && free(x + r * 0.7, y + r * 0.7) && free(x - r * 0.7, y + r * 0.7) && free(x + r * 0.7, y - r * 0.7);
-  const prop = (key, id, x, y, turn = 0) => { const [w, h] = art[id].m.metersXY; items.push({ key, kind: "plate", id, x, y, w, h, turn, tall: Math.min(1.1, Math.max(w, h) * 0.22), small: true }); };
-  // Something useful beside some of the houses: a bed of vegetables, a woodpile, a cart.
-  scene.roofs.forEach((r, ri) => {
-    const [x0, y0] = r.c;
-    if (roll(x0, y0, 20) > 0.5) return;
-    const id = pick(YARD, roll(x0, y0, 21)), m = art[id].m, side = roll(x0, y0, 22) < 0.5 ? 1 : -1, vx = -r.u[1], vy = r.u[0];
-    const out = r.b + 1.2 + m.metersXY[1] / 2, along = (roll(x0, y0, 23) - 0.5) * r.a;
-    const x = x0 + r.u[0] * along + vx * side * out, y = y0 + r.u[1] * along + vy * side * out;
-    if (room(x, y, Math.max(...m.metersXY) / 2 + 0.3)) prop("y" + ri, id, x, y, m.rotate ? Math.atan2(-r.u[1], r.u[0]) : 0);
-  });
-  // Bushes, stones and flowers over what is left, on a fixed grid of chances.
-  const cell = 9, n = Math.floor(half / cell);
-  for (let i = -n; i < n; i++) for (let j = -n; j < n; j++) {
-    const what = roll(i, j, 30);
-    if (what > 0.62) continue;
-    const x = (i + roll(i, j, 31)) * cell, y = (j + roll(i, j, 32)) * cell;
-    const id = what < 0.3 ? pick(BUSHES, roll(i, j, 33)) : what < 0.42 ? pick(ROCKS, roll(i, j, 33)) : pick(FLOWERS, roll(i, j, 33));
-    if (room(x, y, Math.max(...art[id].m.metersXY) / 2 + 0.4)) prop(`p${i},${j}`, id, x, y);
+  const frame = (o, grow = 0) => { const c = Math.cos(o.turn), sn = -Math.sin(o.turn), a = o.w / 2 + grow, b = o.h / 2 + grow; return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([i, j]) => [o.x + c * a * i - sn * b * j, o.y + sn * a * i + c * b * j]); };
+  for (const o of items) { line(frame(o), true); tc.fill(); }
+  // A fenced plot behind a house, where the ground behind it is free: tried on one side, then the other.
+  const yards = [];
+  for (const wnt of wants) {
+    const w = wnt.L * 0.76, d = 2.7 + roll(wnt.x, wnt.y, 24) * 1.3, off = wnt.D / 2 + 0.7 + d / 2, vx = -Math.sin(wnt.turn), vy = -Math.cos(wnt.turn);
+    for (const side of [wnt.first, -wnt.first]) {
+      const yard = { key: "g" + wnt.key, x: wnt.x + vx * side * off, y: wnt.y + vy * side * off, w, h: d, turn: wnt.turn, side, beds: roll(wnt.x, wnt.y, 25) < 0.8 };
+      const pts = [...frame(yard, -0.15), [yard.x, yard.y]];
+      const bits = pts.map(([x, y]) => { const a = Math.floor(GX(x)), b = Math.floor(GY(y)); return a >= 0 && b >= 0 && a < N && b < N ? tc.getImageData(a, b, 1, 1).data[3] : 255; });
+      if (bits.every((v) => v < 30)) { yards.push(yard); line(frame(yard), true); tc.fill(); break; }
+    }
   }
 
   // ---- trees ----
   const trees = [];
-  scene.trees.forEach(([x, y, size, kind], ti) => {
-    const r = roll(x, y, 40), id = r > 0.95 ? pick(AUTUMN, roll(x, y, 41)) : kind === 0 && r < 0.24 ? pick(PINES, roll(x, y, 41)) : pick(LEAFY, roll(x, y, 41));
-    const across = 3.6 + size * 0.72;
-    trees.push({ key: "t" + ti, kind: "plate", id, x, y, w: across, h: across, turn: 0, tall: 1.9, tree: true });
+  scene.trees.forEach(([x, y, size], ti) => {
+    const across = 4.2 + size * 0.8, w = across * (0.94 + roll(x, y, 42) * 0.12);
+    trees.push({ key: "t" + ti, kind: "plate", id: pick(CROWNS, roll(x, y, 41)), x, y, w, h: across * 0.93, turn: roll(x, y, 43) * 0.5 - 0.25, tall: 0.4 * w, tree: true });
   });
 
   const back = (a, b) => b.y - a.y;   // the far side of the map first
   items.sort(back); trees.sort(back);
-  return { half, ways, rivers, joins, wet, greens, items, trees };
+  return { half, ways, rivers, wet, greens, yards, items, trees };
 }
 
 // ================================================================================================
+// Ground the study paints by hand, made once as repeating sheets: soft drifts of colour over
+// the base, then a finer sheet of grass flecks and flowers, then ripples for the water.
+function sheets(art) {
+  if (art.__sheets) return art.__sheets;
+  let seed = 654; const r = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  // Draw at every copy of a spot that can show, so the sheet repeats without a seam.
+  const wrapped = (size, x, y, reach, draw) => { for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) if (x + dx > -reach && x + dx < size + reach && y + dy > -reach && y + dy < size + reach) draw(x + dx, y + dy); };
+  const drift = sheet(512, 512), a = drift.getContext("2d"), A = 128, pa = 512 / A;
+  a.fillStyle = "#d7d994"; a.fillRect(0, 0, 512, 512);
+  for (let k = 0; k < A * A * 0.27; k++) {
+    const x = r() * A, y = r() * A, rad = 0.9 + r() * 9.2, colour = ["#719362", "#fffac7", "#fff1af", "#899c50"][k % 4], alpha = [0.15, 0.29, 0.38, 0.18][k % 4];
+    wrapped(A, x, y, rad, (u, v) => { const z = a.createRadialGradient(u * pa, v * pa, 0, u * pa, v * pa, rad * pa); z.addColorStop(0, colour); z.addColorStop(1, colour + "00"); a.globalAlpha = alpha; a.fillStyle = z; a.fillRect((u - rad) * pa, (v - rad) * pa, 2 * rad * pa, 2 * rad * pa); });
+  }
+  const fleck = sheet(512, 512), b = fleck.getContext("2d"), B = 32, pb = 512 / B;
+  b.lineCap = "round";
+  for (let k = 0; k < B * B * 1.1; k++) {
+    const x = r() * B, y = r() * B, dx = 0.24 * r(), dy = -0.24 * r(), light = r() < 0.55, wide = Math.max(0.6, r() * 0.12 * pb);
+    wrapped(B, x, y, 0.5, (u, v) => { b.strokeStyle = light ? "#fcfacaac" : "#5a664749"; b.lineWidth = wide; b.beginPath(); b.moveTo(u * pb, v * pb); b.lineTo((u + dx) * pb, (v + dy) * pb); b.stroke(); });
+  }
+  for (let k = 0; k < B * B * 0.015; k++) {
+    const x = r() * B, y = r() * B;
+    for (let j = 0; j < 9; j++) { const ox = r() * 2, oy = r() * 1.4, rad = r() * 0.18; wrapped(B, x + ox, y + oy, 0.3, (u, v) => { b.fillStyle = ["#fffada", "#fff5bb", "#ecac86"][j % 3]; b.beginPath(); b.arc(u * pb, v * pb, rad * pb, 0, 6.3); b.fill(); }); }
+  }
+  const ripple = sheet(512, 512), c = ripple.getContext("2d"), C = 32, pc = 512 / C;
+  c.lineCap = "round";
+  for (let k = 0; k < C * C * 0.5; k++) {
+    const x = r() * C, y = r() * C, len = 0.3 + r() * 0.7, light = r() < 0.7;
+    wrapped(C, x, y, 1.2, (u, v) => { c.strokeStyle = light ? "#fffacc50" : "#1f6f8040"; c.lineWidth = 0.09 * pc; c.beginPath(); c.moveTo(u * pc, v * pc); c.lineTo((u + 0.08) * pc, (v + len) * pc); c.stroke(); });
+  }
+  return (art.__sheets = { drift: [drift, A], fleck: [fleck, B], ripple: [ripple, C] });
+}
+
 // The pen: everything needed to put plates on one canvas at one scale and place.
 function pen(g, W, H, s, centre, art) {
   const k = s / 32;
@@ -221,12 +203,13 @@ function pen(g, W, H, s, centre, art) {
   const scr = (pts) => pts.map(([x, y]) => [X(x), Y(y)]);
   const trace = (c, pts, closed) => { pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); if (closed) c.closePath(); };
   const lineW = Math.max(1.2, 2.6 * k);
-  // A tile, repeated across the ground and pinned to the world so neighbouring squares line up.
-  function tile(id, angle = 0) {
-    const a = art[id], p = g.createPattern(a.img, "repeat"), z = k / a.k;
-    p.setTransform(new DOMMatrix().translateSelf(X(0), Y(0)).rotateSelf((angle * 180) / Math.PI).scaleSelf(z, z));
+  // A picture repeated across the ground, `metres` to a repeat, pinned to the world so neighbouring squares line up.
+  function spread(img, metres) {
+    const p = g.createPattern(img, "repeat"), z = (metres * s) / img.width;
+    p.setTransform(new DOMMatrix().translateSelf(X(0), Y(0)).scaleSelf(z, z));
     return p;
   }
+  const tile = (id) => spread(art[id].img, art[id].m.metersXY[0]);
   // A single piece, centred on a point. `w` and `h` in metres stretch it to fit a real footprint.
   function piece(c, id, x, y, { w, h, turn = 0, dx = 0, dy = 0, img } = {}) {
     const a = art[id], [cx, cy, cw, ch] = a.m.contentRectPx.map((v) => v * a.k);
@@ -236,8 +219,7 @@ function pen(g, W, H, s, centre, art) {
     c.restore();
   }
   // A strip, run along a line. Each stretch is cut to a mitred quad so bends close without gaps.
-  // `side` -1 flips it across the line; `shift` moves it sideways (pixels, toward local +Y).
-  function strip(c, source, pts, width, { side = 1, shift = 0, closed = false } = {}) {
+  function strip(c, source, pts, width, { closed = false } = {}) {
     const img = source.img || source, n = pts.length, len = width * (img.width / img.height);
     if (n < 2) return;
     const dirs = [];
@@ -251,126 +233,115 @@ function pen(g, W, H, s, centre, art) {
     };
     let u = 0;
     for (let i = 0; i < dirs.length; i++) {
-      const p = pts[i], q = pts[(i + 1) % n], [dx, dy, d] = dirs[i], hw = width / 2 + Math.abs(shift) + 1;
-      // Only the stretches that can show are drawn: a long road crosses many squares.
+      const p = pts[i], q = pts[(i + 1) % n], [dx, dy, d] = dirs[i], hw = width / 2 + 1;
       if (Math.max(p[0], q[0]) > -hw * 2 && Math.min(p[0], q[0]) < W + hw * 2 && Math.max(p[1], q[1]) > -hw * 2 && Math.min(p[1], q[1]) < H + hw * 2) {
         const m0 = mitre(i), m1 = mitre(i + 1);
         c.save(); c.beginPath();
         c.moveTo(p[0] + m0[0] * hw, p[1] + m0[1] * hw); c.lineTo(q[0] + m1[0] * hw, q[1] + m1[1] * hw); c.lineTo(q[0] - m1[0] * hw, q[1] - m1[1] * hw); c.lineTo(p[0] - m0[0] * hw, p[1] - m0[1] * hw); c.closePath(); c.clip();
-        c.translate(p[0], p[1]); c.rotate(Math.atan2(dy, dx)); c.translate(0, shift); if (side < 0) c.scale(1, -1);
+        c.translate(p[0], p[1]); c.rotate(Math.atan2(dy, dx));
         for (let x = -(u % len) - len; x < d + hw + len; x += len) c.drawImage(img, x, -width / 2, len + 0.6, width);
         c.restore();
       }
       u += d;
     }
   }
-  // Roof material cut to a shape: courses run with the ridge, the slope away from the sun is darker.
-  function cutRoof(c, o, dx, dy, flat) {
-    const pts = scr(o.pts);
-    c.save(); c.translate(dx, dy); c.beginPath(); trace(c, pts, true);
-    if (flat) { c.fill(); c.restore(); return; }
-    c.save(); c.clip();
-    c.fillStyle = tile(o.mat[0], o.angle); c.fillRect(-dx, -dy, W, H);
-    const ridge = o.ridge && scr(o.ridge);
-    if (ridge) {
-      const [e0, e1] = ridge, nx = -(e1[1] - e0[1]), ny = e1[0] - e0[0], lit = nx * -SUN[0] + ny * -SUN[1] > 0;
-      for (const sgn of [1, -1]) {
-        c.beginPath(); c.moveTo(e0[0], e0[1]); c.lineTo(e1[0], e1[1]); c.lineTo(e1[0] + nx * sgn * 9, e1[1] + ny * sgn * 9); c.lineTo(e0[0] + nx * sgn * 9, e0[1] + ny * sgn * 9); c.closePath();
-        c.fillStyle = (sgn > 0) === lit ? "rgba(255,244,214,0.10)" : "rgba(38,28,20,0.26)"; c.fill();
-      }
-    } else {
-      // A flat or many-cornered roof: a darker band inside the edge reads as a parapet.
-      c.strokeStyle = "rgba(38,28,20,0.30)"; c.lineWidth = 2.2 * s; c.beginPath(); trace(c, pts, true); c.stroke();
-    }
-    c.restore();
-    c.strokeStyle = INK; c.lineWidth = lineW; c.lineJoin = "round"; c.beginPath(); trace(c, pts, true); c.stroke();
-    if (ridge) strip(c, art[o.mat[1]], ridge, 1 * s);
-    c.restore();
-    for (const st of o.stamps) piece(c, st.id, st.x, st.y, { w: st.w, h: st.h, turn: st.turn, dx, dy });
-  }
-  // One thing from the plan. `flat` draws only its outline shape, for shadows.
-  const item = (c, o, dx = 0, dy = 0, flat = false) => (o.kind === "cut" ? cutRoof(c, o, dx, dy, flat) : piece(c, o.id, o.x, o.y, { w: o.w, h: o.h, turn: o.turn, dx, dy }));
-  return { k, X, Y, scr, trace, tile, piece, strip, item, lineW };
+  const item = (c, o, dx = 0, dy = 0) => piece(c, o.id, o.x, o.y, { w: o.w, h: o.h, turn: o.turn, dx, dy });
+  return { k, X, Y, scr, trace, spread, tile, piece, strip, item, lineW };
 }
 
 /// Paint the part of the plan that falls on this canvas.
 export function paint(canvas, plan, art, { scale = 8, centre = [0, 0], game = null, finish = true, hidden = null } = {}) {
   const g = canvas.getContext("2d"), W = canvas.width, H = canvas.height, s = scale;
-  const { X, Y, scr, trace, tile, piece, strip, item, lineW } = pen(g, W, H, s, centre, art);
+  const { X, Y, scr, trace, spread, tile, piece, strip, item, lineW } = pen(g, W, H, s, centre, art);
   const x0 = centre[0] - W / 2 / s, y0 = centre[1] - H / 2 / s, x1 = x0 + W / s, y1 = y0 + H / s;
   const near = (b, pad) => b[2] > x0 - pad && b[0] < x1 + pad && b[3] > y0 - pad && b[1] < y1 + pad;
   const seen = (o, pad) => o.x > x0 - pad && o.x < x1 + pad && o.y > y0 - pad && o.y < y1 + pad;
-  const canBlur = "filter" in g;
+  const canBlur = "filter" in g, pics = sheets(art);
   const poly = (c, rings) => { c.beginPath(); for (const r of rings) trace(c, scr(r), true); c.fill("evenodd"); };
-  // Paint a tile only where `mask` draws, with a soft edge, so one ground fades into the next.
-  function wash(id, mask, soft = 1.5, alpha = 1) {
-    const t = sheet(W, H), c = t.getContext("2d");
-    if (canBlur && soft) c.filter = `blur(${Math.max(1, soft * s)}px)`;
-    c.fillStyle = "#000"; mask(c); c.filter = "none";
-    c.globalCompositeOperation = "source-in"; c.fillStyle = tile(id); c.fillRect(0, 0, W, H);
-    g.globalAlpha = alpha; g.drawImage(t, 0, 0); g.globalAlpha = 1;
-  }
+  g.lineJoin = g.lineCap = "round";
 
   // ---- ground ----
-  g.fillStyle = tile("grass_32x32_a"); g.fillRect(0, 0, W, H);
-  // Broad drifts of the other two grasses, so no field is one flat repeat.
-  for (const [id, cell, odds, seed] of [["grass_32x32_b", 46, 0.45, 1], ["grass_32x32_c", 62, 0.35, 2]])
-    wash(id, (c) => {
-      for (let i = Math.floor(x0 / cell) - 2; i <= Math.ceil(x1 / cell) + 1; i++) for (let j = Math.floor(y0 / cell) - 2; j <= Math.ceil(y1 / cell) + 1; j++) {
-        if (roll(i, j, seed) > odds) continue;
-        c.beginPath(); c.ellipse(X((i + roll(i, j, seed, 1)) * cell), Y((j + roll(i, j, seed, 2)) * cell), cell * s * (0.35 + roll(i, j, seed, 3) * 0.4), cell * s * (0.25 + roll(i, j, seed, 4) * 0.35), roll(i, j, seed, 5) * 3, 0, 6.3); c.fill();
-      }
-    }, 7, 0.9);
-  for (const gr of plan.greens) { const shapes = gr.shapes.filter((sh) => near(sh.box, gr.soft * 3)); if (shapes.length) wash(gr.id, (c) => { for (const sh of shapes) poly(c, sh.p); }, gr.soft); }
+  g.fillStyle = spread(...pics.drift); g.fillRect(0, 0, W, H);
+  // Woods and lawns are a soft change of green, never an edge.
+  for (const gr of plan.greens) {
+    const shapes = gr.shapes.filter((sh) => near(sh.box, gr.soft * 3));
+    if (!shapes.length) continue;
+    const t = sheet(W, H), c = t.getContext("2d");
+    if (canBlur) c.filter = `blur(${Math.max(1, gr.soft * s)}px)`;
+    c.fillStyle = gr.colour; for (const sh of shapes) poly(c, sh.p);
+    g.globalAlpha = gr.alpha; g.drawImage(t, 0, 0); g.globalAlpha = 1;
+  }
+  if (s >= 5) { g.fillStyle = spread(...pics.fleck); g.fillRect(0, 0, W, H); }
 
-  // ---- water and its banks ----
-  // The bank plate is sand to its top edge; fade that edge so the bank melts into any ground.
-  const bank = (art.__bank ||= (() => {
-    const a = art["river_bank_16x3_a"], t = sheet(a.img.naturalWidth, a.img.naturalHeight), c = t.getContext("2d");
-    c.drawImage(a.img, 0, 0); c.globalCompositeOperation = "destination-in";
-    const f = c.createLinearGradient(0, 0, 0, t.height); f.addColorStop(0, "rgba(0,0,0,0)"); f.addColorStop(0.42, "#000"); f.addColorStop(1, "#000");
-    c.fillStyle = f; c.fillRect(0, 0, t.width, t.height);
-    return t;
-  })());
-  const bankWidth = 3 * s, bankShift = -0.22 * bankWidth;   // the waterline sits a little below the middle of the plate
-  for (const w of plan.wet) {
-    if (!near(w.box, 4)) continue;
-    g.fillStyle = tile("water_32x32_a"); poly(g, w.p);
-    for (const r of w.p) {
-      const pts = scr(r); let area = 0;
-      for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; area += a[0] * b[1] - b[0] * a[1]; }
-      // Water must lie on the plate's +Y side: which side that is depends on which way the ring runs.
-      const side = area > 0 ? 1 : -1;
-      strip(g, bank, pts, bankWidth, { side, shift: bankShift * side, closed: true });
+  // ---- water: a green bank, a sand line, then three teals, each band laid for all the water at once ----
+  const wet = plan.wet.filter((w) => near(w.box, 4)), rivers = plan.rivers.filter((l) => near(l.box, l.w + 4));
+  if (wet.length || rivers.length) {
+    for (const [more, colour] of [[2.8, "#7c9a6d"], [2, "#eae4af"], [1.5, "#7cb8ab"], [0.8, "#46999b"], [0, "#378895"], [0, spread(...pics.ripple)]]) {
+      g.strokeStyle = g.fillStyle = colour;
+      for (const w of wet) { if (more) { g.lineWidth = more * s; g.beginPath(); for (const r of w.p) trace(g, scr(r), true); g.stroke(); } else poly(g, w.p); }
+      for (const l of rivers) { g.lineWidth = (l.w + more) * s; g.beginPath(); trace(g, scr(l.p)); g.stroke(); }
     }
   }
-  const offset = (pts, d) => pts.map((p, i) => {
-    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    return [p[0] - ((b[1] - a[1]) / L) * d, p[1] + ((b[0] - a[0]) / L) * d];
-  });
-  for (const l of plan.rivers) {
-    if (!near(l.box, l.w + 4)) continue;
-    const pts = scr(l.p), halfW = (l.w * s) / 2;
-    g.strokeStyle = tile("water_32x32_a"); g.lineWidth = l.w * s; g.lineJoin = g.lineCap = "round"; g.beginPath(); trace(g, pts); g.stroke();
-    strip(g, bank, offset(pts, -halfW), bankWidth, { side: 1, shift: bankShift });
-    strip(g, bank, offset(pts, halfW), bankWidth, { side: -1, shift: -bankShift });
+
+  // ---- roads and paths: an ink edge, a pale kerb, the road itself, each laid for every road at once so crossings join ----
+  const ways = plan.ways.filter((l) => near(l.box, l.across + 1)).map((l) => ({ ...l, pts: scr(l.p), lane: l.k === "trail" }));
+  const lay = (colour, extra) => { g.strokeStyle = colour; for (const l of ways) { g.lineWidth = Math.max(1, (l.w + (l.lane ? extra * 0.5 : extra)) * s); g.beginPath(); trace(g, l.pts); g.stroke(); } };
+  lay("#8377589c", 0.72); lay("#fff6cf", 0.48);
+  if (s >= 7) {
+    // Small strokes across both edges, as a pen would mark the kerb stones.
+    g.strokeStyle = "#8470508a"; g.lineWidth = Math.max(0.6, 0.075 * s); g.beginPath();
+    for (const l of ways) {
+      if (l.lane) continue;
+      for (let i = 1; i < l.p.length; i++) {
+        const [ax, ay] = l.p[i - 1], [bx, by] = l.p[i], d = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / d, uy = (by - ay) / d;
+        if (Math.max(ax, bx) < x0 - 4 || Math.min(ax, bx) > x1 + 4 || Math.max(ay, by) < y0 - 4 || Math.min(ay, by) > y1 + 4) continue;
+        for (let n = 0, t = 0.3; t < d; n++, t += 0.6 + roll(l.way, i, n) * 0.36) for (const side of [-1, 1]) {
+          const ex = ax + ux * t - uy * side * (l.w / 2), ey = ay + uy * t + ux * side * (l.w / 2);
+          g.moveTo(X(ex), Y(ey)); g.lineTo(X(ex - uy * side * 0.26 + ux * 0.08), Y(ey + ux * side * 0.26 + uy * 0.08));
+        }
+      }
+    }
+    g.stroke();
   }
+  for (const l of ways) { g.strokeStyle = l.lane ? "#e6dcb9" : l.k === "main" ? "#efe8cf" : "#ece5c9"; g.lineWidth = l.w * s; g.beginPath(); trace(g, l.pts); g.stroke(); }
 
-  // ---- roads and paths ----
-  for (const l of plan.ways) if (near(l.box, l.across)) strip(g, art[l.id], scr(l.p), l.across * s);
-  for (const j of plan.joins) if (seen(j, j.d)) piece(g, j.id, j.x, j.y, { w: j.d, h: j.d, turn: j.turn });
+  // ---- garden plots ----
+  for (const o of plan.yards) {
+    if (!seen(o, o.w + 2) || (hidden && hidden.has(o.key.slice(1)))) continue;
+    const w = o.w * s, h = o.h * s, u = s * 0.12;
+    g.save(); g.translate(X(o.x), Y(o.y)); g.rotate(o.turn); g.scale(1, o.side);
+    g.fillStyle = "#ded5a5"; g.fillRect(-w / 2, -h / 2, w, h);
+    if (o.beds) {
+      g.fillStyle = "#8c865e"; g.fillRect(-w * 0.29, -h / 2 + 5 * u, w * 0.58, h - 10 * u);
+      if (s >= 6) for (let a = -w * 0.25; a < w * 0.28; a += 4 * u) for (let b = -h / 2 + 6.2 * u; b < h / 2 - 5.4 * u; b += 3 * u) {
+        g.fillStyle = "#536148"; g.beginPath(); g.arc(a, b, 1.6 * u, 0, 6.3); g.fill();
+        g.fillStyle = "#bccc81"; g.beginPath(); g.arc(a + 0.4 * u, b - 0.6 * u, 1.1 * u, 0, 6.3); g.fill();
+      }
+    } else { g.fillStyle = "#fffbdf"; for (let j = 0; j < 5; j++) g.fillRect(-w * 0.35 + j * 6 * u, -h / 2 + 9 * u, 5 * u, (5 + roll(o.x, o.y, j) * 6) * u); }
+    // A fence on three sides: the house closes the fourth.
+    for (const [colour, wide, shift] of [[INK, 1.4 * u, 0], [MILK, 0.8 * u, u]]) {
+      g.strokeStyle = colour; g.lineWidth = Math.max(0.7, wide); g.lineJoin = "miter"; g.beginPath();
+      g.moveTo(-w / 2 + shift, -h / 2); g.lineTo(-w / 2 + shift, h / 2 - shift); g.lineTo(w / 2 - shift, h / 2 - shift); g.lineTo(w / 2 - shift, -h / 2); g.stroke();
+    }
+    g.fillStyle = INK; for (const sd of [-1, 1]) for (let j = 0; j < 4; j++) g.fillRect(sd * w / 2 - 1.25 * u, -h / 2 + (j * h) / 3 - 1.25 * u, 2.5 * u, 2.5 * u);
+    g.restore();
+  }
+  g.lineJoin = g.lineCap = "round";
 
-  // ---- what stands on the ground, each layer over one shared shadow ----
-  const shown = (list) => list.filter((o) => !(hidden && hidden.has(o.key)) && seen(o, (o.reach ?? Math.max(o.w, o.h) / 2) + 4));
-  // Shadows: every outline, pushed down-right by its height, filled one cool grey, softened, laid once.
-  function shadows(list) {
-    const q = 0.25, t = sheet(W * q, H * q), c = t.getContext("2d");
-    c.scale(q, q); c.fillStyle = "#000";
-    for (const o of list) item(c, o, o.tall * s * SUN[0], o.tall * s * SUN[1], true);
+  // ---- what stands on the ground, over one shared shadow ----
+  const shown = (list) => list.filter((o) => !(hidden && hidden.has(o.key)) && seen(o, Math.max(o.w, o.h) / 2 + o.tall + 2));
+  const stood = [...shown(plan.items), ...shown(plan.trees)];
+  if (stood.length) {
+    // Every outline is dragged from where it stands to the end of its shadow, the lot is made
+    // one flat blue, and it is laid once: where shadows cross they do not darken twice.
+    const q = s > 10 ? 0.5 : 1, M = Math.ceil(0.5 * s), t = sheet((W + 2 * M) * q, (H + 2 * M) * q), c = t.getContext("2d");
+    c.scale(q, q); c.translate(M, M);
+    for (const o of stood) { const len = o.tall * s, n = Math.max(6, Math.ceil((len * q) / 3)); for (let j = 0; j <= n; j++) item(c, o, (SUN[0] * len * j) / n, (SUN[1] * len * j) / n); }
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "source-in"; c.fillStyle = SHADE; c.fillRect(0, 0, t.width, t.height);
-    g.save(); g.globalAlpha = 0.34; g.imageSmoothingQuality = "high"; g.drawImage(t, 0, 0, W, H); g.restore();
+    g.save(); g.globalAlpha = 0.76; g.imageSmoothingQuality = "high"; if (canBlur) g.filter = `blur(${Math.max(0.6, 0.1 * s)}px)`;
+    g.drawImage(t, -M, -M, W + 2 * M, H + 2 * M); g.restore();
+    for (const o of stood) item(g, o);
   }
-  for (const list of [shown(plan.items), shown(plan.trees)]) { shadows(list); for (const o of list) item(g, o); }
 
   // ---- the game, laid over the map ----
   if (game) {
@@ -390,13 +361,8 @@ export function paint(canvas, plan, art, { scale = 8, centre = [0, 0], game = nu
     }
   }
 
-  // ---- paper: two faint sheets over everything ----
-  if (finish) {
-    g.save(); g.globalCompositeOperation = "soft-light";
-    g.globalAlpha = 0.3; g.fillStyle = tile("watercolour_64x64_a"); g.fillRect(0, 0, W, H);
-    g.globalAlpha = 0.25; g.fillStyle = tile("paper_64x64_a"); g.fillRect(0, 0, W, H);
-    g.restore();
-  }
+  // ---- paper grain over everything ----
+  if (finish) { g.save(); g.globalCompositeOperation = "multiply"; g.globalAlpha = 0.18; g.fillStyle = tile(GRAIN); g.fillRect(0, 0, W, H); g.restore(); }
 }
 
 // ================================================================================================
@@ -404,7 +370,6 @@ const toLine = (p, x, y) => { let best = 1e9; for (let i = 1; i < p.length; i++)
 
 /// Whether a point of the map lies on one thing of the plan (or on any piece with x, y, w, h, turn).
 export function covers(o, x, y) {
-  if (o.kind === "cut") return Math.hypot(x - o.x, y - o.y) < o.reach + 1 && inRing(o.pts, x, y);
   // Into the piece's own frame: the map's y runs up, the page's down, hence the sign.
   const dx = x - o.x, dy = -(y - o.y), c = Math.cos(-o.turn), s = Math.sin(-o.turn), u = dx * c - dy * s, v = dx * s + dy * c, pad = o.small ? 0.6 : 0;
   return o.tree ? Math.hypot(dx, dy) < o.w * 0.42 : Math.abs(u) < o.w / 2 + pad && Math.abs(v) < o.h / 2 + pad;
@@ -426,7 +391,7 @@ export function hit(plan, x, y, hidden = null) {
 /// One thing from the plan as a picture of its own, with clear paper round it, so it can be
 /// picked up and moved. Returns the canvas and its size in metres.
 export function cutout(o, art, scale = 16) {
-  const r = (o.reach ?? Math.hypot(o.w, o.h) / 2) + 0.5, c = sheet(2 * r * scale, 2 * r * scale);
+  const r = Math.hypot(o.w, o.h) / 2 + 0.5, c = sheet(2 * r * scale, 2 * r * scale);
   pen(c.getContext("2d"), c.width, c.height, scale, [o.x, o.y], art).item(c.getContext("2d"), o);
   return { canvas: c, metres: 2 * r };
 }

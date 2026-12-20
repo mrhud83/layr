@@ -67,7 +67,7 @@ Map data: © OpenStreetMap contributors, under the Open Database Licence, served
 
 ## The illustrated map
 
-`src/plates.js` assembles the same scene from straight above out of the Woodland Pen plates in `games/art/woodland` (136 illustrated pieces at 32 pixels to a metre, with their own `manifest.json` and notes). It draws no art itself: it lays ground tiles, runs road and bank strips along the real lines, fits a house plate to each real building or cuts roof material to its shape, plants the trees and lays one shared shadow. `layout()` decides once what goes where; `paint()` draws any square of it, so a map can be painted and kept a piece at a time.
+`src/plates.js` paints the same scene from straight above in the daylight look: the nine drawn sprites in `games/art/woodland/10_daylight` (six shingled roofs, three tree crowns) plus a paper grain. Each real building gets one roof stretched to its footprint, long buildings become terraces and big blocks become rows of houses, each tree gets a crown, and one shared blue shadow falls from all of them to the lower left. Ground, roads, water and garden plots are flat washes in the study's colours. Placement is by hash, so the same scene gives the same map everywhere and it can be painted a square at a time. The rest of the Woodland Pen pack is kept for the game pieces and as a reference.
 
 ```bash
 node tools/plates-shots.mjs <scene.json> <out.jpg> [width] [height] [pixels per metre] [centre x] [centre y] [game]

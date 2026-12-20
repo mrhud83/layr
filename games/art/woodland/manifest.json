@@ -3536,6 +3536,256 @@
       "greyscale": true,
       "paddingPx": 0,
       "anchor": "center"
+    },
+    {
+      "id": "day_house_a",
+      "path": "10_daylight/house_0.png",
+      "kind": "sprite",
+      "canvasPx": [
+        329,
+        222
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        313,
+        206
+      ],
+      "metersXY": [
+        12.04,
+        7.92
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "neutral",
+      "tint": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "day_house_b",
+      "path": "10_daylight/house_1.png",
+      "kind": "sprite",
+      "canvasPx": [
+        333,
+        199
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        317,
+        183
+      ],
+      "metersXY": [
+        12.19,
+        7.04
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "neutral",
+      "tint": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "day_house_c",
+      "path": "10_daylight/house_2.png",
+      "kind": "sprite",
+      "canvasPx": [
+        340,
+        189
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        324,
+        173
+      ],
+      "metersXY": [
+        12.46,
+        6.65
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "neutral",
+      "tint": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "day_house_d",
+      "path": "10_daylight/house_3.png",
+      "kind": "sprite",
+      "canvasPx": [
+        327,
+        204
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        311,
+        188
+      ],
+      "metersXY": [
+        11.96,
+        7.23
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "neutral",
+      "tint": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "day_house_e",
+      "path": "10_daylight/house_4.png",
+      "kind": "sprite",
+      "canvasPx": [
+        346,
+        228
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        330,
+        212
+      ],
+      "metersXY": [
+        12.69,
+        8.15
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "neutral",
+      "tint": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "day_house_f",
+      "path": "10_daylight/house_5.png",
+      "kind": "sprite",
+      "canvasPx": [
+        338,
+        221
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        322,
+        205
+      ],
+      "metersXY": [
+        12.38,
+        7.88
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "neutral",
+      "tint": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "day_crown_a",
+      "path": "10_daylight/crown_0.png",
+      "kind": "sprite",
+      "canvasPx": [
+        335,
+        312
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        319,
+        296
+      ],
+      "metersXY": [
+        7.97,
+        7.4
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "neutral",
+      "tint": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "day_crown_b",
+      "path": "10_daylight/crown_1.png",
+      "kind": "sprite",
+      "canvasPx": [
+        368,
+        345
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        352,
+        329
+      ],
+      "metersXY": [
+        8.8,
+        8.22
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "neutral",
+      "tint": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "day_crown_c",
+      "path": "10_daylight/crown_2.png",
+      "kind": "sprite",
+      "canvasPx": [
+        310,
+        282
+      ],
+      "contentRectPx": [
+        8,
+        8,
+        294,
+        266
+      ],
+      "metersXY": [
+        7.35,
+        6.65
+      ],
+      "repeat": "none",
+      "rotate": true,
+      "lighting": "neutral",
+      "tint": false,
+      "paddingPx": 8,
+      "anchor": "center"
+    },
+    {
+      "id": "day_grain_64x64_a",
+      "path": "10_daylight/grain.png",
+      "kind": "tile",
+      "canvasPx": [
+        2048,
+        2048
+      ],
+      "contentRectPx": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "metersXY": [
+        64,
+        64
+      ],
+      "repeat": "xy",
+      "rotate": false,
+      "lighting": "neutral",
+      "tint": false,
+      "paddingPx": 0,
+      "anchor": "center"
     }
   ]
 }

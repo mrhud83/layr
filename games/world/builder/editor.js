@@ -8,7 +8,7 @@ const view = $("map"), g = view.getContext("2d"), note = $("note"), dock = $("do
 const SAVE = "layr-map-builder-1";
 // Two sizes of square: fine ones close in, coarse ones when the whole district is in view.
 const LEVELS = [{ size: 40, res: 12 }, { size: 96, res: 5 }], KEEP = 44;
-const INK = "#35291f", TEAL = "#1d7c84", SHADE = "#27303b";
+const INK = "#35291f", TEAL = "#1d7c84", SHADE = "#244aa9";
 
 let scene, art, manifest, plan, byKey;
 let edits = { ways: {}, hidden: [], live: [], me: null, n: 1 };
@@ -95,8 +95,8 @@ function frame() {
 
   // What you hold: shadows together, then the pieces.
   const z = cam.z;
-  g.globalAlpha = 0.32;
-  for (const o of edits.live) { const l = lookOf(o); g.save(); g.translate(sx(o.x) + o.tall * z * SUN[0], sy(o.y) + o.tall * z * SUN[1]); g.rotate(o.turn); g.drawImage(l.shade, (-o.w * z) / 2, (-o.h * z) / 2, o.w * z, o.h * z); g.restore(); }
+  g.globalAlpha = 0.76;
+  for (const o of edits.live) { const l = lookOf(o); for (let j = 0; j <= 8; j++) { g.save(); g.translate(sx(o.x) + (o.tall * z * SUN[0] * j) / 8, sy(o.y) + (o.tall * z * SUN[1] * j) / 8); g.rotate(o.turn); g.drawImage(l.shade, (-o.w * z) / 2, (-o.h * z) / 2, o.w * z, o.h * z); g.restore(); } }
   g.globalAlpha = 1;
   for (const o of edits.live) { const l = lookOf(o); g.save(); g.translate(sx(o.x), sy(o.y)); g.rotate(o.turn); g.drawImage(l.img, ...l.crop, (-o.w * z) / 2, (-o.h * z) / 2, o.w * z, o.h * z); g.restore(); }
 
@@ -127,7 +127,7 @@ function drawMe() {
   } else {
     // Hood and shoulders from straight above, a pack on the back, facing the way of travel.
     const u = Math.max(9, Math.min(20, cam.z * 1.1));
-    g.fillStyle = SHADE; g.globalAlpha = 0.3; g.beginPath(); g.ellipse(u * 0.35, u * 0.45, u * 1.05, u * 0.7, heading, 0, 6.3); g.fill(); g.globalAlpha = 1;
+    g.fillStyle = SHADE; g.globalAlpha = 0.6; g.beginPath(); g.ellipse(u * -0.35, u * 0.45, u * 1.05, u * 0.7, heading, 0, 6.3); g.fill(); g.globalAlpha = 1;
     g.rotate(heading); g.strokeStyle = INK; g.lineWidth = 1.6; g.lineJoin = "round";
     g.fillStyle = "#6b4a2c"; g.beginPath(); g.ellipse(0, u * 0.45, u * 0.42, u * 0.3, 0, 0, 6.3); g.fill(); g.stroke();              // pack
     g.fillStyle = TEAL; g.beginPath(); g.ellipse(0, 0, u, u * 0.55, 0, 0, 6.3); g.fill(); g.stroke();                               // cloak across the shoulders
@@ -152,7 +152,7 @@ function showDock() {
       button("Done", () => { picked = null; changed(); })));
   } else if (picked?.way != null) {
     const i = picked.way, e = (edits.ways[i] ||= {}), as = e.as || scene.lines[i].k;
-    const set = (kind) => { const b = button({ road: "Dirt", main: "Cobbles", trail: "Path", water: "Water" }[kind], () => { e.as = kind; replan(); changed(); }); b.setAttribute("aria-pressed", as === kind); return b; };
+    const set = (kind) => { const b = button({ road: "Street", main: "Avenue", trail: "Path", water: "Water" }[kind], () => { e.as = kind; replan(); changed(); }); b.setAttribute("aria-pressed", as === kind); return b; };
     const wide = (f) => () => { e.wide = Math.max(0.3, Math.min(5, (e.wide || 1) * f)); replan(); changed(); };
     dock.append(row("This street", button("Narrower", wide(1 / 1.3)), button("Wider", wide(1.3))), row("", set("road"), set("main"), set("trail"), set("water")),
       row("", button("Remove", () => { e.as = "gone"; picked = null; replan(); changed(); }, "warn"), button("Done", () => { picked = null; changed(); })));
@@ -164,18 +164,18 @@ function changed() { save(); showDock(); dirty = true; }
 
 // ---- the tray of things to drop ----
 function buildTray() {
-  const groups = { Buildings: "05_", Trees: "06_", Props: "07_" }, tabs = $("tabs"), grid = $("grid");
-  const name = (id) => id.replace(/_[\d.]+x[\d.]+_[a-z]$/, "").replace(/_/g, " ");
+  const groups = { Houses: "10_daylight/house", Trees: "10_daylight/crown" }, tabs = $("tabs"), grid = $("grid");
+  const name = (id) => id.replace(/^day_/, "").replace(/_/g, " ");
   const fill = (prefix) => {
     grid.replaceChildren(...manifest.assets.filter((a) => a.kind === "sprite" && a.path.startsWith(prefix) && art[a.id]).map((a) => {
       const b = document.createElement("button"), img = document.createElement("img"), t = document.createElement("span");
       img.src = art[a.id].img.src; img.alt = ""; t.textContent = name(a.id); b.append(img, t);
-      b.addEventListener("click", () => { const o = { n: edits.n++, id: a.id, x: cam.x, y: cam.y, w: a.metersXY[0], h: a.metersXY[1], turn: 0, tall: a.path.startsWith("05_") ? 2.4 : a.path.startsWith("06_") ? 1.9 : 0.6 }; edits.live.push(o); picked = { live: o }; tray.classList.remove("open"); changed(); });
+      b.addEventListener("click", () => { const o = { n: edits.n++, id: a.id, x: cam.x, y: cam.y, w: a.metersXY[0], h: a.metersXY[1], turn: 0, tall: Math.min(5.5, 0.4 * a.metersXY[0]) }; edits.live.push(o); picked = { live: o }; tray.classList.remove("open"); changed(); });
       return b;
     }));
   };
   Object.entries(groups).forEach(([label, prefix], n) => { const b = button(label, () => { [...tabs.children].forEach((c) => c.setAttribute("aria-pressed", c === b)); fill(prefix); }); b.setAttribute("aria-pressed", n === 0); tabs.append(b); });
-  fill("05_");
+  fill("10_daylight/house");
   $("shut").addEventListener("click", () => { tray.classList.remove("open"); showDock(); });
 }
 
