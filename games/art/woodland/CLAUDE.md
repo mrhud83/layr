@@ -21,6 +21,15 @@ The source directory contains the original Pen drawing primitives and the export
 - export.js fits isolated artwork, sets margins, records units and writes PNGs.
 - terrain.js draws the ground, roads, masks and roof materials.
 - pieces.js draws buildings, vegetation, props, barriers, game pieces and overlays.
+- cottages.cjs replaces the 14 house plates and barn with shingled versions. It uses the included illustrated material sheet shingles.png. Each house has a built-in masonry chimney. Skip chimney stamps on those houses. Run node cottages.cjs followed by node proof.cjs to refresh only these buildings and the previews.
 - proof.cjs assembles the key from the exported PNGs. It checks counts, dimensions, edge pixel equality, transparent borders, neutral game colours and colour profiles. Then it writes the catalogue and final manifest.
 
 The terrain and props are original procedural drawings. Stroke width changes with subject scale, with narrower lines for grain and hatching. The key is a fictional scene for comparing the art, independent of any particular geographic location.
+
+## Refined Pen release
+
+The 14 houses and barn have new shingle art. Eight houses have plain rooflines and six have one cross-gable. All 14 have a chimney. The windmill, other landmarks and all other reusable PNGs are unchanged. Existing filenames, manifest IDs, dimensions and margins are preserved.
+
+Open LAYR-Pen.html directly for the standalone editor. Project lets you switch between two sample places. The editor uses the eleven rectangular plates for its editable rectangular buildings. The three L plans are available in the full sprite library. For the tilted view the chimney is part of the roof texture. The editor retains its original procedural landscape and props.
+
+Inside source, npm run refresh rebuilds the changed plates, checks the pack, updates the catalogue, packs the browser editor and writes the previews. Keep the editor and previews folders beside source. The sample illustrations are approximate examples based on fixed layouts. The preview scripts load the exported PNGs directly. To change the building art, edit cottages.cjs and run refresh. The files houses.png and LAYR-Pen.html are generated outputs.

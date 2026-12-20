@@ -59,6 +59,8 @@ const pick = (list, r) => list[Math.min(list.length - 1, Math.floor(r * list.len
 const sheet = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); return c; };
 const box = (pts) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, y] of pts) { if (x < a) a = x; if (y < b) b = y; if (x > c) c = x; if (y > d) d = y; } return [a, b, c, d]; };
 
+const inRing = (pts, x, y) => { let inside = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside; } return inside; };
+
 /// Which plate a road of a kind and width is drawn with, and how much wider than the road the plate runs.
 function surface(k, w) {
   if (k === "main") return ["cobbled_road_16x8_a", 1.3];
@@ -103,18 +105,23 @@ export function layout(scene, art, edits = {}) {
   // ---- buildings ----
   const items = [];
   const corners = (r) => { const [ux, uy] = r.u, vx = -uy, vy = ux; return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([i, j]) => [r.c[0] + ux * r.a * i + vx * r.b * j, r.c[1] + uy * r.a * i + vy * r.b * j]); };
-  scene.roofs.forEach((r, ri) => {
-    const L = 2 * r.a, D = 2 * r.b, turn = Math.atan2(-r.u[1], r.u[0]), id = Math.floor(r.g / 64), [x, y] = r.c;
-    // A whole house plate, if one is close to this footprint without being pulled out of shape.
-    // A house in a terrace is deeper than it is wide, so its plate may sit with the gable to the street.
+  // A whole house plate, if one is close to a footprint (L along its row, D deep) without being
+  // pulled out of shape. A house in a terrace is deeper than it is wide, so its plate may sit
+  // with the gable to the street.
+  const fit = (L, D, x, y, loose) => {
     let best = null;
     HOUSES.forEach((h, hi) => {
       for (const across of [false, true]) {
-        const [w, d] = art[h].m.metersXY, fx = (across ? D : L) / w, fy = (across ? L : D) / d, lo = r.row ? 0.62 : 0.72, top = r.row ? 1.55 : 1.38;
+        const [w, d] = art[h].m.metersXY, fx = (across ? D : L) / w, fy = (across ? L : D) / d, lo = loose ? 0.62 : 0.72, top = loose ? 1.55 : 1.38;
         const cost = Math.abs(Math.log(fx)) + Math.abs(Math.log(fy)) + Math.abs(Math.log(fx / fy)) + roll(x, y, hi) * 0.3;
         if (fx > lo && fx < top && fy > lo && fy < top && (!best || cost < best.cost)) best = { h, cost, across };
       }
     });
+    return best;
+  };
+  scene.roofs.forEach((r, ri) => {
+    const L = 2 * r.a, D = 2 * r.b, turn = Math.atan2(-r.u[1], r.u[0]), id = Math.floor(r.g / 64), [x, y] = r.c;
+    const best = fit(L, D, x, y, r.row);
     if (best) {
       // Along a terrace every gable faces the same way; a house on its own may face either.
       const flip = (r.row ? roll(id, 9) : roll(x, y, 9)) < 0.5 ? Math.PI : 0;
@@ -135,6 +142,27 @@ export function layout(scene, art, edits = {}) {
     // Courses follow the longest wall.
     let long = 0, angle = 0;
     for (let i = 0; i < ring.length; i++) { const p = ring[i], q = ring[(i + 1) % ring.length], d = Math.hypot(q[0] - p[0], q[1] - p[1]); if (d > long) { long = d; angle = Math.atan2(-(q[1] - p[1]), q[0] - p[0]); } }
+    // A big modern block has no place in this world: its ground is given to a quarter of
+    // houses, in rows along its longest wall, and whatever they do not cover becomes yard.
+    if (long > 16 && (b[2] - b[0]) * (b[3] - b[1]) > 260) {
+      const ux = Math.cos(angle), uy = -Math.sin(angle), vx = -uy, vy = ux;
+      let s0 = 1e9, s1 = -1e9, t0 = 1e9, t1 = -1e9;
+      for (const [x, y] of ring) { const sa = x * ux + y * uy, ta = x * vx + y * vy; if (sa < s0) s0 = sa; if (sa > s1) s1 = sa; if (ta < t0) t0 = ta; if (ta > t1) t1 = ta; }
+      const rows = Math.max(1, Math.round((t1 - t0) / 11.5)), deep = (t1 - t0) / rows, made = [];
+      for (let rw = 0; rw < rows; rw++) {
+        const flip = roll(fi, rw, 9) < 0.5 ? Math.PI : 0;
+        for (let sa = s0, n = 0; sa < s1 - 3; n++) {
+          const wide = Math.min(s1 - sa, 6.4 + roll(fi, rw, n) * 3), sm = sa + wide / 2, tm = t0 + (rw + 0.5) * deep, x = sm * ux + tm * vx, y = sm * uy + tm * vy;
+          sa += wide;
+          // The house must stand on the block: its middle and most of its corners.
+          const inset = 0.8, cs = [[1, 1], [-1, 1], [-1, -1], [1, -1]].filter(([i, j]) => inRing(ring, x + ux * (wide / 2 - inset) * i + vx * (deep / 2 - inset) * j, y + uy * (wide / 2 - inset) * i + vy * (deep / 2 - inset) * j)).length;
+          if (wide < 4.5 || cs < 3 || !inRing(ring, x, y)) continue;
+          const best = fit(wide, deep, x, y, true);
+          if (best) made.push({ key: `f${fi}.${rw}.${n}`, kind: "plate", id: best.h, x, y, w: best.across ? deep : wide, h: best.across ? wide : deep, turn: angle + (best.across ? Math.PI / 2 : 0) + flip, tall: 2.4 });
+        }
+      }
+      if (made.length) { items.push(...made); return; }
+    }
     items.push({ key: "f" + fi, kind: "cut", x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, pts: ring, angle, mat: pick([ROOFS[2], ROOFS[3], ROOFS[2], ROOFS[1]], roll(f.g, 7)), ridge: null, stamps: [], tall: 3.4, reach: Math.hypot(b[2] - b[0], b[3] - b[1]) / 2 });
   });
 
@@ -147,7 +175,8 @@ export function layout(scene, art, edits = {}) {
   for (const w of wet) for (const r of w.p) { tc.lineWidth = 3 * q; line(r, true); tc.fill(); tc.stroke(); }
   for (const s of greens[1].shapes) { line(s.p[0], true); tc.fill(); }
   tc.lineWidth = 1.6 * q;
-  for (const o of items) { line(o.kind === "cut" ? o.pts : corners(o.roof), true); tc.fill(); tc.stroke(); }
+  const frame = (o) => { const c = Math.cos(o.turn), sn = -Math.sin(o.turn); return [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([i, j]) => [o.x + c * (o.w / 2) * i - sn * (o.h / 2) * j, o.y + sn * (o.w / 2) * i + c * (o.h / 2) * j]); };
+  for (const o of items) { line(o.kind === "cut" ? o.pts : frame(o), true); tc.fill(); tc.stroke(); }
   const bits = tc.getImageData(0, 0, N, N).data;
   const free = (x, y) => { const a = Math.floor(GX(x)), b = Math.floor(GY(y)); return a >= 0 && b >= 0 && a < N && b < N && bits[(b * N + a) * 4 + 3] < 30; };
   const room = (x, y, r) => free(x, y) && free(x - r, y) && free(x + r, y) && free(x, y - r) && free(x, y + r) && free(x - r * 0.7, y - r * 0.7) && free(x + r * 0.7, y + r * 0.7) && free(x - r * 0.7, y + r * 0.7) && free(x + r * 0.7, y - r * 0.7);
@@ -371,7 +400,6 @@ export function paint(canvas, plan, art, { scale = 8, centre = [0, 0], game = nu
 }
 
 // ================================================================================================
-const inRing = (pts, x, y) => { let inside = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside; } return inside; };
 const toLine = (p, x, y) => { let best = 1e9; for (let i = 1; i < p.length; i++) { const [ax, ay] = p[i - 1], [bx, by] = p[i], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy, t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)) : 0; best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t)); } return best; };
 
 /// Whether a point of the map lies on one thing of the plan (or on any piece with x, y, w, h, turn).
