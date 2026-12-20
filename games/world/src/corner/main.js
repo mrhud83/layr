@@ -15,6 +15,8 @@ import { Post } from "./post.js";
 import { buildCorner } from "./world.js";
 import { makeSheet } from "./sheet.js";
 import { LOOKS } from "./looks.js";
+import { sky, guessPlace, STATES, fetchWeather, fromOpenMeteo } from "./live.js";
+import { groundWeather } from "./ground.js";
 
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -34,7 +36,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const ground = terrain(scene);
   const hAt = (x, y) => ground.at(x, y);
   const three = new THREE.Scene();
-  const U = { uTime: { value: 0 }, uWind: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() }, uNight: { value: 0 }, uSunW: { value: new THREE.Vector3() }, uSunEl: { value: 18 } };
+  const U = { uTime: { value: 0 }, uWind: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() }, uNight: { value: 0 }, uSunW: { value: new THREE.Vector3() }, uSunEl: { value: 18 }, uWindDir: { value: new THREE.Vector2(0.8, 0.6) }, uRain: { value: 0 } };
   const skyFog = new THREE.Color(0.6, 0.6, 0.62);
   let post = null;
 
@@ -64,6 +66,17 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const hdrAz = (hdrSunU - 0.5) * Math.PI * 2;   // its angle in three's equirect mapping
   let wantAz = Math.atan2(-Math.cos(sunAz), Math.sin(sunAz));
   three.environmentRotation.set(0, hdrAz - wantAz, 0);
+  let skyMat = null;
+  const artAz = sunAz;   // the chosen sun for the hand-set hours: fronts lit, shadows across the lane
+  /// Turn the sun (and the photographed sky with it) to a compass bearing in radians.
+  function setAz(a) {
+    sunAz = a; wantAz = Math.atan2(-Math.cos(sunAz), Math.sin(sunAz));
+    three.environmentRotation.set(0, hdrAz - wantAz, 0); if (skyMat) skyMat.uniforms.uRot.value = hdrAz - wantAz;
+  }
+  // the weather now (crossfading toward wxTo), how wet the ground is, how much snow lies
+  const wx = { ...STATES.clear, wind: 1, windDir: 240, temp: 10 }, wxTo = { ...wx };
+  let wxState = "clear", wxSource = "clock", wet = 0, snowCover = 0, moon = { el: -10, az: 0, lit: 0 };
+  const moonCol = new THREE.Color(0.55, 0.68, 1.0), moonDir = new THREE.Vector3();
   const envI = +(q.get("envi") || 0.95), sunI = +(q.get("suni") || 7.5);
   const sun = new THREE.DirectionalLight(0xffffff, sunI);
   sun.castShadow = true;
@@ -76,8 +89,12 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   three.add(bounce, bounce.target);
   const warm = new THREE.Color(1.0, 0.62, 0.34), day = new THREE.Color(1.0, 0.93, 0.84);
   /// The hour, as the sun's height in degrees: colour and strength follow it (low = deep gold).
-  function setSun(el) {
-    if (look === "raid") el = 34; else if (look === "winter") el = Math.min(el, 10);
+  function setSun(elIn) {
+    let el = elIn;
+    if (look === "raid") el = 34; else if (look === "winter") el = Math.min(Math.max(el, 4), 10);
+    // below the horizon the day light holds its last state while the night takes over
+    const night = look === "raid" ? 0 : THREE.MathUtils.smoothstep(-el, -3, 7);
+    el = Math.max(el, 2);
     const e = THREE.MathUtils.degToRad(el);
     sunDir.set(Math.sin(sunAz) * Math.cos(e), Math.sin(e), -Math.cos(sunAz) * Math.cos(e)).normalize();
     const k = THREE.MathUtils.smoothstep(el, 6, 45);
@@ -100,7 +117,53 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
       A.uMist.value = THREE.MathUtils.smoothstep(18 - el, 0, 12) * +(q.get("mist") || 1);
       skyFog.copy(A.uFogC.value);
     }
-    skyMode.value = look === "raid" ? 1 : look === "winter" ? 2 : 0;
+    // night: the moon if it is up (bright as it is full), else a dim blue light from the whole sky
+    if (night > 0) {
+      const up = moon.el > 3, me = THREE.MathUtils.degToRad(up ? moon.el : 40), ma = up ? THREE.MathUtils.degToRad(moon.az) : sunAz + Math.PI;
+      moonDir.set(Math.sin(ma) * Math.cos(me), Math.sin(me), -Math.cos(ma) * Math.cos(me)).normalize();
+      if (night > 0.5) sunDir.copy(moonDir);
+      const mI = 0.55 + (up ? 1.5 * moon.lit : 0);
+      sun.color.lerp(moonCol, night); sun.intensity = THREE.MathUtils.lerp(sun.intensity, mI, night);
+      three.environmentIntensity = THREE.MathUtils.lerp(three.environmentIntensity, 0.11, night);
+      bounce.intensity *= 1 - night; U.uNight.value = 1;
+      U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
+      if (post) {
+        const A = post.air;
+        A.uSunW.value.copy(sunDir);
+        A.uSunC.value.lerp(new THREE.Color(0.06, 0.08, 0.14), night); A.uFogC.value.lerp(new THREE.Color(0.03, 0.042, 0.078), night);
+        A.uFogD.value = THREE.MathUtils.lerp(A.uFogD.value, 0.0026, night); A.uMist.value = Math.max(A.uMist.value * (1 - night), 0.6 * night);
+      }
+    }
+    // the weather: cloud dims and softens the sun and greys the air; fog closes in; rain wets
+    if (look !== "raid") {
+      const cl = wx.cloud;
+      sun.intensity *= 1 - 0.95 * Math.pow(cl, 1.2);
+      three.environmentIntensity *= 1 + 0.9 * cl * (1 - night);
+      bounce.intensity *= 1 - cl;
+      U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
+      if (post) {
+        const A = post.air, grey = new THREE.Color(0.5, 0.53, 0.57).multiplyScalar(1 - 0.9 * night);
+        A.uFogC.value.lerp(grey, cl * 0.7); A.uSunC.value.multiplyScalar(1 - 0.8 * cl);
+        A.uCloud.value = 0.5 * Math.sin(Math.PI * Math.min(cl, 1)) + 0.1;
+        A.uFogD.value += wx.fog * 0.011 + wx.rain * 0.003 + wx.snow * 0.004;
+        A.uFogH.value += wx.fog * 20;
+        A.uMist.value = Math.max(A.uMist.value, wx.fog * 0.9);
+        post.finalMat.uniforms.uRain.value = wx.rain; post.finalMat.uniforms.uSnowFall.value = wx.snow;
+        post.finalMat.uniforms.uWet.value = wet;
+      }
+    }
+    U.uWind.value = wx.wind; U.uRain.value = wx.rain;
+    { const b = THREE.MathUtils.degToRad(wx.windDir + 180); U.uWindDir.value.set(Math.sin(b), -Math.cos(b)); }
+    groundWeather.uWet.value = wet;
+    groundWeather.uFrost.value = look === "winter" ? 1 : (wx.temp < 0 ? 1 : 0);
+    if (post) {
+      const F = post.finalMat.uniforms;
+      F.uSnow.value = look === "winter" ? 1 : snowCover;
+      F.uTorchK.value = look === "raid" ? 1 : night;
+      if (look === "raid") { F.uRain.value = 0; F.uSnowFall.value = 0; F.uWet.value = 0; }
+    }
+    skyNight.value = look === "raid" ? 1 : night;
+    skyOver.value = look === "winter" ? 0.75 : Math.min(1, wx.cloud * 0.95 + wx.fog * 0.3);
     if (look === "raid") {
       // the moon: cool, weak, from high; the sky dark; windows lit; a thin mist on the ground
       sun.color.setRGB(0.55, 0.68, 1.0); sun.intensity = 1.9;
@@ -134,26 +197,28 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   try { look = localStorage.getItem("corner.look") || "true"; } catch { /* private mode */ }
   if (q.has("look")) look = q.get("look");
   if (!lookIds.includes(look)) look = "true";
-  const skyMode = { value: 0 };
+  const skyNight = { value: 0 }, skyOver = { value: 0 };
 
   // the sky itself: the photograph, drawn behind everything
   dome.colorSpace = THREE.SRGBColorSpace;
-  const skyMat = new THREE.ShaderMaterial({
-    uniforms: { tSky: { value: dome }, uRot: { value: hdrAz - wantAz }, uFog: { value: skyFog }, uMode: skyMode },
+  skyMat = new THREE.ShaderMaterial({
+    uniforms: { tSky: { value: dome }, uRot: { value: hdrAz - wantAz }, uFog: { value: skyFog }, uNight: skyNight, uOver: skyOver },
     vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`,
-    fragmentShader: `uniform sampler2D tSky; uniform float uRot, uMode; uniform vec3 uFog; varying vec3 vDir;
+    fragmentShader: `uniform sampler2D tSky; uniform float uRot, uNight, uOver; uniform vec3 uFog; varying vec3 vDir;
       float hs(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main(){ vec3 d = normalize(vDir); float c = cos(uRot), s = sin(uRot); d = vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
         float u = atan(d.z, d.x) / 6.28318 + 0.5, v = asin(clamp(d.y, -1.0, 1.0)) / 3.14159 + 0.5;
         float tv = (1.0 - v) / 0.53;
         vec3 col = texture2D(tSky, vec2(u, 1.0 - clamp(tv, 0.0, 1.0))).rgb * 2.0;
-        if (uMode > 1.5) { float g = dot(col, vec3(0.3, 0.59, 0.11)); col = mix(col, vec3(g) * vec3(0.95, 0.98, 1.05) * 1.1, 0.75); }
-        else if (uMode > 0.5) {
+        // cloud: the photograph greyed and flattened toward a pale lid
+        { float g = dot(col, vec3(0.3, 0.59, 0.11)); col = mix(col, mix(vec3(g), vec3(0.78, 0.8, 0.84), 0.5) * vec3(0.95, 0.98, 1.04) * 1.05, uOver); }
+        if (uNight > 0.0) {
           // night: deep blue going black overhead, stars, a glow low where the moon is
-          col = mix(vec3(0.03, 0.045, 0.085), vec3(0.004, 0.007, 0.018), smoothstep(0.0, 0.7, d.y));
+          vec3 nc = mix(vec3(0.03, 0.045, 0.085), vec3(0.004, 0.007, 0.018), smoothstep(0.0, 0.7, d.y));
           vec2 sp = vec2(u * 900.0, v * 300.0); vec2 cell = floor(sp); float st = hs(cell);
           float tw = step(0.985, st) * smoothstep(0.35, 0.0, length(fract(sp) - 0.5)) * (0.6 + 0.4 * hs(cell + 3.1));
-          col += vec3(0.85, 0.9, 1.0) * tw * 1.6 * smoothstep(0.02, 0.2, d.y);
+          nc += vec3(0.85, 0.9, 1.0) * tw * 1.6 * smoothstep(0.02, 0.2, d.y) * (1.0 - uOver);
+          col = mix(col, nc * (1.0 + uOver * 0.6), uNight);
         }
         col = mix(col, uFog * 1.4, smoothstep(0.08, -0.02, d.y));
         gl_FragColor = vec4(col, 1.0); }`,
@@ -161,6 +226,60 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   });
   const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(5000, 48, 24), skyMat);
   skyMesh.frustumCulled = false; skyMesh.renderOrder = 1000; three.add(skyMesh);
+
+  // ---- live sky: the real hour for the place, the real weather when the page may ask ----
+  const T = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const S = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
+  let livePlace = scene.place || window.TOWN_PLACE || null;
+  if (q.has("lat") && q.has("lng")) livePlace = { lat: +q.get("lat"), lng: +q.get("lng") };
+  let live = q.has("live") ? q.get("live") !== "0" : !q.has("sunel") && T("corner.live") !== "0";
+  let fixedTime = q.has("time") ? Date.parse(q.get("time")) : null;   // for pictures of a set hour
+  const net = !window.TOWN_OFFLINE && q.get("wx") !== "0" && !shot;
+  let lastSky = -1e9, lastFetch = -1e9, lastT = 0, nextFlash = 5, flashT = -1, manualWx = false, liveSun = { el: sunEl, az: 0 };
+  const shadowDir = new THREE.Vector3();
+  function where() { return livePlace && isFinite(livePlace.lat) && isFinite(livePlace.lng) ? livePlace : guessPlace(); }
+  function readSky() {
+    const P = where(), s = sky(fixedTime ?? Date.now(), P.lat, P.lng);
+    liveSun = s.sun; moon = s.moon; sunEl = s.sun.el; setAz(THREE.MathUtils.degToRad(s.sun.az));
+  }
+  function setWeather(w, state, source, instant) {
+    Object.assign(wxTo, { ...STATES[state] || {}, ...w });
+    wxState = state; wxSource = source;
+    if (instant) { Object.assign(wx, wxTo); wet = wx.rain > 0.05 ? Math.min(1, 0.45 + wx.rain) : 0; snowCover = wx.snow > 0.05 ? 0.85 : 0; }
+  }
+  async function askWeather() {
+    if (!net || manualWx) return;
+    const P = where(), r = await fetchWeather(P.lat, P.lng);
+    if (!r || manualWx) return;
+    const first = wxSource !== "live";
+    setWeather(r.w, r.state, "live", false);
+    if (first) { if (r.w.snow > 0.05) snowCover = 0.6; if (r.w.rain > 0.05) wet = 0.6; }
+  }
+  /// Each frame: the clock (every 15 s), the weather fading over about 20 s, wet and snow building
+  /// and going, lightning in a storm. Returns true when the light changed.
+  function liveTick(t) {
+    const dt = Math.min(1, Math.max(0, t - lastT)); lastT = t;
+    let ch = false;
+    if (live && (t - lastSky > 15 || shot)) { lastSky = t; readSky(); ch = true; }
+    if (net && t - lastFetch > 900) { lastFetch = t; askWeather(); }
+    const k = shot ? 1 : 1 - Math.exp(-dt / 7);
+    for (const key of ["cloud", "fog", "rain", "snow", "thunder", "wind", "temp"]) { const d = wxTo[key] - wx[key]; if (Math.abs(d) > 1e-4) { wx[key] += d * k; ch = true; } }
+    let dd = ((wxTo.windDir - wx.windDir + 540) % 360) - 180; if (Math.abs(dd) > 0.05) { wx.windDir += dd * k; ch = true; }
+    if (!shot) {
+      const wetTo = wx.rain > 0.05 ? Math.min(1, 0.45 + wx.rain) : 0;
+      const w0 = wet; wet += wetTo > wet ? Math.min(wetTo - wet, dt / 90) : -Math.min(wet - wetTo, dt / 1200);
+      const s0 = snowCover; if (wx.snow > 0.05) snowCover = Math.min(1, snowCover + dt / 300 * (0.5 + wx.snow)); else if (wx.temp > 1) snowCover = Math.max(0, snowCover - dt / 1800);
+      if (w0 !== wet || s0 !== snowCover) ch = true;
+    }
+    // lightning: a double flicker now and then, far off
+    let fl = 0;
+    if (wx.thunder > 0.5 && !shot) {
+      if (t > nextFlash) { flashT = t; nextFlash = t + 7 + Math.random() * 18; }
+      const a = t - flashT; if (a >= 0 && a < 0.5) fl = (a < 0.08 ? 1 : a > 0.18 && a < 0.27 ? 0.7 : 0) * (0.4 + 0.3 * wx.thunder);
+    }
+    if (post) post.finalMat.uniforms.uFlash.value = fl;
+    return ch;
+  }
 
   // ---- camera ----
   const FOV = 42;
@@ -196,7 +315,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     const picked = [];
     const ds = [...world.doors].sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y));
     for (const d of ds) { if (picked.length >= 8) break; if (picked.some((p) => Math.hypot(p.x - d.x, p.y - d.y) < 9)) continue; picked.push(d); }
-    picked.forEach((d, i) => post.finalMat.uniforms.uTorch.value[i].set(d.x + d.nx * 0.45 + d.ex * 0.9, hAt(d.x, d.y) + 2.3, -(d.y + d.ny * 0.45 + d.ey * 0.9), 26));
+    picked.forEach((d, i) => post.finalMat.uniforms.uTorch.value[i].set(d.x + d.nx * 0.45 + d.ex * 0.9, hAt(d.x, d.y) + 2.3, -(d.y + d.ny * 0.45 + d.ey * 0.9), 15));
     post.finalMat.uniforms.uTorchN.value = picked.length;
   }
   post.setLook(look);
@@ -238,7 +357,12 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     post.air.uWindT.value.set(t * 0.012 * (0.4 + U.uWind.value), t * 0.007 * (0.4 + U.uWind.value));
     U.uSunW.value.copy(sunDir);
     place(now);
+    if (liveTick(t)) {
+      setSun(sunEl);
+      if (shadowDir.angleTo(sunDir) > 0.005) { shadowDir.copy(sunDir); fitShadow(true); }
+    }
     fitShadow(false);
+    { const r = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0); post.finalMat.uniforms.uSlant.value = -0.22 * wx.wind * (r.x * U.uWindDir.value.x + r.z * U.uWindDir.value.y); }
     U.uSunV.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
     if (world.update(camera, false, t)) renderer.shadowMap.needsUpdate = true;
     skyMesh.position.copy(camera.position);
@@ -296,12 +420,13 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     draw();
   }
 
+  function goManual() { if (!live) return; live = false; S("corner.live", "0"); setAz(artAz); }
   const sheet = makeSheet({
     onHome: () => Object.assign(want, home),
     onTop: () => Object.assign(want, { pitch: limits.pitch[1], dist: 80 }),
     onTown: () => { const u = new URL(location.href); u.searchParams.delete("corner"); location.href = u.toString(); },
     onWind: (v) => { U.uWind.value = v; },
-    onSun: (el) => { sunEl = el; setSun(el); fitShadow(true); if (shot) draw(); },
+    onSun: (el) => { goManual(); sunEl = el; setSun(el); fitShadow(true); if (shot) draw(); },
     sun: sunEl, wind: U.uWind.value,
   });
 
@@ -320,7 +445,30 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     sheet: (on) => sheet.open(on),
     view: () => ({ ...now }),
     sunAz(rel) { sunAz = THREE.MathUtils.degToRad(view0.heading + rel); wantAz = Math.atan2(-Math.cos(sunAz), Math.sin(sunAz)); three.environmentRotation.set(0, hdrAz - wantAz, 0); skyMat.uniforms.uRot.value = hdrAz - wantAz; setSun(sunEl); fitShadow(true); return true; },
-    sun(el) { sunEl = el; setSun(el); fitShadow(true); return true; },
+    sun(el) { goManual(); sunEl = el; setSun(el); fitShadow(true); return true; },
+    /// Live sky: live() reads the state, live(true|false) turns it on or off (kept for next time).
+    live(on) {
+      if (on === true || on === false) {
+        live = on; S("corner.live", on ? "1" : "0");
+        if (on) { lastSky = -1e9; if (manualWx) { manualWx = false; setWeather({}, "clear", "clock", false); lastFetch = -1e9; } } else setAz(artAz);
+        draw(); return true;
+      }
+      return { on: live, time: new Date(fixedTime ?? Date.now()).toISOString(), sun: { el: +liveSun.el.toFixed(1), az: +liveSun.az.toFixed(1) }, moon: { el: +moon.el.toFixed(1), az: +moon.az.toFixed(1), lit: +moon.lit.toFixed(2) },
+        weather: { state: wxState, cloud: +wx.cloud.toFixed(2), rain: +wx.rain.toFixed(2), snow: +wx.snow.toFixed(2), fog: +wx.fog.toFixed(2), wind: +wx.wind.toFixed(2), windDir: Math.round(wx.windDir), temp: +wx.temp.toFixed(1), wet: +wet.toFixed(2), snowCover: +snowCover.toFixed(2), source: wxSource } };
+    },
+    /// Set the weather by hand: a state name (clear, partly, overcast, fog, drizzle, rain, storm,
+    /// snow), or a recorded Open-Meteo "current" object; "live" goes back to the real weather.
+    weather(st, opts = {}) {
+      if (st === "live") { manualWx = false; setWeather({}, "clear", "clock", opts.instant ?? shot); lastFetch = -1e9; if (shot) { setSun(sunEl); fitShadow(true); draw(); } return true; }
+      if (st && typeof st === "object") { const r = fromOpenMeteo(st); manualWx = false; setWeather(r.w, r.state, "live", opts.instant ?? shot); }
+      else if (STATES[st]) { manualWx = true; setWeather({}, st, "manual", opts.instant ?? shot); } else return false;
+      if (shot) { setSun(sunEl); fitShadow(true); draw(); }
+      return true;
+    },
+    /// The place for the live sky ({lat, lng}); the weather is asked for again.
+    place(p) { if (!p) return where(); livePlace = { lat: +p.lat, lng: +p.lng }; lastSky = -1e9; lastFetch = -1e9; draw(); return true; },
+    /// A set moment for the live sky (ms or ISO), or null for the device's clock.
+    time(v) { fixedTime = v == null ? null : typeof v === "number" ? v : Date.parse(v); lastSky = -1e9; draw(); return true; },
     looks: () => LOOKS.map((l) => ({ ...l })),
     look(id) {
       if (id === undefined) return look;

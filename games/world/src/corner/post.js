@@ -92,10 +92,10 @@ export class Post {
     this.finalMat = new THREE.ShaderMaterial({
       uniforms: { ...common, ...this.air, tBloom: { value: this.bloomA.texture }, uBloom: { value: 0.22 }, uTimeA: { value: 0 },
         tScene: { value: this.main.texture }, tAO: { value: this.aoA.texture }, tRays: { value: this.rays.texture }, uExposure: { value: 1.0 }, uAO: { value: 0.6 }, uSun: { value: this.sunUV }, uAspect: { value: 1 }, uRays: { value: 0.5 }, uTime: { value: 0 },
-        uLookN: { value: 0 }, uTorch: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uTorchN: { value: 0 }, uMoonAmb: { value: 0.05 }, uSnow: { value: 1 } },
+        uLookN: { value: 0 }, uTorch: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uTorchN: { value: 0 }, uMoonAmb: { value: 0.05 }, uSnow: { value: 0 }, uTorchK: { value: 0 }, uRain: { value: 0 }, uSnowFall: { value: 0 }, uWet: { value: 0 }, uFlash: { value: 0 }, uSlant: { value: 0.1 } },
       vertexShader: FULL, depthTest: false, depthWrite: false,
       fragmentShader: `uniform sampler2D tScene, tAO, tRays, tBloom; uniform float uExposure, uAO, uAspect, uRays, uTime, uBloom, uTimeA; uniform vec3 uSun; varying vec2 vUv;
-        uniform float uLookN, uTorchN, uMoonAmb, uSnow; uniform vec4 uTorch[8];
+        uniform float uLookN, uTorchN, uMoonAmb, uSnow, uTorchK, uRain, uSnowFall, uWet, uFlash, uSlant; uniform vec4 uTorch[8];
         ${VIEWPOS}
         uniform mat4 uViewInv; uniform vec3 uCamPos, uSunW, uSunC, uFogC; uniform float uFogD, uFogH, uFogBase, uMist, uCloud; uniform vec2 uWindT;
         float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -127,35 +127,37 @@ export class Post {
             c *= 1.0 - uCloud * 0.42 * smoothstep(0.48, 0.72, cl) * smoothstep(0.05, 0.6, lum);
           }
           // the weather and night looks: snow lying on what faces up; torches burning by doors
-          if (uLookN > 0.5 && dz < 1.0) {
+          if ((uSnow > 0.001 || uTorchK > 0.001) && dz < 1.0) {
             vec3 Pr = viewAt(vUv + vec2(uPx.x, 0.0)), Pl = viewAt(vUv - vec2(uPx.x, 0.0)), Pu = viewAt(vUv + vec2(0.0, uPx.y)), Pd = viewAt(vUv - vec2(0.0, uPx.y));
             vec3 ddx = abs(Pr.z - P.z) < abs(P.z - Pl.z) ? Pr - P : P - Pl, ddy = abs(Pu.z - P.z) < abs(P.z - Pd.z) ? Pu - P : P - Pd;
             vec3 Nw = normalize(mat3(uViewInv) * normalize(cross(ddx, ddy)));
-            if (uLookN > 1.5) {
+            if (uSnow > 0.001) {
               float up = smoothstep(0.35, 0.8, Nw.y);
               float brk = n2(Wp.xz * 1.3) * 0.55 + n2(Wp.xz * 5.0 + 7.0) * 0.3 + n2(Wp.xz * 17.0) * 0.15;
-              float snow = smoothstep(0.3, 0.5, brk * 0.6 + up * 0.62) * up * smoothstep(0.3, 0.7, ao) * uSnow;
+              // as snow builds up it closes over the breaks: thin and patchy first, whole later
+              float snow = smoothstep(0.3, 0.5, brk * 0.6 + up * 0.62 - (1.0 - uSnow) * 0.45) * up * smoothstep(0.3, 0.7, ao) * min(1.0, uSnow * 1.6);
               float lit = smoothstep(0.1, 0.55, lum);
               vec3 sc = mix(vec3(0.3, 0.37, 0.52), vec3(0.98, 0.95, 0.9) * (0.45 + 0.55 * max(dot(Nw, uSunW), 0.0)), lit);
               sc *= 0.86 + 0.14 * n2(Wp.xz * 3.0) * n2(Wp.xz * 11.0 + 4.0) + 0.06 * n2(Wp.xz * 40.0);
               snow *= 0.82 + 0.18 * smoothstep(0.2, 0.6, n2(Wp.xz * 0.6));
               c = mix(c, sc, snow);
               // what is not under snow is frosted and dulled
-              c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(0.92, 0.96, 1.05), 0.45 * (1.0 - snow));
-            } else {
+              c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(0.92, 0.96, 1.05), 0.45 * (1.0 - snow) * uSnow);
+            }
+            if (uTorchK > 0.001) {
               vec3 alb = clamp(c / uMoonAmb, 0.0, 1.2), add = vec3(0.0);
               for (int i = 0; i < 8; i++) { if (float(i) >= uTorchN) break;
                 vec3 L = uTorch[i].xyz - Wp; float d2 = dot(L, L);
                 float fl = 0.85 + 0.15 * sin(uTimeA * 9.0 + float(i) * 2.1) * sin(uTimeA * 5.3 + float(i));
                 add += uTorch[i].w * fl / (d2 + 0.5) * smoothstep(400.0, 30.0, d2) * (max(dot(Nw, L * inversesqrt(d2)), 0.0) * 0.85 + 0.15); }
-              c += (alb * 0.75 + 0.03) * add * vec3(1.0, 0.55, 0.22);
+              c += (alb * 0.75 + 0.03) * add * vec3(1.0, 0.55, 0.22) * uTorchK;
             }
           }
-          if (uLookN > 0.5 && uLookN < 1.5) {
+          if (uTorchK > 0.001) {
             for (int i = 0; i < 8; i++) { if (float(i) >= uTorchN) break;
               vec3 tp = uTorch[i].xyz - uCamPos; float tt = dot(tp, rd);
               if (tt > 0.0 && tt < dist + 0.3) { float rr = length(tp - rd * tt); float fl = 0.8 + 0.2 * sin(uTimeA * 11.0 + float(i) * 3.0);
-                c += vec3(1.0, 0.6, 0.25) * fl * (exp(-rr * rr / 0.012) * 9.0 + exp(-rr / 0.9) * 0.5 + exp(-rr / 3.0) * 0.12); }
+                c += uTorchK * vec3(1.0, 0.6, 0.25) * fl * (exp(-rr * rr / 0.012) * 9.0 + exp(-rr / 0.9) * 0.5 + exp(-rr / 3.0) * 0.12); }
             }
           }
           float sunAmt = max(dot(rd, uSunW), 0.0);
@@ -173,6 +175,26 @@ export class Post {
             float deep = clamp(fog * 2.2, 0.0, 1.0) * (dz >= 1.0 ? 0.4 : 1.0);
             c += uSunC * shaft * deep * uRays * 0.5; }
           c = mix(c, uFogC * 1.15 + uSunC * 0.35 * pow(sunAmt, 3.0), clamp(mist * 0.85, 0.0, 0.85));
+          // wet walls and roofs a little darker in rain
+          if (dz < 1.0) c *= 1.0 - 0.18 * uWet;
+          // falling rain: thin streaks, slanted by the wind, in two depths
+          if (uRain > 0.001) {
+            for (int L = 0; L < 2; L++) { float k = L == 0 ? 140.0 : 260.0, sp = L == 0 ? 3.2 : 2.4;
+              vec2 q = vec2((vUv.x * uAspect + vUv.y * uSlant) * k, vUv.y * k * 0.045 + uTimeA * sp);
+              float col = floor(q.x), hh = h(vec2(col, float(L) * 7.0)), yy = q.y + hh * 9.0;
+              float y = fract(yy), s = smoothstep(0.0, 0.05, y) * smoothstep(0.3, 0.05, y) * (1.0 - smoothstep(0.05, 0.3, abs(fract(q.x) - 0.5)));
+              s *= step(1.0 - uRain * 0.65, h(vec2(col * 1.7, floor(yy))));
+              c += (uFogC * 1.1 + 0.04) * s * (L == 0 ? 0.3 : 0.2); }
+          }
+          // falling snow: soft flakes drifting down in three depths
+          if (uSnowFall > 0.001) {
+            for (int L = 0; L < 3; L++) { float fl = float(L), k = 12.0 + fl * 9.0;
+              vec2 g = vec2(vUv.x * uAspect, vUv.y) * k; g.y += uTimeA * (0.9 - fl * 0.2); g.x += sin(uTimeA * 0.6 + g.y * 0.7 + fl) * 0.25 - uTimeA * uSlant * 0.8;
+              vec2 cell = floor(g), f = fract(g) - 0.5, o = vec2(h(cell + fl), h(cell + 3.1 + fl)) - 0.5;
+              float r = 0.05 - fl * 0.012, d = length(f - o * 0.6);
+              c += vec3(0.9, 0.93, 1.0) * (0.35 + 0.65 * (1.0 - uFlash)) * smoothstep(r, r * 0.25, d) * step(1.0 - uSnowFall * 0.85, h(cell + 7.7 + fl)) * (0.9 - fl * 0.2); }
+          }
+          c *= 1.0 + uFlash * 2.2;
           c += texture2D(tBloom, vUv).rgb * uBloom;
           c += texture2D(tRays, vUv).rgb * uRays * vec3(1.0, 0.82, 0.55) * uSun.z;
           c *= uExposure;

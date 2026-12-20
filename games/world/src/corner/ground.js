@@ -28,6 +28,10 @@ function vnoise(x, y) {
   return (s(i, j) * (1 - su) + s(i + 1, j) * su) * (1 - sv) + (s(i, j + 1) * (1 - su) + s(i + 1, j + 1) * su) * sv;
 }
 
+/// The weather on the ground (main.js sets these): wet makes the worked ground darker and glossier
+/// and lets the puddles spread; frost freezes them over.
+export const groundWeather = { uWet: { value: 0 }, uFrost: { value: 0 } };
+
 export async function buildGround({ base, R, hAt, lines, walls, trees, phone, flat, farLines = [], farR = 0, fronts = [] }) {
   const group = new THREE.Group(); group.name = "ground";
   const [grass, path, mud] = await Promise.all([loadSet(base, "grass"), loadSet(base, "path"), loadSet(base, "wetmud")]);
@@ -144,7 +148,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
     tMaskA: { value: tA }, tMaskB: { value: tB }, uR: { value: R },
     tGrassC: { value: grass.c }, tGrassN: { value: grass.n }, tGrassA: { value: grass.a },
     tPathC: { value: path.c }, tPathN: { value: path.n }, tPathA: { value: path.a },
-    tMudC: { value: mud.c }, tMudN: { value: mud.n }, tMudA: { value: mud.a },
+    tMudC: { value: mud.c }, tMudN: { value: mud.n }, tMudA: { value: mud.a }, ...groundWeather,
   };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uni);
@@ -153,7 +157,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
       .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xz * vec2(1.0, -1.0);");
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>
-        varying vec2 vW; uniform float uR;
+        varying vec2 vW; uniform float uR, uWet, uFrost;
         uniform sampler2D tMaskA, tMaskB, tGrassC, tGrassN, tGrassA, tPathC, tPathN, tPathA, tMudC, tMudN, tMudA;
         vec2 rot(vec2 p, float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c) * p; }
         float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -236,11 +240,14 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         float rough = gP.r * hw3.x + gM.r * hw3.y + gG.r * hw3.z, aoT = gP.ao * hw3.x + gM.ao * hw3.y + gG.ao * hw3.z;
         // wet: ruts hold water, puddles stand in them and mirror the sky
         float wetK = clamp(rut * 0.6 + pud + lane * 0.35 * smoothstep(0.5, 0.8, n2(vW / 5.0)) * (road ? 1.0 : 0.0) + yard * wetY * 0.55, 0.0, 1.0);
+        wetK += uWet * (0.45 + 0.4 * n2(vW / 3.0 + 12.0));
         float wet = smoothstep(0.15, 0.7, wetK);
         col *= mix(1.0, 0.62, wet); rough = mix(rough, 0.5, wet);
-        float pool = smoothstep(0.38, 0.6, pud + (n2(vW * 1.6) - 0.5) * 0.14) * worked;
+        float pool = smoothstep(0.38 - 0.16 * uWet, 0.6 - 0.16 * uWet, pud + (n2(vW * 1.6) - 0.5) * 0.14 + uWet * 0.08 * n2(vW / 4.0)) * worked;
         col = mix(col, col * 0.4 * vec3(0.95, 0.9, 0.8), pool); rough = mix(rough, 0.06, pool);
         nn = mix(nn, vec3((n2(vW * 2.1) - 0.5) * 0.05, (n2(vW * 2.1 + 5.0) - 0.5) * 0.05, 1.0), pool);   // muddy water, a faint ripple
+        // frozen: the puddles skinned with pale, scratched ice
+        col = mix(col, vec3(0.42, 0.47, 0.54) * (0.85 + 0.3 * n2(vW * 9.0)), pool * uFrost); rough = mix(rough, 0.25, pool * uFrost);
         col *= 0.74 + 0.5 * big;
         // broad wet dark patches and pale dry ones over the worked ground, as a painter would lay them
         float patchW = smoothstep(0.55, 0.75, n2(vW / 6.5 + 40.0) * 0.7 + n2(vW / 2.0) * 0.3);
