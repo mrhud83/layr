@@ -24,26 +24,52 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   gl_FragColor.rgb = mix( gl_FragColor.rgb, farAir( fogColor ), smoothstep( 1200.0, 9500.0, vFogDepth ) * 0.9 );
 #endif`;
 
-/// A dome of sky round the eye: blue overhead, warm toward the low sun, the far air at the
-/// horizon. One draw, no texture.
-function skyDome() {
-  const u = { uSky: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uFogC: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uNightK: { value: 0 } };
+/// A dome of sky round the eye: the far air at the horizon going over to blue by 10 to 25
+/// degrees up, warm round a low sun and cooler opposite it, and a layer of soft clouds whose
+/// edges toward the sun catch the light, drifting with the wind. Drawn after the land, with the
+/// depth test, so only sky pixels pay for it. One draw, no texture.
+export const CLOUD_GLSL = `
+  float cH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float cN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cH(i), cH(i + vec2(1.0, 0.0)), f.x), mix(cH(i + vec2(0.0, 1.0)), cH(i + vec2(1.0, 1.0)), f.x), f.y); }
+  float cF(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * cN(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 3.1; a *= 0.5; } return s; }`;
+function skyDome(U) {
+  const u = { uSky: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uFogC: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color() }, uNightK: { value: 0 }, uTime: U.uTime, uCloud: { value: 1 }, uGrey: { value: 0 } };
   const m = new THREE.Mesh(new THREE.SphereGeometry(10000, 32, 16), new THREE.ShaderMaterial({
     uniforms: u, side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: "varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: `uniform vec3 uSky, uHorizon, uFogC, uSunC, uSunDir; uniform float uNightK; varying vec3 vD; ${FAR_AIR}
+    fragmentShader: `uniform vec3 uSky, uHorizon, uFogC, uSunC, uSunDir; uniform float uNightK, uTime, uCloud, uGrey; varying vec3 vD; ${FAR_AIR} ${CLOUD_GLSL}
       void main() {
         vec3 d = normalize(vD);
-        float y = d.y, s = max(dot(d, uSunDir), 0.0);
-        vec3 hor = mix(uHorizon, farAir(uFogC), 0.6) * (0.85 + 0.3 * pow(s, 3.0));
-        vec3 col = mix(hor, uSky, smoothstep(0.015, 0.2, y));
-        col = mix(col, farAir(uFogC), exp(-max(y, 0.0) * 22.0));
-        col += mix(uHorizon, vec3(1.0), 0.3) * 0.22 * exp(-abs(y - 0.012) * 60.0) * (1.0 - uNightK);   // a bright band where land meets sky
-        col += uSunC * (pow(s, 6.0) * 0.35 + pow(s, 64.0) * 0.8 + pow(s, 900.0) * 6.0) * (1.0 - uNightK * 0.8);
+        float y = d.y, yy = max(y, 0.0), s = max(dot(d, uSunDir), 0.0);
+        vec2 sxz = normalize(uSunDir.xz + vec2(1e-4)), dxz = normalize(d.xz + vec2(1e-4));
+        float sunSide = dot(dxz, sxz) * 0.5 + 0.5;
+        // Gradient: luminous pale air low down, deepening to the sky colour by 10-25 degrees.
+        vec3 air = farAir(uFogC);
+        vec3 hor = mix(mix(air * vec3(0.92, 1.0, 1.12), uHorizon, sunSide * sunSide), air, 0.35) * 1.12;
+        vec3 zen = uSky * mix(0.82, 1.0, sunSide);
+        float t = pow(smoothstep(0.0, 0.55, yy), 0.6);
+        vec3 col = mix(hor, zen, t);
+        col += uSunC * (pow(s, 4.0) * 0.4 + pow(s, 24.0) * 0.6) * (1.0 - 0.6 * t) * (1.0 - uNightK * 0.8);
+        // Clouds on a layer overhead (a ray to a plane), lit on their sun side.
+        if (y > 0.0 && uCloud > 0.01) {
+          vec2 uv = d.xz / (y + 0.08) * 1.1 + vec2(uTime * 0.004, uTime * 0.0016);
+          float n = cF(uv), n2 = cF(uv + sxz * 0.07);
+          float cov = mix(0.55, 0.36, uGrey);
+          float dens = smoothstep(cov, cov + 0.2, n);
+          float lit = clamp((n - n2) * 7.0 + 0.45, 0.0, 1.0) * (1.0 - uGrey * 0.7);
+          vec3 shade = mix(zen, hor, 0.5) * mix(0.72, 0.9, uGrey);
+          vec3 bright = mix(vec3(1.0), uSunC, 0.55) * 1.25 + hor * 0.15;
+          vec3 cc = mix(shade, bright, lit);
+          cc += uSunC * pow(s, 6.0) * 0.9 * (1.0 - dens);   // silver edges near the sun
+          col = mix(col, cc, dens * smoothstep(0.0, 0.16, y) * uCloud * (1.0 - uNightK * 0.7));
+        }
+        col = mix(col, air, exp(-yy * 26.0) * 0.8);   // the haze where land meets sky
+        col += mix(uHorizon, vec3(1.0), 0.3) * 0.16 * exp(-abs(y - 0.01) * 70.0) * (1.0 - uNightK);
+        col += uSunC * pow(s, 900.0) * 6.0 * (1.0 - uNightK * 0.8);
         gl_FragColor = vec4(col, 1.0);
       }`,
   }));
-  m.frustumCulled = false; m.renderOrder = -10;
+  m.frustumCulled = false; m.renderOrder = 1000;
   m.onBeforeRender = (r, sc, cam) => { m.position.copy(cam.position); m.updateMatrixWorld(); };
   return m;
 }
@@ -63,11 +89,11 @@ const TIME = {
 };
 // Weather: how much of the sun gets through, haze thickness, wetness, rain, wind, greyness.
 const WEATHER = {
-  clear: { sun: 1, fog: 1, wet: 0, rain: 0, wind: 1, grey: 0, mist: 0.35 },
-  overcast: { sun: 0.28, fog: 1.5, wet: 0.15, rain: 0, wind: 1.4, grey: 0.6, mist: 0.5 },
-  mist: { sun: 0.35, fog: 4.2, wet: 0.25, rain: 0, wind: 0.4, grey: 0.45, mist: 1 },
-  rain: { sun: 0.16, fog: 2.2, wet: 1, rain: 1, wind: 2, grey: 0.75, mist: 0.7 },
-  storm: { sun: 0.08, fog: 2.6, wet: 1, rain: 1.6, wind: 3.4, grey: 0.9, mist: 0.6 },
+  clear: { sun: 1, fog: 1, wet: 0, rain: 0, wind: 1, grey: 0, mist: 0.35, cloud: 1 },
+  overcast: { sun: 0.28, fog: 1.5, wet: 0.15, rain: 0, wind: 1.4, grey: 0.6, mist: 0.5, cloud: 1 },
+  mist: { sun: 0.35, fog: 4.2, wet: 0.25, rain: 0, wind: 0.4, grey: 0.45, mist: 1, cloud: 0.3 },
+  rain: { sun: 0.16, fog: 2.2, wet: 1, rain: 1, wind: 2, grey: 0.75, mist: 0.7, cloud: 1 },
+  storm: { sun: 0.08, fog: 2.6, wet: 1, rain: 1.6, wind: 3.4, grey: 0.9, mist: 0.6, cloud: 1 },
 };
 const GREY = C(0x9a9c9e);
 
@@ -78,7 +104,7 @@ function blend(time, weather) {
     el: t.el, sun: t.sun.clone().lerp(C(0xd0d4dc), w.grey * 0.5), power: t.power * w.sun,
     sky: grey(t.sky), horizon: grey(t.horizon), below: t.below.clone(), fog: grey(t.fog, w.grey * 0.8),
     fogDensity: 0.0011 * w.fog, env: t.env * (1 + w.grey * 0.35), exposure: t.exposure * (1 + w.grey * 0.15),
-    haze: grey(t.haze, w.grey * 0.7), fill: (t.fill ?? 0.3) * (1 - w.grey * 0.3), night: t.night, rays: t.rays * w.sun, wet: w.wet, rain: w.rain, wind: w.wind, mist: w.mist,
+    haze: grey(t.haze, w.grey * 0.7), fill: (t.fill ?? 0.3) * (1 - w.grey * 0.3), night: t.night, rays: t.rays * w.sun, wet: w.wet, rain: w.rain, wind: w.wind, mist: w.mist, cloud: w.cloud, grey: w.grey, shadowK: w.sun,
   };
 }
 const lerpState = (a, b, k) => {
@@ -113,7 +139,7 @@ export function makeSky({ renderer, three, town, look, azimuth }) {
   let from = blend(state.time, state.weather), to = from, cur = from, t0 = 0, dur = 1;
   let envRT = null, lastEnv = -1, fogBase = 0, fogScale = 1;
   const rad = THREE.MathUtils.degToRad;
-  if (!three.userData.dome) { three.userData.dome = skyDome(); three.add(three.userData.dome); }
+  if (!three.userData.dome) { three.userData.dome = skyDome(town.U); three.add(three.userData.dome); }
   const dome = three.userData.dome.material.uniforms;
   function sunDirFor(el) {
     const az = state.time === "night" ? azimuth + 140 : state.time === "dawn" ? azimuth + 170 : azimuth;
@@ -134,9 +160,9 @@ export function makeSky({ renderer, three, town, look, azimuth }) {
     three.fog.color.copy(p.fog); fogBase = p.fogDensity; three.fog.density = fogBase * fogScale;
     three.background.copy(p.fog);
     dome.uSky.value.copy(p.sky); dome.uHorizon.value.copy(p.horizon); dome.uFogC.value.copy(p.fog);
-    dome.uSunDir.value.copy(dir); dome.uSunC.value.copy(p.sun).multiplyScalar(Math.min(1.5, p.power / 3)); dome.uNightK.value = p.night;
+    dome.uSunDir.value.copy(dir); dome.uSunC.value.copy(p.sun).multiplyScalar(Math.min(1.5, p.power / 3)); dome.uNightK.value = p.night; dome.uCloud.value = p.cloud; dome.uGrey.value = p.grey;
     three.environmentIntensity = p.env;
-    const U = town.U; if (U.uSkyC) U.uSkyC.value.copy(p.sky).lerp(p.horizon, 0.25); U.uNight.value = p.night; U.uWet.value = p.wet; U.uRain.value = p.rain; U.uWind.value = p.wind;
+    const U = town.U; if (U.uSkyC) U.uSkyC.value.copy(p.sky).lerp(p.horizon, 0.25); U.uNight.value = p.night; U.uWet.value = p.wet; U.uRain.value = p.rain; U.uWind.value = p.wind; if (U.uCloudSh) U.uCloudSh.value = p.cloud * p.shadowK * (1 - p.night);
     if (town.wild?.mist) { town.wild.mist.uFog.value = p.mist; town.wild.mist.uColor.value.copy(p.fog).lerp(C(0xffffff), 0.25); }
     look.mood({ exposure: p.exposure, haze: p.haze, rays: p.rays, rain: p.rain, night: p.night });
     if (envToo) applyEnv(p, az);
@@ -155,6 +181,7 @@ export function makeSky({ renderer, three, town, look, azimuth }) {
     },
     /// Call each frame; returns true while easing (so the frame and shadows should be redrawn).
     update(now = performance.now()) {
+      dome.uTime.value = town.U.uTime.value;
       if (cur === to) return false;
       const k = dur ? Math.min(1, (now - t0) / dur) : 1, e = k * k * (3 - 2 * k);
       cur = k >= 1 ? to : lerpState(from, to, e);

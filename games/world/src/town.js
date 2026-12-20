@@ -659,7 +659,7 @@ export function buildTown(scene0, opts = {}) {
   // ---- materials ----
   const srgbTex = (k, rep = true) => (art[k] ? tex(art[k], { repeat: rep }) : null);
   const linTex = (k) => (art[k] ? tex(art[k], { srgb: false }) : null);
-  const U = { uNight: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uWind: { value: 1 }, uSkyC: { value: new THREE.Color(0x8fa5c2) } };
+  const U = { uNight: { value: 0 }, uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uWind: { value: 1 }, uSkyC: { value: new THREE.Color(0x8fa5c2) }, uCloudSh: { value: 1 } };
   const wallMat = {};
   for (const kind of ["timber", "stone", "plank"]) {
     wallMat[kind] = weathered(new THREE.MeshStandardMaterial({ map: tex(wallCanvas(kind, art)), vertexColors: true, roughness: 0.93 }), noiseTex, { key: "wall", windows: true, U });

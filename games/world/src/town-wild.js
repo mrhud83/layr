@@ -68,7 +68,7 @@ export function buildWild({ half, phone, noiseTex, U, floor = -150 }) {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float wood; varying vec3 vW; varying vec3 vN; varying float vWood;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvW = (modelMatrix * vec4(transformed, 1.0)).xyz; vN = normal; vWood = wood;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-      varying vec3 vW; varying vec3 vN; varying float vWood; uniform sampler2D tNoise; uniform float uR0;
+      varying vec3 vW; varying vec3 vN; varying float vWood; uniform sampler2D tNoise; uniform float uR0, uTime, uCloudSh;
       float h21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float gWk = 0.0;`)
       .replace("#include <map_fragment>", `#include <map_fragment>
       {
@@ -125,6 +125,10 @@ export function buildWild({ half, phone, noiseTex, U, floor = -150 }) {
         // Bare earth and scree where the ground is steep.
         col = mix(col, vec3(0.24, 0.22, 0.19) * (0.8 + 0.4 * a), smoothstep(0.78, 0.6, normalize(vN).y) * 0.7);
         diffuseColor.rgb = col;
+        // Shadows of the clouds drifting over the low country.
+        vec2 cw = vW.xz / 2300.0 + vec2(uTime * 0.0028, uTime * 0.0011);
+        float cl = smoothstep(0.5, 0.68, texture2D(tNoise, cw).r * 0.62 + texture2D(tNoise, mat2(0.8, 0.6, -0.6, 0.8) * cw * 2.7 + 0.37).g * 0.38);
+        diffuseColor.rgb *= 1.0 - cl * 0.42 * uCloudSh * (1.0 - smoothstep(-60.0, -20.0, vW.y));
       }`)
       // Crowns of the wood catch the sun on one side and shade on the other: a bump from the
       // crown pattern, by screen derivatives.
