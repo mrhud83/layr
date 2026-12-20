@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { buildTrees, KINDS } from "./trees.js";
 import { buildGround } from "./ground.js";
 import { buildHouses, loadHouseArt } from "./houses.js";
+import { buildProps, loadProps } from "./props.js";
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const near = (p, R) => p.some(([x, y]) => Math.hypot(x, y) < R);
@@ -71,10 +72,14 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
   const groundPart = await buildGround({ base, R: R + 40, hAt, lines, walls, trees: spots, phone, flat: mode === "trees" });
   group.add(groundPart.group);
   let houses = { group: new THREE.Group(), update: () => false, ridge: () => -1e9, stats: () => ({}) };
+  let props = { stats: () => ({}) };
   if (mode !== "trees") {
-    const art = await loadHouseArt(base);
+    const [art, propArt] = await Promise.all([loadHouseArt(base), loadProps(base)]);
     houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad });
     group.add(houses.group);
+    const blocked = (x, y, r) => onHouse(x, y, r + 0.15) || onRoad(x, y, r + 0.3) || spots.some((t) => Math.hypot(t.x - x, t.y - y) < r + 0.6);
+    props = buildProps({ art: propArt, doors: houses.doors, hAt, blocked });
+    group.add(props.group);
   }
 
   // ---- how low the eye may go: over roofs and crowns, with room to spare ----
@@ -102,6 +107,6 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
   }
   return {
     group, update, clear, view: firstView(scene),
-    stats: () => ({ trees: spots.length, treeTris: trees.triangles(), houses: walls.length, ...houses.stats() }),
+    stats: () => ({ trees: spots.length, treeTris: trees.triangles(), houses: walls.length, ...houses.stats(), ...props.stats() }),
   };
 }

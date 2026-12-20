@@ -43,4 +43,8 @@ Scanned and photographed assets used by the street-corner mode (`town.html?corne
 | `real/tex/oak-*` | Weathered Planks | Dario Barresi, Dimitrios Savva | https://polyhaven.com/a/weathered_planks | CC0 1.0 |
 | `real/tex/thatch-*` | Reed Roof 04 | Rob Tuytel | https://polyhaven.com/a/reed_roof_04 | CC0 1.0 |
 | `real/tex/shutter-*` | Wood Shutter | Dimitrios Savva | https://polyhaven.com/a/wood_shutter | CC0 1.0 |
+| `real/props/barrel*` | Wooden Barrels 01 (one barrel, decimated) | James Ray Cock | https://polyhaven.com/a/wooden_barrels_01 | CC0 1.0 |
+| `real/props/crate*` | Wooden Crate 01 (decimated) | James Ray Cock | https://polyhaven.com/a/wooden_crate_01 | CC0 1.0 |
+| `real/props/bucket*` | Wooden Bucket 01 (decimated) | James Ray Cock | https://polyhaven.com/a/wooden_bucket_01 | CC0 1.0 |
+| `real/props/basket*` | Wicker Basket 01 (decimated) | Kuutti Siitonen | https://polyhaven.com/a/wicker_basket_01 | CC0 1.0 |
 | `real/sky/sky.hdr`, `real/sky/sky-dome.jpg` (sky and its light) | Kloppenheim 06 (Pure Sky) | Greg Zaal, Jarod Guest | https://polyhaven.com/a/kloppenheim_06_puresky | CC0 1.0 |

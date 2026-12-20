@@ -71,6 +71,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad }) {
   const M = { stone: new Mesh(), plaster: new Mesh(), oak: new Mesh(), clay: new Mesh(), slate: new Mesh(), thatch: new Mesh(), shutter: new Mesh(), glass: new Mesh() };
   const roofOf = new Map(roofs.map((r) => [r.g, r]));
   const rects = walls.map((w) => rectOf(w, roofOf.get(w.g)));
+  const doors = [];   // where the doors are, for what stands outside them (props.js)
   // which sides touch a neighbour (party walls get no windows)
   const touches = (ri, side) => {
     const r = rects[ri], s = side, ux = r.u[0], uy = r.u[1], vx = -uy, vy = ux;
@@ -134,6 +135,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad }) {
         M.oak.box(...pr(o.x0 - fw / 2, (o.z0 + o.z1) / 2), fw / 2, fo, (o.z1 - o.z0) / 2 + fw, ex, [n[0], n[1]], 1.2, fc);
         M.oak.box(...pr(o.x1 + fw / 2, (o.z0 + o.z1) / 2), fw / 2, fo, (o.z1 - o.z0) / 2 + fw, ex, [n[0], n[1]], 1.2, fc);
         M.oak.box(...pr(cx, o.z1 + fw / 2), (o.x1 - o.x0) / 2 + fw, fo, fw / 2, ex, [n[0], n[1]], 1.2, fc);
+        if (o.door) doors.push({ x: A[0] + ex[0] * cx, y: A[1] + ex[1] * cx, nx: n[0], ny: n[1], ex: ex[0], ey: ex[1] });
         if (!o.door) {
           M.stone.box(...pr(cx, o.z0 - 0.05), (o.x1 - o.x0) / 2 + 0.12, 0.09, 0.05, ex, [n[0], n[1]], 1.0, [0.95, 0.92, 0.88, 1]);
           if (!o.shut && ws > 0.6) M.oak.box(...pr(cx, (o.z0 + o.z1) / 2).map((q, i) => (i < 2 ? q - n[i] * (WALL_T * 0.8 + fo) : q)), 0.025, 0.025, hs / 2, ex, [n[0], n[1]], 1.2, fc);  // mullion
@@ -361,5 +363,5 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad }) {
     tris += m.i.length / 3;
     group.add(mesh);
   }
-  return { group, update: () => false, stats: () => ({ houseTris: tris }), rects };
+  return { group, update: () => false, stats: () => ({ houseTris: tris }), rects, doors };
 }

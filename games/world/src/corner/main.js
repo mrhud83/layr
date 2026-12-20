@@ -60,7 +60,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const hdrAz = (hdrSunU - 0.5) * Math.PI * 2;   // its angle in three's equirect mapping
   const wantAz = Math.atan2(-Math.cos(sunAz), Math.sin(sunAz));
   three.environmentRotation.set(0, hdrAz - wantAz, 0);
-  const envI = +(q.get("envi") || 0.35), sunI = +(q.get("suni") || 5.5);
+  const envI = +(q.get("envi") || 0.45), sunI = +(q.get("suni") || 5.5);
   const sun = new THREE.DirectionalLight(0xffffff, sunI);
   sun.castShadow = true;
   const ss = phone ? 2048 : 4096;
