@@ -7,6 +7,7 @@
 // call per material.
 import * as THREE from "three";
 import { loadSet } from "./ground.js";
+import { BAKE, BAKE_GLSL } from "./bake.js";
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
@@ -88,7 +89,7 @@ function rectOf(w, roof) {
   return { c: [u[0] * sc + v[0] * tc, u[1] * sc + v[1] * tc], u, a, b, h: w.h, r: Math.min(a, b) * 0.9 };
 }
 
-export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse = () => false, far = [] }) {
+export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse = () => false, far = [], landmark = null }) {
   const group = new THREE.Group(); group.name = "houses";
   const M = { stone: new Mesh(), plaster: new Mesh(), oak: new Mesh(), clay: new Mesh(), slate: new Mesh(), thatch: new Mesh(), shutter: new Mesh(), glass: new Mesh() };
   const roofOf = new Map(roofs.map((r) => [r.g, r]));
@@ -97,6 +98,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   // houses built one by one against each other, not as one long shed.
   const rects = [];
   walls.forEach((w, wi) => {
+    if (landmark && Math.floor(w.g / 64) === landmark.block) return;   // the church stands here
     const r0 = rectOf(w, roofOf.get(w.g));
     // narrow deep plots stand gable-on to the street, as town houses on burgage plots do: the
     // ridge runs the long way, over a narrow span, so roofs stay steep but not vast
@@ -110,6 +112,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       rects.push({ ...r, c: [r.c[0] + r.u[0] * sc, r.c[1] + r.u[1] * sc], a: (s1 - s0) / 2, w, wi, k, n });
     }
   });
+  const occBoxes = [];   // house masses for the light bake (bake.js)
   const doors = [];   // where the doors are, for what stands outside them (props.js)
   // which sides touch a neighbour (party walls get no windows)
   const touches = (ri, side) => {
@@ -355,9 +358,10 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     // verges overhang only at free gable ends; between houses the roofs butt
     const vgE = [nbr[1] >= 0 ? 0.02 : roofK === "thatch" ? 0.4 : 0.28, nbr[0] >= 0 ? 0.02 : roofK === "thatch" ? 0.4 : 0.28];   // at -a, +a
     const vg = Math.max(...vgE), sA = -r.a - vgE[0], sB = r.a + vgE[1], sMid = (sA + sB) / 2, sHalf = (sB - sA) / 2;
-    const rm = M[roofK], rt = roofK === "clay" ? [0.96 + 0.16 * H(20), 0.74 + 0.12 * H(21), 0.56 + 0.1 * H(21), tint[3]] : roofK === "slate" ? [0.4 + 0.1 * H(22), 0.4 + 0.08 * H(22), 0.42 + 0.07 * H(23), tint[3]] : [0.44, 0.38, 0.29, tint[3]];   // old dark thatch
+    const rm = M[roofK], rt = roofK === "clay" ? [0.96 + 0.16 * H(20), 0.74 + 0.12 * H(21), 0.56 + 0.1 * H(21), tint[3]] : roofK === "slate" ? [0.25 + 0.07 * H(22), 0.26 + 0.06 * H(22), 0.29 + 0.05 * H(23), tint[3]] : [0.44, 0.38, 0.29, tint[3]];   // old dark thatch
     const tileS = roofK === "clay" ? 4.0 : roofK === "slate" ? 6.0 : 2.5;   // so a clay tile is ~25 cm across, a slate ~23 cm
     const sag = 0.06 + 0.1 * H(24);   // old ridges sag a little in the middle
+    occBoxes.push({ c: r.c, u: r.u, a: r.a + 0.2, b: Math.max(bF, bB) + 0.3, eave, ridge: ridgeZ, alb: roofK === "clay" ? 0.3 : roofK === "slate" ? 0.18 : 0.25 });
     for (const sd of [1, -1]) {
       const bb = sd === 1 ? bF : bB, run = bb + (nbr[sd === 1 ? 2 : 3] >= 0 ? 0.03 : ov), drop = run * pitch;
       const ns = 8;
@@ -723,6 +727,166 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     }
   }
 
+  // ---- the church on the landmark block: a tall nave of dark rubble under steep slate, lean-to
+  // aisles, a lower chancel, stepped buttresses, a gabled porch, and a tower with louvred belfry
+  // openings, battlements, corner pinnacles and a tall clay-tiled spire ----
+  if (landmark) {
+    const fr = landmark, u = fr.u, v = [-u[1], u[0]];
+    // the tower stands at the end away from the middle of the corner, so a view from among the
+    // houses looks up the nave to it
+    const tEnd = (fr.c[0] * u[0] + fr.c[1] * u[1]) > 0 ? 1 : -1;
+    const uu = [u[0] * tEnd, u[1] * tEnd];
+    const L = (s, t, z) => [fr.c[0] + uu[0] * s + v[0] * t, fr.c[1] + uu[1] * s + v[1] * t, z];
+    const A = Math.min(fr.a, 26), B = Math.max(5.5, Math.min(fr.b, 8));
+    const gs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => hAt(...L(i * A, j * B, 0).slice(0, 2)));
+    const g0 = Math.min(...gs) - 0.4, gT = Math.max(...gs);
+    for (const m of Object.values(M)) m.cb = g0 + 0.4;
+    const stoneC = [0.62, 0.58, 0.52, 0.85], darkC = [0.5, 0.47, 0.43, 0.9], slateC = [0.23, 0.24, 0.27, 0.8], tileC = [0.92, 0.62, 0.44, 0.7], paleC = [0.76, 0.72, 0.66, 1];
+    const ST = 3.5;
+    const wallBox = (s0, s1, t0, t1, z0, z1, col = stoneC) => {
+      const C = [L(s0, t0, 0), L(s1, t0, 0), L(s1, t1, 0), L(s0, t1, 0)];
+      const cx = (C[0][0] + C[2][0]) / 2, cy = (C[0][1] + C[2][1]) / 2;
+      for (let k = 0; k < 4; k++) {
+        const P = C[k], Q = C[(k + 1) % 4], out = [(P[0] + Q[0]) / 2 - cx, (P[1] + Q[1]) / 2 - cy, 0];
+        qa(M.stone, [P[0], P[1], z0], [Q[0], Q[1], z0], [Q[0], Q[1], z1], [P[0], P[1], z1], out, col, ST);
+      }
+    };
+    const boxAt = (m, s, t, z, hs, ht, hz, col, tile = ST) => { const P = L(s, t, 0); m.box(P[0], P[1], z, hs, ht, hz, uu, v, tile, col); };
+    // a pitched roof along the axis from s0 to s1, half span b, eave ze, pitch p (rise/run)
+    const pitched = (s0, s1, b, ze, p, mat, col, tile, gableEnds = [true, true]) => {
+      const ov = 0.45, th = 0.22, zr = ze + b * p;
+      for (const sd of [1, -1]) {
+        const run = b + ov, z1 = zr - run * p, n = nrm([v[0] * sd * p, v[1] * sd * p, 1]);
+        const a = L(s0 - 0.35, 0, zr), bq = L(s1 + 0.35, 0, zr), c = L(s1 + 0.35, sd * run, z1), d = L(s0 - 0.35, sd * run, z1);
+        // in bands down the slope, so the old roof can sag
+        const nb2 = 4;
+        for (let k = 0; k < nb2; k++) {
+          const f0 = k / nb2, f1 = (k + 1) / nb2, sg = (f) => Math.sin(Math.PI * f) * 0.0;
+          const mix = (P, Q, f) => [P[0] + (Q[0] - P[0]) * f, P[1] + (Q[1] - P[1]) * f, P[2] + (Q[2] - P[2]) * f];
+          const A0 = mix(a, bq, f0), A1 = mix(a, bq, f1), D0 = mix(d, c, f0), D1 = mix(d, c, f1);
+          const sag = 0.18 * Math.sin(Math.PI * f0), sag1 = 0.18 * Math.sin(Math.PI * f1);
+          qa(mat, D0, D1, [A1[0], A1[1], A1[2] - sag1], [A0[0], A0[1], A0[2] - sag], n, col, tile); void sg;
+        }
+        qa(mat, [d[0], d[1], d[2] - th], [c[0], c[1], c[2] - th], c, d, [v[0] * sd, v[1] * sd, 0], [col[0] * 0.6, col[1] * 0.6, col[2] * 0.6, col[3]], tile);
+        qa(M.oak, [a[0], a[1], a[2] - th], [bq[0], bq[1], bq[2] - th], [c[0], c[1], c[2] - th], [d[0], d[1], d[2] - th], [0, 0, -1], [0.4, 0.36, 0.32, 1], 1.2);
+      }
+      for (const [k, e] of [[0, -1], [1, 1]]) if (gableEnds[k]) {
+        const s = k ? s1 : s0;
+        ta(M.stone, L(s, -b, ze), L(s, b, ze), L(s, 0, zr), [uu[0] * e, uu[1] * e, 0], stoneC, ST);
+        for (const sd of [1, -1]) { const P = L(s + e * 0.2, 0, zr + 0.1), Q = L(s + e * 0.2, sd * (b + 0.3), ze - 0.2);
+          qa(M.stone, P, Q, [Q[0], Q[1], Q[2] + 0.35], [P[0], P[1], P[2] + 0.35], [uu[0] * e, uu[1] * e, 0], paleC, ST); }
+      }
+      const nr = Math.max(4, Math.round((s1 - s0) / 0.5));
+      for (let k = 0; k < nr; k++) { const f = (k + 0.5) / nr; boxAt(mat, s0 + (s1 - s0) * f, 0, zr + 0.05 - 0.18 * Math.sin(Math.PI * f), (s1 - s0) / nr / 2 + 0.01, 0.16, 0.08, [col[0] * 1.3, col[1] * 1.25, col[2] * 1.2, col[3]], 0.5); }
+      return zr;
+    };
+    const lancet = (s, t, sd, z0, z1, w, alongU = true) => {
+      const o = 0.06, P = alongU ? (ds, z) => L(s + ds, t + sd * o, z) : (ds, z) => L(s + sd * o, t + ds, z);
+      const out = alongU ? [v[0] * sd, v[1] * sd, 0] : [uu[0] * sd, uu[1] * sd, 0];
+      qa(M.stone, P(-w - 0.2, z0 - 0.25), P(w + 0.2, z0 - 0.25), P(w + 0.2, z1), P(-w - 0.2, z1), out, paleC, ST);
+      ta(M.stone, P(-w - 0.2, z1), P(w + 0.2, z1), P(0, z1 + w * 1.7 + 0.3), out, paleC, ST);
+      const G = alongU ? (ds, z) => L(s + ds, t + sd * (o + 0.02), z) : (ds, z) => L(s + sd * (o + 0.02), t + ds, z);
+      qa(M.glass, G(-w, z0), G(w, z0), G(w, z1), G(-w, z1), out, [1, 1, 1, 1], 1);
+      ta(M.glass, G(-w, z1), G(w, z1), G(0, z1 + w * 1.5), out, [1, 1, 1, 1], 1);
+    };
+    // plan along s (tower end at +A): tower, nave, chancel
+    const TW = Math.min(4.2, B * 0.62), sTower = A - TW, sNave1 = sTower - TW, chL = Math.min(9, A * 0.35), sNave0 = -A + chL;
+    const nb = B * 0.62, naveE = gT + 11.5, aisleE = gT + 5.2, aisleT = gT + 8.6, nP = Math.tan(56 * Math.PI / 180);
+    wallBox(sNave0, sNave1, -nb, nb, g0, naveE, stoneC);
+    { const cc = (s0, s1) => { const P = L((s0 + s1) / 2, 0, 0); return [P[0], P[1]]; };
+      occBoxes.push({ c: cc(sNave0, sNave1), u: uu, a: (sNave1 - sNave0) / 2, b: nb + 0.4, eave: naveE, ridge: naveE + nb * nP, alb: 0.3 });
+      occBoxes.push({ c: cc(sNave0, sNave1), u: uu, a: (sNave1 - sNave0) / 2, b: B + 0.5, eave: aisleE, ridge: aisleE, alb: 0.3 });
+      occBoxes.push({ c: cc(-A, sNave0), u: uu, a: (sNave0 + A) / 2, b: nb * 0.85 + 0.4, eave: gT + 8.2, ridge: gT + 8.2 + nb * 0.85 * nP, alb: 0.3 });
+      occBoxes.push({ c: cc(sTower - TW, sTower + TW), u: uu, a: TW + 0.5, b: TW + 0.5, eave: gT + 27, ridge: gT + 27, alb: 0.35 }); }
+    pitched(sNave0, sNave1, nb, naveE, nP, M.slate, slateC, 6.0, [false, true]);
+    for (const sd of [1, -1]) {
+      wallBox(sNave0 + 0.3, sNave1 - 0.2, sd > 0 ? nb : -B, sd > 0 ? B : -nb, g0, aisleE, darkC);
+      const lo = aisleE - 0.2, hi = aisleT, run = B - nb + 0.5;
+      const a = L(sNave0 + 0.1, sd * nb, hi), b = L(sNave1, sd * nb, hi), c = L(sNave1, sd * (B + 0.5), lo), d = L(sNave0 + 0.1, sd * (B + 0.5), lo);
+      qa(M.slate, d, c, b, a, nrm([v[0] * sd * (hi - lo) / run, v[1] * sd * (hi - lo) / run, 1]), [slateC[0] * 0.92, slateC[1] * 0.92, slateC[2] * 0.95, 1], 6.0);
+      qa(M.slate, [d[0], d[1], d[2] - 0.2], [c[0], c[1], c[2] - 0.2], c, d, [v[0] * sd, v[1] * sd, 0], [0.2, 0.2, 0.22, 1], 6.0);
+      for (const [e, ee] of [[sNave0 + 0.1, -1], [sNave1, 1]]) ta(M.stone, L(e, sd * nb, lo), L(e, sd * B, lo), L(e, sd * nb, hi), [uu[0] * ee, uu[1] * ee, 0], darkC, ST);
+      for (let s = sNave0 + 2.6; s < sNave1 - 1.5; s += 4.2) { lancet(s, sd * B, sd, g0 + 1.9, aisleE - 1.2, 0.45); lancet(s + 0.3, sd * nb, sd, aisleT + 0.4, naveE - 0.9, 0.36); }
+      for (let s = sNave0 + 0.5; s < sNave1; s += 4.2) {
+        boxAt(M.stone, s, sd * (B + 0.45), (g0 + aisleE) / 2 - 0.4, 0.38, 0.5, (aisleE - g0) / 2 - 0.4, darkC);
+        boxAt(M.stone, s, sd * (B + 0.3), aisleE - 0.2, 0.36, 0.34, 0.6, stoneC);
+        boxAt(M.stone, s, sd * (nb + 0.3), (aisleT + naveE) / 2, 0.3, 0.3, (naveE - aisleT) / 2, darkC);
+      }
+    }
+    const cb = nb * 0.85, chE = gT + 8.2;
+    wallBox(-A, sNave0, -cb, cb, g0, chE, darkC);
+    pitched(-A, sNave0 + 0.4, cb, chE, nP, M.slate, [slateC[0] * 1.08, slateC[1] * 1.06, slateC[2] * 1.02, 1], 6.0, [true, false]);
+    lancet(-A, 0, -1, gT + 2.2, chE - 1.4, 1.1, false);
+    for (const sd of [1, -1]) for (let s = -A + 2.2; s < sNave0 - 1; s += 3.4) lancet(s, sd * cb, sd, gT + 2.4, chE - 1.6, 0.42);
+    for (const t of [cb, -cb]) boxAt(M.stone, -A - 0.3, t, (g0 + chE) / 2 - 0.5, 0.5, 0.5, (chE - g0) / 2 - 0.5, darkC);
+    {
+      // the porch on the side toward the middle, a door under it, steps before it
+      const sd = (fr.c[0] * v[0] + fr.c[1] * v[1]) > 0 ? -1 : 1, sP = (sNave0 + sNave1) / 2 + 3, pw = 1.9, pd = 3.4, pe = gT + 3.6;
+      for (const e of [-1, 1]) { const a = L(sP + e * pw, sd * B, 0), b = L(sP + e * pw, sd * (B + pd), 0); qa(M.stone, [a[0], a[1], g0], [b[0], b[1], g0], [b[0], b[1], pe], [a[0], a[1], pe], [uu[0] * e, uu[1] * e, 0], stoneC, ST); }
+      const out = [v[0] * sd, v[1] * sd, 0], dw = 0.9, dz = gT + 2.5, fd = (q, z) => L(sP + q, sd * (B + pd), z);
+      qa(M.stone, fd(-pw, g0), fd(-dw, g0), fd(-dw, pe), fd(-pw, pe), out, stoneC, ST);
+      qa(M.stone, fd(dw, g0), fd(pw, g0), fd(pw, pe), fd(dw, pe), out, stoneC, ST);
+      qa(M.stone, fd(-dw, dz), fd(dw, dz), fd(dw, pe), fd(-dw, pe), out, stoneC, ST);
+      const pr = pe + pw * 1.3;
+      ta(M.stone, fd(-pw, pe), fd(pw, pe), fd(0, pr), out, stoneC, ST);
+      const dk = (q, z) => L(sP + q, sd * (B + pd - 0.5), z);
+      qa(M.shutter, dk(-dw, gT), dk(dw, gT), dk(dw, dz), dk(-dw, dz), out, [0.35, 0.28, 0.22, 1], 1);
+      for (const e of [-1, 1]) {
+        const a = fd(0, pr + 0.06), b = fd(e * (pw + 0.35), pe - 0.4), c = L(sP + e * (pw + 0.35), sd * B, pe - 0.4), d = L(sP, sd * B, pr + 0.06);
+        qa(M.slate, d, c, b, a, nrm([uu[0] * e * 1.3, uu[1] * e * 1.3, 1]), slateC, 6.0);
+      }
+      for (let k = 0; k < 3; k++) boxAt(M.stone, sP, sd * (B + pd + 0.4 + k * 0.45), gT - 0.1 - k * 0.12, 1.4, 0.25, 0.16, [0.72, 0.7, 0.66, 1], 1.5);
+    }
+    {
+      const tw = TW, tTop = gT + 26;
+      boxAt(M.stone, sTower, 0, (g0 + tTop) / 2, tw, tw, (tTop - g0) / 2, stoneC);
+      for (const z of [gT + 9, gT + 17.5]) boxAt(M.stone, sTower, 0, z, tw + 0.18, tw + 0.18, 0.18, paleC);
+      for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) for (const ax of [0, 1]) {
+        const s = sTower + i * (tw + (ax ? -0.5 : 0.4)), t = j * (tw + (ax ? 0.4 : -0.5));
+        boxAt(M.stone, s, t, (g0 + gT + 15) / 2, ax ? 0.5 : 0.4, ax ? 0.4 : 0.5, (gT + 15 - g0) / 2, darkC);
+        boxAt(M.stone, s, t, gT + 15.4, ax ? 0.35 : 0.28, ax ? 0.28 : 0.35, 0.5, stoneC);
+      }
+      for (const [face, sdv] of [[0, 1], [0, -1], [1, 1], [1, -1]]) {
+        const alongU = face === 0;
+        for (const dx of [-0.85, 0.85]) {
+          const s = alongU ? sTower + dx : sTower + sdv * tw, t = alongU ? sdv * tw : dx;
+          lancet(s, t, sdv, gT + 19.3, gT + 22.6, 0.42, alongU);
+          for (let z = gT + 19.6; z < gT + 22.6; z += 0.42) boxAt(M.oak, alongU ? s : s + sdv * 0.1, alongU ? t + sdv * 0.1 : t, z, alongU ? 0.42 : 0.04, alongU ? 0.04 : 0.42, 0.05, [0.42, 0.38, 0.34, 1], 1.2);
+        }
+        if (!alongU) lancet(sTower + sdv * tw, 0, sdv, gT + 10.5, gT + 15, 0.55, false);
+      }
+      lancet(sTower + tw, 0, 1, gT + 3.5, gT + 7.2, 0.8, false);
+      for (const [i0, sdv] of [[0, 1], [0, -1], [1, 1], [1, -1]]) for (let k = -3; k <= 3; k++) {
+        const s = i0 === 0 ? sTower + k * tw / 3.5 : sTower + sdv * tw, t = i0 === 0 ? sdv * tw : k * tw / 3.5, up = k % 2 === 0 ? 0.6 : 0;
+        boxAt(M.stone, s, t, tTop + 0.4 + up / 2, i0 === 0 ? tw / 7 + 0.02 : 0.25, i0 === 0 ? 0.25 : tw / 7 + 0.02, 0.4 + up / 2, stoneC);
+      }
+      for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const h0 = tTop + 0.6, h1 = h0 + 3.4, w = 0.42;
+        boxAt(M.stone, sTower + i * tw, j * tw, h0, w, w, 0.6, stoneC);
+        const Q = (a, b, z) => L(sTower + i * tw + a, j * tw + b, z);
+        for (const [a, b, c, d] of [[-w, -w, w, -w], [w, -w, w, w], [w, w, -w, w], [-w, w, -w, -w]]) ta(M.stone, Q(a, b, h0 + 0.6), Q(c, d, h0 + 0.6), Q(0, 0, h1), [(a + c) * uu[0] + (b + d) * v[0], (a + c) * uu[1] + (b + d) * v[1], 0.3], stoneC, ST);
+      }
+      // the spire: eight bowed faces of old clay tiles drifting in tint band by band
+      const sw = tw - 0.4, sH = 24, z0 = tTop - 0.2, apex = L(sTower, 0, z0 + sH);
+      const ring = []; for (let k = 0; k < 8; k++) { const a = (k + 0.5) / 8 * Math.PI * 2; ring.push([Math.cos(a) * sw * 1.08, Math.sin(a) * sw * 1.08]); }
+      for (let k = 0; k < 8; k++) {
+        const [a0, b0] = ring[k], [a1, b1] = ring[(k + 1) % 8], m = [(a0 + a1) / 2, (b0 + b1) / 2];
+        const out = [uu[0] * m[0] + v[0] * m[1], uu[1] * m[0] + v[1] * m[1], sw * 0.17];
+        const nB = 7; let pA = L(sTower + a0, b0, z0), pB = L(sTower + a1, b1, z0);
+        for (let q = 1; q <= nB; q++) {
+          const f = q / nB, k2 = (1 - f) * (1 + Math.sin(f * Math.PI) * 0.1);
+          const nA = L(sTower + a0 * k2, b0 * k2, z0 + sH * f), nBp = L(sTower + a1 * k2, b1 * k2, z0 + sH * f);
+          const tc = [tileC[0] * (0.82 + 0.25 * hash(k * 3 + q)), tileC[1] * (0.82 + 0.2 * hash(k * 5 + q)), tileC[2] * 0.9, 0.6 + 0.4 * hash(k + q * 7)];
+          if (q < nB) qa(M.clay, pA, pB, nBp, nA, out, tc, 2.5); else ta(M.clay, pA, pB, apex, out, tc, 2.5);
+          pA = nA; pB = nBp;
+        }
+        if (k % 2 === 0) { const k2 = 1 - 4 / sH; boxAt(M.stone, sTower + m[0] * k2, m[1] * k2, z0 + 4.6, 0.32, 0.32, 0.7, stoneC); }
+      }
+      M.oak.box(apex[0], apex[1], apex[2] + 0.9, 0.05, 0.05, 1.0, uu, v, 1.2, [0.3, 0.28, 0.25, 1]);
+      M.oak.box(apex[0], apex[1], apex[2] + 1.3, 0.35, 0.04, 0.04, uu, v, 1.2, [0.3, 0.28, 0.25, 1]);
+    }
+  }
+
   // ---- the town beyond the corner: each map house as a plain block with a steep gabled roof,
   // a row of dark windows; seen only through haze, it shares the near houses' draw calls ----
   // a long or big footprint (a terrace, a hall) is drawn as a row of gabled houses, each its own
@@ -782,11 +946,12 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const m = new THREE.MeshStandardMaterial({ map: set.c, normalMap: set.n, roughnessMap: set.a, aoMap: null, roughness: rough, metalness: 0, vertexColors: true });
     m.normalScale.set(1.2, 1.2);
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uChim: { value: chimU }, uChimN: { value: chimN } });
+      Object.assign(s.uniforms, { uChim: { value: chimU }, uChimN: { value: chimN } }, BAKE);
       s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vWp; varying vec3 vWn; attribute float aBase; varying float vBase;").replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz; vWn = normalize(mat3(modelMatrix) * objectNormal); vBase = aBase;");
       s.fragmentShader = s.fragmentShader
         .replace("#include <common>", `#include <common>
           varying vec3 vWp; varying vec3 vWn; varying float vBase; uniform vec3 uChim[48]; uniform int uChimN;
+          ${BAKE_GLSL}
           float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); float n = dot(i, vec3(1.0, 57.0, 113.0));
             vec4 a = fract(sin(vec4(n, n + 1.0, n + 57.0, n + 58.0)) * 43758.5453), b = fract(sin(vec4(n + 113.0, n + 114.0, n + 170.0, n + 171.0)) * 43758.5453);
             vec4 m = mix(a, b, f.z); vec2 m2 = mix(m.xy, m.zw, f.y); return mix(m2.x, m2.y, f.x); }`)
@@ -822,7 +987,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           diffuseColor.rgb *= mix(1.0, 0.7, smoothstep(0.6, 0.95, n3(vWp * 0.9 + 3.0)) * age);
           // years of weather: colour bleached and browned, dark streaks running down the fall line
           float lum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum) * ${name === "clay" ? "vec3(1.32, 0.9, 0.58)" : "vec3(1.08, 0.97, 0.86)"}, ${name === "clay" ? "0.45" : "0.2"});
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum) * ${name === "clay" ? "vec3(1.32, 0.9, 0.58)" : "vec3(1.08, 0.97, 0.86)"}, ${name === "clay" ? "0.2" : "0.2"});
           float streak = smoothstep(0.45, 0.85, n3(vec3(vWp.x * 2.6, vWp.y * 0.25, vWp.z * 2.6)));
           diffuseColor.rgb *= 1.0 - streak * (0.22 + 0.2 * age);` : ""}
           ${name === "stone" || name === "plaster" ? `
@@ -854,8 +1019,17 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.68, 0.6), smoothstep(0.55, 0.85, n3(vWp * 0.45 + 9.0)) * 0.5 * age);` : ""}
           // aged and grimed: nothing clean or bright; colour dulled toward a dusty brown
           { float gl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(gl) * vec3(1.06, 0.98, 0.86), ${name === "plaster" ? "0.45" : name === "clay" ? "0.32" : "0.2"}) * ${name === "plaster" ? "0.74" : name === "clay" ? "0.8" : name === "stone" ? "0.85" : "0.9"}; }`)
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(gl) * vec3(1.06, 0.98, 0.86), ${name === "plaster" ? "0.45" : name === "clay" ? "0.12" : "0.2"}) * ${name === "plaster" ? "0.74" : name === "clay" ? "0.78" : name === "stone" ? "0.85" : "0.9"}; }`)
         .replace(/float damp = .*?\n/, "")
+        .replace("#include <aomap_fragment>", `#include <aomap_fragment>
+          // computed light: walls see the sky the ground before them sees, opening up with height;
+          // roofs the sky over them; light thrown back from the ground and walls round about
+          { vec4 bk = bakeAt(vWp + vWn * 1.2); float hb = vWp.y - vBase;
+            float vis = vWn.y > 0.45 ? bk.r : mix(bk.r, 1.0, smoothstep(0.5, 8.0, hb));
+            reflectedLight.indirectDiffuse *= vis * vis * 0.85 + 0.15;
+            reflectedLight.indirectSpecular *= mix(0.3, 1.0, vis);
+            reflectedLight.directDiffuse *= mix(0.75, 1.0, vis);
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * (bk.g + 0.25 * (1.0 - smoothstep(0.0, 5.0, hb)) * (1.0 - step(0.45, vWn.y))); }`)
         // far off, the fine relief of the photo flattens out instead of shimmering; roofs undulate
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
           normal = normalize(mix(normal, nonPerturbedNormal, smoothstep(14.0, 70.0, length(vViewPosition)) * 0.65));
@@ -883,5 +1057,5 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     tris += m.i.length / 3;
     group.add(mesh);
   }
-  return { group, update: () => false, stats: () => ({ houseTris: tris, houseUnits: rects.length }), rects, doors, chimneys, glass: mats.glass, fronts, propSpots, inFront };
+  return { group, update: () => false, stats: () => ({ houseTris: tris, houseUnits: rects.length }), rects, occBoxes, doors, chimneys, glass: mats.glass, fronts, propSpots, inFront };
 }

@@ -17,6 +17,7 @@ import { makeSheet } from "./sheet.js";
 import { LOOKS } from "./looks.js";
 import { sky, guessPlace, STATES, fetchWeather, fromOpenMeteo } from "./live.js";
 import { groundWeather } from "./ground.js";
+import { BAKE } from "./bake.js";
 
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -193,6 +194,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
         skyFog.copy(A.uFogC.value);
       }
     }
+    // light thrown back by sunlit walls and ground: follows the sun's strength and height
+    BAKE.uBounce.value.copy(sun.color).multiplyScalar(sun.intensity * +(q.get("bounce") || 0.05) * Math.sin(THREE.MathUtils.degToRad(Math.max(el, 2))));
   }
   let sunEl = +(q.get("sunel") || 22);
   // the look (looks.js): from the address, else the last one chosen
@@ -286,7 +289,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   }
 
   // ---- camera ----
-  const FOV = 50;
+  const FOV = +(q.get("fov") || 38);
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 6000);
   const home = { x: view0.target[0], y: view0.target[1], heading: view0.heading, pitch: view0.pitch, dist: view0.dist };
   const now = { ...home }, want = { ...home };

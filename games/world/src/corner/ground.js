@@ -3,6 +3,7 @@
 // drawn from the map, with ruts, puddles that mirror the sky, and soft shade at wall feet and
 // under trees.
 import * as THREE from "three";
+import { BAKE, BAKE_GLSL } from "./bake.js";
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
@@ -134,7 +135,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
     tMaskA: { value: tA }, tMaskB: { value: tB }, uR: { value: R },
     tGrassC: { value: grass.c }, tGrassN: { value: grass.n }, tGrassA: { value: grass.a },
     tPathC: { value: path.c }, tPathN: { value: path.n }, tPathA: { value: path.a },
-    tMudC: { value: mud.c }, tMudN: { value: mud.n }, tMudA: { value: mud.a }, ...groundWeather,
+    tMudC: { value: mud.c }, tMudN: { value: mud.n }, tMudA: { value: mud.a }, ...groundWeather, ...BAKE,
   };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uni);
@@ -144,6 +145,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>
         varying vec2 vW; uniform float uR, uWet, uFrost, uSnowG;
+        ${BAKE_GLSL}
         uniform sampler2D tMaskA, tMaskB, tGrassC, tGrassN, tGrassA, tPathC, tPathN, tPathA, tMudC, tMudN, tMudA;
         vec2 rot(vec2 p, float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c) * p; }
         float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -302,7 +304,13 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
           vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
           vec3 gr = sign(det) * (dhx * r1 + dhy * r2) * (1.0 - pool); normal = normalize(abs(det) * normal - gr * 1.0); }`)
       .replace("#include <aomap_fragment>", `
-        reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO, 1.1, max(pool, wet * 0.2));`)
+        reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO, 1.1, max(pool, wet * 0.2));
+        // computed light: the sky this spot sees, and the warm light walls and ground throw onto it
+        { vec4 bk = bakeAt(vec3(vW.x, 0.0, -vW.y)); float vis = bk.r;
+          reflectedLight.indirectDiffuse *= vis * vis * 0.85 + 0.15;
+          reflectedLight.indirectSpecular *= mix(0.3, 1.0, vis);
+          reflectedLight.directDiffuse *= mix(0.72, 1.0, vis);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * bk.g; }`)
       .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n        if (uSnowG > 0.001) gl_FragColor.a = 0.0;   // the lens leaves its own snow off the ground");
   };
   mat.customProgramCacheKey = () => "corner-ground";

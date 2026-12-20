@@ -164,7 +164,7 @@ export class Post {
           float sunAmt = max(dot(rd, uSunW), 0.0);
           vec3 inscat = uFogC * (1.0 + 0.25 * rd.y) + uSunC * (pow(sunAmt, 2.0) * 0.35 + pow(sunAmt, 6.0) * 1.3 + pow(sunAmt, 48.0) * 1.6);
           // the first 45 m of air stay clear: haze gathers beyond, over the far town
-          float fog = hazeAlong(max(dist - max(32.0, uFocus * 0.75), 0.0), uCamPos.y, y1, uFogD, uFogH, uFogBase);
+          float fog = hazeAlong(max(dist - max(32.0, uFocus * 1.15), 0.0), uCamPos.y, y1, uFogD, uFogH, uFogBase);
           if (dz >= 1.0) fog *= 0.55;
           float mist = dz < 1.0 ? hazeAlong(max(dist - 30.0, 0.0), uCamPos.y, y1, 0.035 * uMist, 1.6, uFogBase + 0.3) * (1.0 - smoothstep(uFogBase - 0.5, uFogBase + 4.0, Wp.y)) : 0.0;
           c = mix(c, inscat, clamp(fog, 0.0, 1.0));
@@ -174,7 +174,7 @@ export class Post {
             float st = n2(vec2(ang * 13.0, uTimeA * 0.05)) * 0.65 + n2(vec2(ang * 31.0, 3.0)) * 0.35;
             float shaft = smoothstep(0.35, 0.85, st) * smoothstep(-0.1, 0.5, sunAmt);
             float deep = clamp(fog * 3.5 + 0.3 * smoothstep(15.0, 60.0, dist), 0.0, 1.0) * (dz >= 1.0 ? 0.4 : 1.0);
-            c += uSunC * shaft * deep * uRays * 1.1; }
+            c += uSunC * shaft * deep * uRays * 0.45; }
           c = mix(c, uFogC * 1.15 + uSunC * 0.35 * pow(sunAmt, 3.0), clamp(mist * 0.85, 0.0, 0.85));
           // wet walls and roofs a little darker in rain
           if (dz < 1.0) c *= 1.0 - 0.18 * uWet;
@@ -203,11 +203,11 @@ export class Post {
           // fanning from the sun (on or off the picture), as a lens sees looking into low light
           { vec2 d = (vUv - uSun.xy) * vec2(uAspect, 1.0); float toward = exp(-length(d) * 1.1), sunK = clamp(uRays * 2.0, 0.0, 1.0);
             vec3 haze = mix(vec3(0.62, 0.56, 0.48), vec3(1.0, 0.78, 0.5), sunK);
-            c += haze * (0.02 + 0.16 * toward * sunK) * smoothstep(uFocus * 0.95, uFocus * 1.7, dist) * uMood;
+            c += haze * (0.02 + 0.16 * toward * sunK) * smoothstep(uFocus * 1.25, uFocus * 2.2, dist) * uMood;
             vec2 sdir = normalize((uSun.xy - 0.5) * vec2(uAspect, 1.0) + 1e-4);
             float side = clamp(dot((vUv - 0.5) * vec2(uAspect, 1.0), sdir) * 1.4 + 0.15, 0.0, 1.0);
             float ang = atan(d.y, d.x), streak = 0.55 + 0.45 * sin(ang * 61.0 + sin(ang * 17.0) * 2.3) * sin(ang * 23.0 + 1.7);
-            c += haze * side * side * 0.3 * uMood * sunK * mix(1.0, streak * 1.5, 0.7); }
+            c += haze * side * side * 0.12 * uMood * sunK * mix(1.0, streak * 1.5, 0.7); }
           // grade: warm light, cooler shade, a lifted floor so nothing is crushed to black
           float l = dot(c, vec3(0.3, 0.59, 0.11));
           // (a scene mostly in shade keeps its shade less blue and gets more mid-tone bite)

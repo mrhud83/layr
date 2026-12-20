@@ -245,7 +245,7 @@ export function buildTrees(assets, list, U, { phone = false, renderer } = {}) {
       group.add(im); lod.push([im]);
     }
     const mats4 = items.map((t, i) => {
-      const s = t.h / KINDS[kind].h, sx = s * (0.92 + 0.16 * hash(i * 1.7 + t.x));
+      const s = t.h / KINDS[kind].h, sx = s * (t.wide || 1) * (0.92 + 0.16 * hash(i * 1.7 + t.x));
       return new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.z - 0.15 * s, -t.y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.rot ?? hash(t.x * 3.1 + t.y) * 6.283), new THREE.Vector3(sx, s, sx));
     });
     sets.push({ kind, items, lod, mats4 });
@@ -261,7 +261,7 @@ export function buildTrees(assets, list, U, { phone = false, renderer } = {}) {
     for (const s of sets) {
       const n = s.lod.map(() => 0);
       s.items.forEach((t, i) => {
-        sph.center.set(t.x, t.z + t.h * 0.5, -t.y); sph.radius = t.h * 0.9;
+        sph.center.set(t.x, t.z + t.h * 0.5, -t.y); sph.radius = t.h * 0.9 * (t.wide || 1);
         if (!fr.intersectsSphere(sph)) return;
         const d = cam.distanceTo(sph.center), k = t.h / 8 + 0.3;
         const l = d < near * k ? 0 : (d < mid * k || s.lod.length < 3) ? 1 : 2;
