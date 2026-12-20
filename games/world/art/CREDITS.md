@@ -47,3 +47,17 @@ Scanned and photographed assets used by the street-corner mode (`town.html?corne
 | `real/props/bucket*` | Wooden Bucket 01 (decimated) | James Ray Cock | https://polyhaven.com/a/wooden_bucket_01 | CC0 1.0 |
 | `real/props/basket*` | Wicker Basket 01 (decimated) | Kuutti Siitonen | https://polyhaven.com/a/wicker_basket_01 | CC0 1.0 |
 | `real/sky/sky.hdr`, `real/sky/sky-dome.jpg` (sky and its light) | Kloppenheim 06 (Pure Sky) | Greg Zaal, Jarod Guest | https://polyhaven.com/a/kloppenheim_06_puresky | CC0 1.0 |
+
+## The corner's controls (`art/real/ui/`)
+
+The war-table sheet and crest of the corner mode (`src/corner/sheet.js`). The crest, clasp, dial, pennant and button icons are original drawings made in the code as SVG; nothing is taken from any game.
+
+| Files | What | Source | Licence |
+| --- | --- | --- | --- |
+| `real/ui/fonts/pirata-one.woff2` | Pirata One (Latin subset), inscriptions and titles | Rodrigo Fuenzalida, Nicolas Massi; Fontsource package `@fontsource/pirata-one` 5.3.1 | SIL Open Font License 1.1 (`real/ui/fonts/OFL-PirataOne.txt`; Reserved Font Name "Pirata") |
+| `real/ui/fonts/eb-garamond-500.woff2` | EB Garamond Medium (Latin subset), reading text | The EB Garamond Project Authors; Fontsource package `@fontsource/eb-garamond` 5.3.1 | SIL Open Font License 1.1 (`real/ui/fonts/OFL-EBGaramond.txt`) |
+| `real/ui/iron.webp`, `real/ui/parch.webp`, `real/ui/leather.webp` | Hammered iron, parchment, leather | Drawn from seeded noise by `tools/real/ui-tex.mjs` | Original to this project |
+| `real/ui/oak.webp` | Oak boards of the war table | Poly Haven Wood Shutter (Dimitrios Savva, https://polyhaven.com/a/wood_shutter), turned and darkened by `tools/real/ui-tex.mjs` | CC0 1.0 |
+| `real/ui/pommel.svg` | Sword-pommel slider knob | Original drawing | Original to this project |
+
+The font files are the unmodified Latin subsets as published in the Fontsource packages.
