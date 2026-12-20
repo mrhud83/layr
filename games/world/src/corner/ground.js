@@ -53,7 +53,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
       const L = Math.sqrt(L2);
       for (let s = 0; s < L; s += 2.6) {
         const x = ax + vx * (s / L), y = ay + vy * (s / L), hv = hash(x * 1.31 + y * 2.17);
-        const thr = l.k === "trail" ? 0.1 : 0.42;
+        const thr = l.k === "trail" ? 0.04 : 0.42;
         if (hv > thr) continue;
         const nx = -vy / L, ny = vx / L, off = (hash(x * 3.3 - y) - 0.5) * hw * 1.1, cx = x + nx * off, cy = y + ny * off;
         const ra = 0.9 + (hv / thr) * 2.6, rb = ra * (0.45 + hash(y * 5.1) * 0.35), ux = vx / L, uy = vy / L;
@@ -147,7 +147,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         G gM = layer(tMudC, tMudN, tMudA, vW, 2.25, k);
         // the lane: ragged edges, two wheel ruts, a raised crown between them
         float e = (n2(vW / 3.0) - 0.5) * 1.3 + (n2(vW / 0.8) - 0.5) * 0.4;
-        float lane = hw > 0.1 ? 1.0 - smoothstep(hw - 0.8, hw + 1.1, d + e) : 0.0;
+        float lane = hw > 0.1 ? 1.0 - smoothstep(hw * 0.8 - 0.1, hw * 1.2 + 0.25, d + e * min(1.0, hw / 3.0)) : 0.0;
         float wob = (n2(vW / 2.2) - 0.5) * 0.35;
         float rd = d - (hw > 2.0 ? 0.9 : 0.0) + wob, rut = hw > 2.0 ? exp(-rd * rd / 0.16) : exp(-(d + wob) * (d + wob) / 0.12) * 0.5;
         rut *= lane * (0.55 + 0.45 * n2(vW / 4.0));
@@ -155,7 +155,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         // mix: grass in the quiet places, trodden dirt in yards and lane edges, mud in the lane
         // three grounds: packed tan earth on the lanes, rich brown soil around the houses, grass in patches
         float yard = clamp(mB.r * 1.1, 0.0, 1.0) * smoothstep(0.2, 0.6, n2(vW / 2.5) + mB.r * 0.5);
-        float wGr = (1.0 - lane) * (1.0 - yard * 0.7) * smoothstep(0.36, 0.56, big * 0.7 + mB.b * 0.5);
+        float wGr = (1.0 - lane) * (1.0 - yard * 0.7) * smoothstep(0.3, 0.5, big * 0.7 + mB.b * 0.5);
         float wLane = lane * (1.0 - 0.8 * rut);
         float wSoil = max(0.0, 1.0 - wGr - wLane);
         vec3 hw3 = vec3(wLane + gP.h * 0.4, wSoil + gM.h * 0.4, wGr + gG.h * 0.4); float hm = max(hw3.x, max(hw3.y, hw3.z)) - 0.15;

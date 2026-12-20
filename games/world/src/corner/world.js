@@ -29,9 +29,15 @@ function firstView(scene) {
     if (l.k === "trail") continue;
     for (let i = 1; i < l.p.length; i++) { const d = segDist(0, 0, ...l.p[i - 1], ...l.p[i]); if (!best || d < best.d) best = { d, l, i }; }
   }
-  let heading = 0;
-  if (best) { const [ax, ay] = best.l.p[best.i - 1], [bx, by] = best.l.p[best.i]; heading = (Math.atan2(bx - ax, by - ay) * 180) / Math.PI; }
-  return { target: [0, 0], heading: heading + 25, pitch: 38, dist: 58 };
+  let heading = 0, target = [0, 0];
+  if (best) {
+    const [ax, ay] = best.l.p[best.i - 1], [bx, by] = best.l.p[best.i];
+    heading = (Math.atan2(bx - ax, by - ay) * 180) / Math.PI;
+    // look between the home and its street, so both are in the first picture
+    const vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, (-ax * vx - ay * vy) / (vx * vx + vy * vy || 1)));
+    target = [(ax + vx * t) * 0.5, (ay + vy * t) * 0.5];
+  }
+  return { target, heading: heading + 25, pitch: 46, dist: 68 };
 }
 
 export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeArt, mode, renderer }) {

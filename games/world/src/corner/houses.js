@@ -233,7 +233,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad }) {
     const pitch = THREE.MathUtils.clamp(r.r / Math.max(r.b, 1), 0.75, 1.25) * (roofK === "thatch" ? 1.15 : 1);
     const ridgeZ = eave + Math.min(bF, bB) * pitch;
     const ov = roofK === "thatch" ? 0.55 : 0.38, vg = roofK === "thatch" ? 0.4 : 0.28, th = roofK === "thatch" ? 0.35 : 0.13;
-    const rm = M[roofK], rt = roofK === "clay" ? [0.82 + 0.2 * H(20), 0.78 + 0.16 * H(21), 0.72 + 0.14 * H(21), tint[3]] : roofK === "slate" ? [0.5 + 0.12 * H(22), 0.5 + 0.1 * H(22), 0.52 + 0.08 * H(23), tint[3]] : [0.95, 0.82, 0.62, tint[3]];
+    const rm = M[roofK], rt = roofK === "clay" ? [0.82 + 0.2 * H(20), 0.78 + 0.16 * H(21), 0.72 + 0.14 * H(21), tint[3]] : roofK === "slate" ? [0.4 + 0.1 * H(22), 0.4 + 0.08 * H(22), 0.42 + 0.07 * H(23), tint[3]] : [0.66, 0.58, 0.47, tint[3]];
     const tileS = roofK === "clay" ? 2.5 : roofK === "slate" ? 3.0 : 2.5;
     const sag = 0.06 + 0.1 * H(24);   // old ridges sag a little in the middle
     for (const sd of [1, -1]) {
@@ -329,7 +329,17 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad }) {
           // moss and lichen on roofs: in the shade side and where water lingers
           float moss = smoothstep(0.62, 0.9, n3(vWp * 1.7) * 0.5 + n3(vWp * 0.35) * 0.5 + age * 0.25 - vWn.z * 0.0) * smoothstep(0.2, 0.9, 1.0 - vWn.x * 0.4);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14, 0.15, 0.06), moss * ${name === "thatch" ? "0.25" : "0.45"});
-          diffuseColor.rgb *= mix(1.0, 0.7, smoothstep(0.6, 0.95, n3(vWp * 0.9 + 3.0)) * age);` : ""}`)
+          diffuseColor.rgb *= mix(1.0, 0.7, smoothstep(0.6, 0.95, n3(vWp * 0.9 + 3.0)) * age);
+          // years of weather: colour bleached and browned, dark streaks running down the fall line
+          float lum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum) * vec3(1.08, 0.97, 0.86), ${name === "clay" ? "0.42" : "0.2"});
+          float streak = smoothstep(0.45, 0.85, n3(vec3(vWp.x * 2.6, vWp.y * 0.25, vWp.z * 2.6)));
+          diffuseColor.rgb *= 1.0 - streak * (0.22 + 0.2 * age);` : ""}
+          ${name === "stone" || name === "plaster" || name === "oak" ? `
+          // rain streaks down the walls, grime low down
+          float wst = smoothstep(0.5, 0.9, n3(vec3(vWp.x * 3.1, vWp.y * 0.18, vWp.z * 3.1)));
+          diffuseColor.rgb *= 1.0 - wst * (0.12 + 0.18 * age);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.68, 0.6), smoothstep(0.55, 0.85, n3(vWp * 0.45 + 9.0)) * 0.5 * age);` : ""}`)
         .replace(/float damp = .*?\n/, "");
     };
     m.customProgramCacheKey = () => "house-" + name;

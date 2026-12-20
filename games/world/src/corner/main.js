@@ -54,20 +54,32 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   // the sun: low, from ahead and to the left of the first view, so shadows run toward the eye
   // and leaves glow against it. The photographed sky is turned so its sun sits there too.
   const view0 = world.view;
-  const sunAz = THREE.MathUtils.degToRad(view0.heading + +(q.get("sunaz") || -70)), sunEl = THREE.MathUtils.degToRad(+(q.get("sunel") || 22));
-  const sunDir = new THREE.Vector3(Math.sin(sunAz) * Math.cos(sunEl), Math.sin(sunEl), -Math.cos(sunAz) * Math.cos(sunEl)).normalize();
+  const sunAz = THREE.MathUtils.degToRad(view0.heading + +(q.get("sunaz") || -70));
+  const sunDir = new THREE.Vector3();
   const hdrSunU = 0.612;   // where the photographed sun is across the picture
   const hdrAz = (hdrSunU - 0.5) * Math.PI * 2;   // its angle in three's equirect mapping
-  const wantAz = Math.atan2(sunDir.z, sunDir.x);
+  const wantAz = Math.atan2(-Math.cos(sunAz), Math.sin(sunAz));
   three.environmentRotation.set(0, hdrAz - wantAz, 0);
-  three.environmentIntensity = +(q.get("envi") || 0.35);
-  const sun = new THREE.DirectionalLight(new THREE.Color(1.0, 0.78, 0.52), +(q.get("suni") || 5.5));
+  const envI = +(q.get("envi") || 0.35), sunI = +(q.get("suni") || 5.5);
+  const sun = new THREE.DirectionalLight(0xffffff, sunI);
   sun.castShadow = true;
   const ss = phone ? 2048 : 4096;
   sun.shadow.mapSize.set(ss, ss);
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
   three.add(sun, sun.target);
-  U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
+  const warm = new THREE.Color(1.0, 0.62, 0.34), day = new THREE.Color(1.0, 0.93, 0.84);
+  /// The hour, as the sun's height in degrees: colour and strength follow it (low = deep gold).
+  function setSun(el) {
+    const e = THREE.MathUtils.degToRad(el);
+    sunDir.set(Math.sin(sunAz) * Math.cos(e), Math.sin(e), -Math.cos(sunAz) * Math.cos(e)).normalize();
+    const k = THREE.MathUtils.smoothstep(el, 6, 45);
+    sun.color.copy(warm).lerp(day, k).lerp(new THREE.Color(1.0, 0.78, 0.52), el > 14 && el < 30 ? 0.6 : 0);
+    sun.intensity = sunI * (0.55 + 0.45 * THREE.MathUtils.smoothstep(el, 3, 22)) * (1 - 0.2 * k);
+    three.environmentIntensity = envI * (0.75 + 0.35 * k);
+    U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
+  }
+  let sunEl = +(q.get("sunel") || 22);
+  setSun(sunEl);
   three.fog = new THREE.FogExp2(new THREE.Color(0.66, 0.6, 0.55), 0.0019);
 
   // the sky itself: the photograph, drawn behind everything
@@ -212,6 +224,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     onTop: () => Object.assign(want, { pitch: limits.pitch[1], dist: 80 }),
     onTown: () => { const u = new URL(location.href); u.searchParams.delete("corner"); location.href = u.toString(); },
     onWind: (v) => { U.uWind.value = v; },
+    onSun: (el) => { sunEl = el; setSun(el); fitShadow(true); if (shot) draw(); },
+    sun: sunEl, wind: U.uWind.value,
   });
 
   fitShadow(true);
