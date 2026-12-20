@@ -529,6 +529,22 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   // trough; nothing is put on a road, a path or in a house ----
   const free = (x, y, pad = 0.3) => !onRoad(x, y, pad) && !onHouse(x, y, pad);
   const oakC = (k) => [0.62 + 0.25 * hash(k), 0.56 + 0.2 * hash(k), 0.5 + 0.16 * hash(k), 0.6 + 0.4 * hash(k * 1.7)];
+  // contact shadows: a soft dark patch on the ground under everything that stands on it
+  const blobs = [];
+  const blob = (x, y, rx, ry = rx, ang = 0, k = 0.75) => blobs.push([x, y, rx, ry, ang, k]);
+  /// a round log or billet: six-sided barked body and pale sawn end grain at both ends
+  function log(C, ax, r, len, k) {
+    const n = 6, ref = Math.abs(ax[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], uq = nrm(crs(ax, ref)), wq = crs(ax, uq), t0 = hash(k) * 2;
+    const bark = [0.62 + 0.14 * hash(k * 1.3), 0.5 + 0.1 * hash(k * 1.3), 0.38 + 0.06 * hash(k * 2.1), 0.7], cap = [0.98, 0.82, 0.6, 0.35 + 0.3 * hash(k * 3.1)];
+    const rr = (i) => { const t = t0 + (i / n) * 6.2832, c = Math.cos(t), sn = Math.sin(t); return [uq[0] * c + wq[0] * sn, uq[1] * c + wq[1] * sn, uq[2] * c + wq[2] * sn]; };
+    const at = (e, d) => [C[0] + ax[0] * e * len / 2 + d[0] * r, C[1] + ax[1] * e * len / 2 + d[1] * r, C[2] + ax[2] * e * len / 2 + d[2] * r];
+    for (let i = 0; i < n; i++) {
+      const d0 = rr(i), d1 = rr(i + 1), dm = rr(i + 0.5);
+      M.oak.oquad(at(-1, d0), at(-1, d1), at(1, d1), at(1, d0), dm, [[i / n, 0], [(i + 1) / n, 0], [(i + 1) / n, len / 1.2], [i / n, len / 1.2]], bark);
+      for (const e of [-1, 1]) { const cc = [C[0] + ax[0] * e * len / 2, C[1] + ax[1] * e * len / 2, C[2] + ax[2] * e * len / 2];
+        M.oak.tri(cc, at(e, d0), at(e, d1), [ax[0] * e, ax[1] * e, ax[2] * e], [[0.5, 0.5], [0.5 + d0[0] * 0.08, 0.5 + d0[1] * 0.08], [0.5 + d1[0] * 0.08, 0.5 + d1[1] * 0.08]], cap); }
+    }
+  }
   /// a fence along plan points A->B: pales (dense) or posts and two rails
   function fence(A, B, style, k0) {
     const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy); if (L < 0.5) return;
@@ -652,7 +668,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   const propSpots = [], taken = [];
   const clear = (x, y, r) => free(x, y, r) && taken.every((t) => Math.hypot(t[0] - x, t[1] - y) > t[2] + r);
   const take = (x, y, r) => taken.push([x, y, r]);
-  const prop = (k, x, y, rot, sc = 1, z = null) => { if (z === null && !clear(x, y, 0.4 * sc)) return false; if (z === null) take(x, y, 0.4 * sc); propSpots.push({ k, x, y, z, rot, s: sc }); return true; };
+  const prop = (k, x, y, rot, sc = 1, z = null) => { if (z === null && !clear(x, y, 0.4 * sc)) return false; if (z === null) take(x, y, 0.4 * sc); propSpots.push({ k, x, y, z, rot, s: sc }); if (z === null) blob(x, y, 0.42 * sc); return true; };
   const stoneC = (k) => [0.72 + 0.2 * hash(k), 0.7 + 0.18 * hash(k), 0.66 + 0.16 * hash(k), 0.9];
   /// a ladder leaning on a wall: foot at F, against the wall along -n, rising to height h
   function ladder(F, n, e, h, k) {
@@ -676,8 +692,9 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const rows = 3 + Math.floor(hash(k) * 4), z0 = hAt(...P);
     for (let row = 0; row < rows; row++) for (let i = 0; i < Math.round(len / 0.17) - row; i++) {
       const a = -len / 2 + (i + 0.5 + row * 0.5) * 0.17, Q = [P[0] + e[0] * a, P[1] + e[1] * a];
-      M.oak.box(Q[0], Q[1], z0 + 0.08 + row * 0.15, 0.075, 0.38 + hash(k + i + row * 7) * 0.08, 0.075, e, n, 0.6, [0.78 + 0.2 * hash(i * 3 + row), 0.62 + 0.14 * hash(i + k), 0.44, 0.6]);
+      log([Q[0] + n[0] * (hash(k + i * 3 + row) - 0.5) * 0.08, Q[1] + n[1] * (hash(k + i * 3 + row) - 0.5) * 0.08, z0 + 0.06 + row * 0.14], [n[0], n[1], 0], 0.078, 0.76 + hash(k + i + row * 7) * 0.16, k * 31 + i * 7 + row);
     }
+    blob(P[0], P[1], len / 2 + 0.25, 0.6, Math.atan2(e[1], e[0]), 0.85);
   }
   function trestle(P, e, n, k) {
     const z = hAt(...P), c = oakC(k + 6);
@@ -697,7 +714,8 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   }
   function heap(P, r, k, mat = M.thatch, col = [0.92, 0.8, 0.55, 0.6]) {
     // a low slumped dome: a foot ring, a shoulder ring and a lumpy crown, not a cone
-    const z = hAt(...P), N = 10, top = [P[0] + (hash(k * 5) - 0.5) * r * 0.3, P[1] + (hash(k * 6) - 0.5) * r * 0.3, z + r * 0.42];
+    blob(P[0], P[1], r * 1.45, r * 1.45, 0, 0.8);
+    const z = hAt(...P) - 0.03, N = 10, top = [P[0] + (hash(k * 5) - 0.5) * r * 0.3, P[1] + (hash(k * 6) - 0.5) * r * 0.3, z + r * 0.42];
     const ring = [], sh = [];
     for (let a = 0; a < N; a++) {
       const t = a / N * 6.283 + hash(k + a) * 0.4, rr = r * (0.85 + 0.3 * hash(k * 3 + a));
@@ -712,7 +730,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   }
   function loadedCart(Q, ex, k) {
     if (!clear(Q[0], Q[1], 1.6)) return;
-    cart(Q, ex, k); take(Q[0], Q[1], 1.8);
+    cart(Q, ex, k); take(Q[0], Q[1], 1.8); blob(Q[0], Q[1], 1.6, 1.0, Math.atan2(ex[1], ex[0]), 0.8);
     const ey = [-ex[1], ex[0]], z = hAt(...Q) + 0.82;
     const kinds = hash(k) < 0.5 ? ["barrel", "barrel", "crate"] : ["crate", "crate", "basket"];
     kinds.forEach((kd, i) => prop(kd, Q[0] + ey[0] * (i - 1) * 0.6 + ex[0] * (hash(k + i) - 0.5) * 0.4, Q[1] + ey[1] * (i - 1) * 0.6 + ex[1] * (hash(k + i) - 0.5) * 0.4, hash(k + i * 3) * 6, 0.85, z));
@@ -798,14 +816,15 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       const nearLane = onRoad(x, y, 6), h = hash(k * 4.7 + 1.1);
       if (!nearLane && h > 0.55) continue;
       const z = hAt(x, y), t2 = hash(k * 5.9) * 6.28, ex = [Math.cos(t2), Math.sin(t2)], ey = [-ex[1], ex[0]];
-      if (h < 0.22) { const sz = 0.12 + hash(k * 6.1) * 0.22; M.stone.obox([x, y, z + sz * 0.05], [ex[0] * sz * 1.2, ex[1] * sz * 1.2, sz * 0.1], [-ex[1] * sz * 0.9, ex[0] * sz * 0.9, 0], [0, 0, sz * 0.4], 1.0, stoneC(k)); }
-      else if (h < 0.34) M.oak.box(x, y, z + 0.03, 1.0 + hash(k) * 1.2, 0.13, 0.03, ex, ey, 1.2, oakC(k));                                  // a kicked board
+      if (h < 0.22) { const sz = 0.12 + hash(k * 6.1) * 0.22; blob(x, y, sz * 1.6, sz * 1.3, t2, 0.6); M.stone.obox([x, y, z + sz * 0.05], [ex[0] * sz * 1.2, ex[1] * sz * 1.2, sz * 0.1], [-ex[1] * sz * 0.9, ex[0] * sz * 0.9, 0], [0, 0, sz * 0.4], 1.0, stoneC(k)); }
+      else if (h < 0.34) { const bl = 1.0 + hash(k) * 1.2; M.oak.box(x, y, z + 0.012, bl, 0.13, 0.03, ex, ey, 1.2, oakC(k).map((q, i) => (i < 3 ? Math.min(1, q * 1.2) : q))); blob(x, y, bl + 0.15, 0.28, t2, 0.6); }   // a kicked board, pressed into the mud
       else if (h < 0.42 && clear(x, y, 1.2)) { for (let q = 0; q < 2 + Math.floor(hash(k * 9.1) * 3); q++) { const P = [x + ey[0] * (q * 0.34 - 0.4), y + ey[1] * (q * 0.34 - 0.4)];
-          M.oak.obox([P[0], P[1], z + 0.16 + (q % 2) * 0.02], [ex[0] * (1.1 + hash(k + q) * 0.6), ex[1] * (1.1 + hash(k + q) * 0.6), 0], [ey[0] * 0.16, ey[1] * 0.16, 0], [0, 0, 0.16], 1.6, [0.48 + 0.1 * hash(q + k), 0.4, 0.32, 0.9]); } take(x, y, 1.2); }   // logs
+          log([P[0], P[1], hAt(P[0], P[1]) + 0.12], [ex[0], ex[1], 0], 0.15 + 0.04 * hash(k + q * 5), 2.2 + hash(k + q) * 1.2, k * 13 + q); }
+          blob(x, y, 2.0, 1.0, t2, 0.85); take(x, y, 1.2); }   // logs: round, barked, sawn ends pale
       else if (h < 0.47 && clear(x, y, 1.0)) { woodpile([x, y], ex, ey, k, 1.4 + hash(k) * 1.2); take(x, y, 1.0); }
       else if (h < 0.53 && clear(x, y, 1.0)) { heap([x, y], 0.5 + hash(k * 7.7) * 0.5, k, M.thatch, hash(k * 2.2) < 0.6 ? [0.92, 0.8, 0.55, 0.6] : [0.45, 0.37, 0.26, 1]); take(x, y, 1.0); }
       else if (h < 0.56 && clear(x, y, 0.9)) { for (let q = 0; q < 6; q++) { const sz = 0.18 + hash(k + q * 3) * 0.16, P = [x + (hash(k * 2 + q) - 0.5) * 1.0, y + (hash(k * 3 + q) - 0.5) * 1.0];
-          M.stone.box(P[0], P[1], z + sz * 0.6 + (q > 3 ? 0.25 : 0), sz * 1.3, sz, sz * 0.7, ex, ey, 1.0, stoneC(k + q)); } take(x, y, 0.9); }          // a stone pile
+          M.stone.box(P[0], P[1], z + sz * 0.6 + (q > 3 ? 0.25 : 0) - 0.04, sz * 1.3, sz, sz * 0.7, ex, ey, 1.0, stoneC(k + q)); } blob(x, y, 1.0, 1.0, 0, 0.8); take(x, y, 0.9); }          // a stone pile
       else if (h < 0.58 && nearLane && clear(x, y, 2.4)) { loadedCart([x, y], ex, k); take(x, y, 2.4); }
     }
   }
@@ -824,7 +843,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const gs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => hAt(...L(i * A, j * B, 0).slice(0, 2)));
     const g0 = Math.min(...gs) - 0.4, gT = Math.max(...gs);
     for (const m of Object.values(M)) m.cb = g0 + 0.4;
-    const stoneC = [0.62, 0.58, 0.52, 0.85], darkC = [0.5, 0.47, 0.43, 0.9], slateC = [0.5, 0.47, 0.44, 0.85], tileC = [0.92, 0.62, 0.44, 0.7], paleC = [0.76, 0.72, 0.66, 1];
+    const stoneC = [0.62, 0.58, 0.52, 0.85], darkC = [0.5, 0.47, 0.43, 0.9], slateC = [0.31, 0.3, 0.29, 1], tileC = [0.8, 0.52, 0.38, 0.8], paleC = [0.76, 0.72, 0.66, 1];
     const ST = 3.5;
     const wallBox = (s0, s1, t0, t1, z0, z1, col = stoneC) => {
       const C = [L(s0, t0, 0), L(s1, t0, 0), L(s1, t1, 0), L(s0, t1, 0)];
@@ -847,8 +866,11 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           const f0 = k / nb2, f1 = (k + 1) / nb2, sg = (f) => Math.sin(Math.PI * f) * 0.0;
           const mix = (P, Q, f) => [P[0] + (Q[0] - P[0]) * f, P[1] + (Q[1] - P[1]) * f, P[2] + (Q[2] - P[2]) * f];
           const A0 = mix(a, bq, f0), A1 = mix(a, bq, f1), D0 = mix(d, c, f0), D1 = mix(d, c, f1);
-          const sag = 0.18 * Math.sin(Math.PI * f0), sag1 = 0.18 * Math.sin(Math.PI * f1);
-          qa(mat, D0, D1, [A1[0], A1[1], A1[2] - sag1], [A0[0], A0[1], A0[2] - sag], n, col, tile); void sg;
+          const sag = 0.32 * Math.sin(Math.PI * f0), sag1 = 0.32 * Math.sin(Math.PI * f1);
+          // and the slope dips between ridge and eave, most in the middle of the run
+          const R0 = [A0[0], A0[1], A0[2] - sag], R1 = [A1[0], A1[1], A1[2] - sag1];
+          const M0 = mix(R0, D0, 0.5), M1 = mix(R1, D1, 0.5); M0[2] -= 0.22 * Math.sin(Math.PI * f0) + 0.06; M1[2] -= 0.22 * Math.sin(Math.PI * f1) + 0.06;
+          qa(mat, D0, D1, M1, M0, n, col, tile); qa(mat, M0, M1, R1, R0, n, col, tile); void sg;
         }
         qa(mat, [d[0], d[1], d[2] - th], [c[0], c[1], c[2] - th], c, d, [v[0] * sd, v[1] * sd, 0], [col[0] * 0.6, col[1] * 0.6, col[2] * 0.6, col[3]], tile);
         qa(M.oak, [a[0], a[1], a[2] - th], [bq[0], bq[1], bq[2] - th], [c[0], c[1], c[2] - th], [d[0], d[1], d[2] - th], [0, 0, -1], [0.4, 0.36, 0.32, 1], 1.2);
@@ -860,17 +882,34 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           qa(M.stone, P, Q, [Q[0], Q[1], Q[2] + 0.35], [P[0], P[1], P[2] + 0.35], [uu[0] * e, uu[1] * e, 0], paleC, ST); }
       }
       const nr = Math.max(4, Math.round((s1 - s0) / 0.5));
-      for (let k = 0; k < nr; k++) { const f = (k + 0.5) / nr; boxAt(mat, s0 + (s1 - s0) * f, 0, zr + 0.05 - 0.18 * Math.sin(Math.PI * f), (s1 - s0) / nr / 2 + 0.01, 0.16, 0.08, [col[0] * 1.3, col[1] * 1.25, col[2] * 1.2, col[3]], 0.5); }
+      for (let k = 0; k < nr; k++) { const f = (k + 0.5) / nr; boxAt(mat, s0 + (s1 - s0) * f, 0, zr + 0.05 - 0.32 * Math.sin(Math.PI * f), (s1 - s0) / nr / 2 + 0.01, 0.16, 0.08, [col[0] * 0.95, col[1] * 0.92, col[2] * 0.9, col[3]], 0.5); }
       return zr;
     };
+    // a pointed window with real depth: a dressed surround standing proud of the rubble, its jambs
+    // and arch turning back into the wall to dark glass well behind the surround's face
     const lancet = (s, t, sd, z0, z1, w, alongU = true) => {
-      const o = 0.06, P = alongU ? (ds, z) => L(s + ds, t + sd * o, z) : (ds, z) => L(s + sd * o, t + ds, z);
-      const out = alongU ? [v[0] * sd, v[1] * sd, 0] : [uu[0] * sd, uu[1] * sd, 0];
-      qa(M.stone, P(-w - 0.2, z0 - 0.25), P(w + 0.2, z0 - 0.25), P(w + 0.2, z1), P(-w - 0.2, z1), out, paleC, ST);
-      ta(M.stone, P(-w - 0.2, z1), P(w + 0.2, z1), P(0, z1 + w * 1.7 + 0.3), out, paleC, ST);
-      const G = alongU ? (ds, z) => L(s + ds, t + sd * (o + 0.02), z) : (ds, z) => L(s + sd * (o + 0.02), t + ds, z);
-      qa(M.glass, G(-w, z0), G(w, z0), G(w, z1), G(-w, z1), out, [1, 1, 1, 1], 1);
-      ta(M.glass, G(-w, z1), G(w, z1), G(0, z1 + w * 1.5), out, [1, 1, 1, 1], 1);
+      const o = 0.04, D = 0.26, P = alongU ? (ds, z, d = D) => L(s + ds, t + sd * d, z) : (ds, z, d = D) => L(s + sd * d, t + ds, z);
+      const out = alongU ? [v[0] * sd, v[1] * sd, 0] : [uu[0] * sd, uu[1] * sd, 0], side = alongU ? uu : [v[0], v[1]];
+      const wo = w + 0.2, zb = z0 - 0.25, apO = z1 + w * 1.7 + 0.3, apI = z1 + w * 1.5;
+      qa(M.stone, P(-wo, zb), P(-w, zb), P(-w, z1), P(-wo, z1), out, paleC, ST);
+      qa(M.stone, P(w, zb), P(wo, zb), P(wo, z1), P(w, z1), out, paleC, ST);
+      qa(M.stone, P(-w, zb), P(w, zb), P(w, z0), P(-w, z0), out, paleC, ST);
+      qa(M.stone, P(-wo, z1), P(-w, z1), P(0, apI), P(0, apO), out, paleC, ST);
+      qa(M.stone, P(w, z1), P(wo, z1), P(0, apO), P(0, apI), out, paleC, ST);
+      // the surround's outer sides, so it stands as a solid frame
+      qa(M.stone, P(-wo, zb, o), P(-wo, zb), P(-wo, z1), P(-wo, z1, o), [-side[0] * (alongU ? 1 : 1), -side[1], 0], paleC, ST);
+      qa(M.stone, P(wo, zb, o), P(wo, zb), P(wo, z1), P(wo, z1, o), [side[0], side[1], 0], paleC, ST);
+      // jambs and sill turning in to the glass, in shadow-catching depth
+      const jc = [paleC[0] * 0.8, paleC[1] * 0.78, paleC[2] * 0.76, 1];
+      qa(M.stone, P(-w, z0, o), P(-w, z0), P(-w, z1), P(-w, z1, o), [side[0], side[1], 0], jc, ST);
+      qa(M.stone, P(w, z0, o), P(w, z0), P(w, z1), P(w, z1, o), [-side[0], -side[1], 0], jc, ST);
+      qa(M.stone, P(-w, z0, o), P(w, z0, o), P(w, z0), P(-w, z0), [0, 0, 1], jc, ST);
+      qa(M.stone, P(-w, z1, o), P(-w, z1), P(0, apI), P(0, apI, o), [side[0], side[1], -1], jc, ST);
+      qa(M.stone, P(w, z1, o), P(w, z1), P(0, apI), P(0, apI, o), [-side[0], -side[1], -1], jc, ST);
+      qa(M.glass, P(-w, z0, o), P(w, z0, o), P(w, z1, o), P(-w, z1, o), out, [1, 1, 1, 1], 1);
+      ta(M.glass, P(-w, z1, o), P(w, z1, o), P(0, apI, o), out, [1, 1, 1, 1], 1);
+      // lead cames: a mullion and a transom
+      boxAt(M.oak, ...(alongU ? [s, t + sd * (o + 0.02)] : [s + sd * (o + 0.02), t]), (z0 + apI) / 2, alongU ? 0.025 : 0.02, alongU ? 0.02 : 0.025, (apI - z0) / 2, [0.12, 0.12, 0.12, 1], 1);
     };
     // plan along s (tower end at +A): tower, nave, chancel
     const TW = Math.min(4.2, B * 0.62), sTower = A - TW, sNave1 = sTower - TW, chL = Math.min(9, A * 0.35), sNave0 = -A + chL;
@@ -904,6 +943,13 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
         boxAt(M.stone, s, sd * (B + 0.3), aisleE - 0.2, 0.36, 0.34, 0.6, stoneC);
         boxAt(M.stone, s, sd * (nb + 0.3), (aisleT + naveE) / 2, 0.3, 0.3, (naveE - aisleT) / 2, darkC);
       }
+    }
+    // a dressed plinth and string courses along the walls, catching a line of light and shadow
+    for (const sd of [1, -1]) {
+      boxAt(M.stone, (sNave0 + sNave1) / 2, sd * (B + 0.06), g0 + 0.75, (sNave1 - sNave0) / 2, 0.14, 0.75, [stoneC[0] * 0.9, stoneC[1] * 0.88, stoneC[2] * 0.86, 1]);
+      boxAt(M.stone, (sNave0 + sNave1) / 2, sd * (B + 0.08), g0 + 1.62, (sNave1 - sNave0) / 2, 0.16, 0.07, paleC);
+      boxAt(M.stone, (sNave0 + sNave1) / 2, sd * (nb + 0.08), aisleT + 0.15, (sNave1 - sNave0) / 2 - 0.2, 0.14, 0.08, paleC);
+      boxAt(M.stone, (sNave0 + sNave1) / 2, sd * (nb + 0.1), naveE - 0.25, (sNave1 - sNave0) / 2 - 0.2, 0.18, 0.12, paleC);   // corbel table under the eaves
     }
     const cb = nb * 0.85, chE = gT + 8.2;
     wallBox(-A, sNave0, -cb, cb, g0, chE, darkC);
@@ -1079,9 +1125,9 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
         .replace("#include <color_fragment>", `
           // vertex colour: tint (rgb) and age (a)
           diffuseColor.rgb *= vColor.rgb${name === "slate" ? " * vec3(0.95, 0.92, 0.9)" : name === "thatch" ? " * vec3(0.62, 0.56, 0.5)" : ""};
-          float age = vColor.a;
+          float age = vColor.a${name === "slate" ? " * 0.4" : ""};
           float big = n3(vWp * 0.21) * 0.6 + n3(vWp * 0.67) * 0.4;
-          diffuseColor.rgb *= 0.84 + 0.3 * big;
+          diffuseColor.rgb *= ${name === "slate" ? "0.93 + 0.14 * big" : "0.84 + 0.3 * big"};
           // damp rising at the foot of walls, rain streaks under sills, soot high up
           float up = vWp.y;
           ${name === "stone" || name === "plaster" ? `
@@ -1105,7 +1151,11 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
             // rust-brown and green weathering streaks down the fall line
             float fl = n3(vec3(vMapUv.x * 9.0, vMapUv.y * 0.6, 3.0));
             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.15, 0.95, 0.72), smoothstep(0.55, 0.85, fl) * 0.6);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.22, 0.24, 0.12), smoothstep(0.62, 0.9, n3(vec3(vMapUv.x * 14.0, vMapUv.y * 1.2, 9.0))) * 0.45); }` : ""}
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.22, 0.24, 0.12), smoothstep(0.62, 0.9, n3(vec3(vMapUv.x * 14.0, vMapUv.y * 1.2, 9.0))) * 0.45);
+            // dark wet streaks washed down the fall line, and a faint banding every few courses
+            // that still reads from the air where the single courses have faded
+            diffuseColor.rgb *= 1.0 - 0.4 * smoothstep(0.5, 0.9, n3(vec3(vMapUv.x * 16.0, vMapUv.y * 0.45, 5.0)) * 0.7 + n3(vec3(vMapUv.x * 40.0, vMapUv.y * 1.5, 2.0)) * 0.3);
+            diffuseColor.rgb *= mix(1.0, 0.86 + 0.14 * smoothstep(0.0, 0.3, fract(vMapUv.y * 5.5)), 1.0 - cf); }` : ""}
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * ${name === "clay" ? "vec3(1.18, 0.9, 0.78)" : "vec3(0.8, 0.86, 0.95)"}, step(0.955, th));
           diffuseColor.rgb *= mix(1.0, ${name === "clay" ? "1.12" : "0.88"}, step(0.78, patchN) * 0.8);
           ${name === "clay" ? `
@@ -1121,7 +1171,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           ${name === "clay" || name === "slate" || name === "thatch" ? `
           // moss and lichen on roofs: in the shade side and where water lingers
           float moss = smoothstep(0.62, 0.9, n3(vWp * 1.7) * 0.5 + n3(vWp * 0.35) * 0.5 + age * 0.25 - vWn.z * 0.0) * smoothstep(0.2, 0.9, 1.0 - vWn.x * 0.4);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14, 0.15, 0.06), moss * ${name === "thatch" ? "0.25" : "0.2"});
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14, 0.15, 0.06), moss * ${name === "thatch" ? "0.25" : name === "slate" ? "0.08" : "0.2"});
           diffuseColor.rgb *= mix(1.0, 0.7, smoothstep(0.6, 0.95, n3(vWp * 0.9 + 3.0)) * age);
           // years of weather: colour bleached and browned, dark streaks running down the fall line
           float lum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
@@ -1212,6 +1262,21 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   mats.thatch = mk("thatch", art.thatch);
   mats.shutter = mk("shutter", art.shutter);
   mats.glass = new THREE.MeshStandardMaterial({ color: 0x0c0d10, roughness: 0.08, metalness: 0.0, envMapIntensity: 1.4 });
+  if (blobs.length) {
+    const P = [], C = [], UV = [], I = [];
+    for (const [x, y, rx, ry, an, k] of blobs) {
+      const c = Math.cos(an), sn = Math.sin(an), b = P.length / 3;
+      for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const X = x + i * rx * c - j * ry * sn, Y = y + i * rx * sn + j * ry * c; P.push(X, hAt(X, Y) + 0.03, -Y); UV.push((i + 1) / 2, (j + 1) / 2); C.push(1, 1, 1, k); }
+      I.push(b, b + 2, b + 1, b, b + 3, b + 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); g.computeBoundingSphere();
+    const N = 64, d = new Uint8Array(N * N * 4);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const r = Math.hypot((i + 0.5) / N * 2 - 1, (j + 0.5) / N * 2 - 1), a = Math.pow(Math.max(0, 1 - Math.min(1, Math.max(0, (r - 0.25) / 0.75))), 1.6); d.set([255, 255, 255, Math.round(a * 255)], (j * N + i) * 4); }
+    const tx = new THREE.DataTexture(d, N, N); tx.needsUpdate = true; tx.magFilter = tx.minFilter = THREE.LinearFilter;
+    const mat = new THREE.MeshBasicMaterial({ color: 0x140d07, map: tx, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const mesh = new THREE.Mesh(g, mat); mesh.name = "contact-shadows"; mesh.renderOrder = 1; group.add(mesh);
+  }
   let tris = 0;
   for (const [k, m] of Object.entries(M)) {
     if (!m.i.length) continue;

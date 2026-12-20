@@ -245,6 +245,23 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         float worked = max(lane, yard);
         col = mix(col, vec3(0.62, 0.52, 0.3), smoothstep(0.55, 0.75, fleck) * worked * 0.55);
         col = mix(col, vec3(0.16, 0.12, 0.07), smoothstep(0.82, 0.9, n2(vW * 1.9 + 31.0)) * max(road ? lane * 0.7 : 0.0, yard * 0.6));
+        // green weeds holding on in clumps across the plots and lane margins
+        { float wd2 = smoothstep(0.62, 0.76, n2(vW / 2.2 + 40.0) * 0.55 + n2(vW * 1.7 + 3.0) * 0.3 + n2(vW / 9.0 + 2.0) * 0.15);
+          col = mix(col, vec3(0.2, 0.25, 0.09) * (0.75 + 0.5 * n2(vW * 3.1)), wd2 * (1.0 - lane * 0.85) * 0.75); }
+        // scattered stones: small pale ones underfoot, bigger ones that read from the air, each with
+        // a dark damp ring where it sits in the mud; faded out before they would shimmer
+        { float vd = length(vViewPosition);
+          for (int sI = 0; sI < 2; sI++) {
+            float cs = sI == 0 ? 0.42 : 1.7, pr = sI == 0 ? 0.06 + 0.1 * worked : 0.04 + 0.06 * worked;
+            float fade = sI == 0 ? 1.0 - smoothstep(20.0, 55.0, vd) : 1.0 - smoothstep(160.0, 320.0, vd);
+            vec2 ci = floor(vW / cs), cf = fract(vW / cs) - 0.5; float h1 = fract(sin(dot(ci + float(sI) * 17.0, vec2(91.7, 37.3))) * 4375.85);
+            vec2 off = vec2(fract(h1 * 13.1), fract(h1 * 71.7)) - 0.5; float rr = (sI == 0 ? 0.13 : 0.11) + 0.14 * fract(h1 * 29.3);
+            vec2 dq = (cf - off * 0.45) / rr; dq = rot(dq, h1 * 6.28) * vec2(1.0, 1.35); float dd = length(dq);
+            float on = step(h1, pr) * fade;
+            vec3 stC = vec3(0.68, 0.64, 0.57) * (0.75 + 0.35 * fract(h1 * 53.1));
+            col *= 1.0 - 0.4 * on * smoothstep(0.85, 1.0, dd) * (1.0 - smoothstep(1.0, 1.45, dd));
+            col = mix(col, stC * (1.12 - 0.35 * dd), on * (1.0 - smoothstep(0.8, 0.95, dd)));
+            hR += on * (1.0 - smoothstep(0.0, 1.0, dd)) * (sI == 0 ? 0.03 : 0.06); } }
         // roads read from afar as worked mud: a darker wet band, near-black ruts, pale dried ridges
         if (road) {
           float rg = lane * (exp(-pow(d - 1.65 + wob, 2.0) / 0.14) + 0.7 * exp(-pow(d - 0.2 + wob, 2.0) / 0.1) + 0.5 * exp(-pow(d - 3.1 + wob * 1.3, 2.0) / 0.2));
@@ -282,6 +299,10 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         col = mix(col, vec3(0.56, 0.53, 0.48) * (0.85 + 0.3 * n2(vW * 2.0)), clamp(silt, 0.0, 1.0) * 0.8);
         float deepW = smoothstep(0.0, 0.03, wd);
         col = mix(col, col * mix(0.4, 0.1, deepW), pool); rough = mix(rough, 0.03, pool);
+        // seen from above, silty standing water reads warm and pale (the bright sky over the town
+        // diffused in the silt), not as a blue-grey mirror
+        float topV = abs(dot(normalize(vViewPosition), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
+        col = mix(col, vec3(0.64, 0.56, 0.43) * (0.8 + 0.25 * n2(vW * 0.7)), pool * smoothstep(0.45, 0.95, topV) * 0.75);
         nn = mix(nn, vec3((n2(vW * 2.1) - 0.5) * 0.05 + (n2(vW / 1.7) - 0.5) * 0.12, (n2(vW * 2.1 + 5.0) - 0.5) * 0.05 + (n2(vW / 1.7 + 9.0) - 0.5) * 0.12, 1.0), pool);   // a faint ripple
         // frozen: pale blue-grey ice, cracked, dusted with snow thickest at its edges
         if (uFrost > 0.001) {
@@ -325,7 +346,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
           vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
           vec3 gr = sign(det) * (dhx * r1 + dhy * r2) * (1.0 - pool); normal = normalize(abs(det) * normal - gr * 1.0); }`)
       .replace("#include <aomap_fragment>", `
-        reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO, 1.1, max(pool, wet * 0.2)) * (1.0 + pool * 3.6 * (0.45 + 0.9 * n2(vW * 0.9 + 3.0)) * smoothstep(0.0, 0.03, depth - 0.062 + 0.018 * uWet) + wet * 0.8) * mix(vec3(1.0), vec3(1.15, 0.9, 0.64), pool);   // silty water: a strong sheen of sky, readable from the air
+        reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO, 1.1, max(pool, wet * 0.2)) * (1.0 + pool * 3.6 * (0.45 + 0.9 * n2(vW * 0.9 + 3.0)) * smoothstep(0.0, 0.03, depth - 0.062 + 0.018 * uWet) + wet * 0.8) * mix(vec3(1.0), vec3(1.15, 0.9, 0.64) * (1.0 - 0.65 * smoothstep(0.45, 0.95, topV)), pool);   // silty water: a strong sheen of sky, readable from the air
         // computed light: the sky this spot sees, and the warm light walls and ground throw onto it
         { vec4 bk = bakeAt(vec3(vW.x, 0.0, -vW.y)); float vis = bk.r;
           reflectedLight.indirectDiffuse *= vis * vis * 0.72 + 0.28;
