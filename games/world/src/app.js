@@ -19,6 +19,7 @@ import { buildTown, loadTownArt, LIGHT } from "./town.js";
 import { Look } from "./look.js";
 import { loadArea, CREDIT } from "./tiles.js";
 import { makeScene } from "./prep.js";
+import { geocode, heights } from "./place.js";
 
 const HALF = 400;                 // how far the built world reaches from its centre, metres
 const REBUILD_AT = 230;           // walk this far from the centre and the world is rebuilt round you
@@ -114,6 +115,13 @@ function loadArt() {
   }))).then(() => out);
 }
 
+// Ground heights round a spot (metres from the origin), for the town look. Null if unreachable.
+function heightsAround(origin, at) {
+  const R = 6371000, D2R = Math.PI / 180;
+  const o = { lat: origin.lat + at[1] / R / D2R, lng: origin.lng + at[0] / (R * Math.cos(origin.lat * D2R)) / D2R };
+  return heights(o, HALF).catch(() => null);
+}
+
 // ---- building the world ------------------------------------------------------------------------
 async function build(at) {
   building = true;
@@ -121,8 +129,9 @@ async function build(at) {
   try {
     let scene = cfg.scene;
     if (!scene) {
-      const layers = await loadArea(cfg.origin, HALF, fetch, at);
+      const [layers, h] = await Promise.all([loadArea(cfg.origin, HALF, fetch, at), TOWN(cfg.theme) ? heightsAround(cfg.origin, at) : null]);
       scene = makeScene(layers, HALF);
+      if (h) scene.height = h;
     }
     const town = TOWN(cfg.theme);
     if (town) townArt ||= await loadTownArt();
@@ -401,6 +410,18 @@ function frame(now) {
 
 // ---- what the app calls -------------------------------------------------------------------------
 window.LayrWorld = {
+  /// Build the world somewhere else: by position, or by a name or address (searched with
+  /// OpenStreetMap's Nominatim). Resolves to the place found, or null.
+  async goTo(p) {
+    if (!cfg || !p || !isFinite(p.lat) || !isFinite(p.lng)) return null;
+    cfg = { ...cfg, origin: { lat: +p.lat, lng: +p.lng }, scene: null };
+    await build([0, 0]);
+    return p;
+  },
+  async goToAddress(text) {
+    const p = await geocode(text);
+    return p ? this.goTo(p) : null;
+  },
   start(c) {
     cfg = c; failed = false;
     boot();

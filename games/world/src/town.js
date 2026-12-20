@@ -965,6 +965,13 @@ export function buildTown(scene0, opts = {}) {
 
   // ---- big footprints: halls, chapels, courtyards, markets; huge ones become castles ----
   const BIG = 420, HUGE = 1700;
+  // Castles are rare: only the largest few footprints, well apart; other huge ones become halls.
+  const castleOK = new Set();
+  {
+    const huge = scene.walls.map((w, wi) => [wi, Math.abs(ringArea(w.p)), ringCentre(w.p)]).filter(([, A]) => A >= HUGE).sort((a, b) => b[1] - a[1]);
+    const kept = [], most = Math.max(1, Math.round((half * half) / 80000));
+    for (const [wi, , c] of huge) if (kept.length < most && kept.every((k) => Math.hypot(k[0] - c[0], k[1] - c[1]) > 320)) { kept.push(c); castleOK.add(wi); }
+  }
   const BANNER = [lin(0x9a2a20), lin(0x2a3f8a), lin(0xb08a30), lin(0x2a6a3a)];
   /// A run of curtain wall along pts (closed), H high, TH thick, crenellated on the outer side.
   function curtain(pts, H, TH, sign) {
@@ -1079,7 +1086,7 @@ export function buildTown(scene0, opts = {}) {
       if (A0 >= BIG && !w.s && !nearHome) {
         const [bx, by] = ringCentre(ring); let rch = 0; for (const [x, y] of ring) rch = Math.max(rch, Math.hypot(x - bx, y - by));
         const fr0 = rect(ring.slice(0, -1), A0);
-        if (A0 >= HUGE) { castle(`w${wi}`, ring, bx, by, rch, A0, w.g * 1.37 + 3); return; }
+        if (A0 >= HUGE && castleOK.has(wi)) { castle(`w${wi}`, ring, bx, by, rch, A0, w.g * 1.37 + 3); return; }
         if (fr0) { bigStructure(`w${wi}`, ring, bx, by, rch, A0, fr0, w.g * 1.37 + 3); return; }
       }
     }

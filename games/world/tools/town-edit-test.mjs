@@ -98,8 +98,20 @@ async function run(label, { width, height, touch }) {
   const bs = await T((id) => window.__town.screenOf(id), keep.id);
   await tap(bs[0], bs[1]);
   const again = await T(() => window.__town.chosen());
-  if (again?.id === keep.id) { await page.locator('[data-act="delete"]').click(); await page.waitForTimeout(400); }
+  if (again?.id === keep.id) { await page.locator('[data-act="delete"]').click(); await page.waitForTimeout(1200); }
   check(`${label}: delete removes a building`, again?.id === keep.id && (await T(() => window.__town.edits())).objects[keep.id]?.del === true, JSON.stringify(again));
+  // Undo brings the building back, redo takes it away again; a world copied out and pasted back
+  // in comes back the same.
+  await page.waitForTimeout(400);
+  await T(() => window.__town.undo());
+  check(`${label}: undo restores it`, (await T(() => window.__town.edits())).objects[keep.id]?.del !== true);
+  await T(() => window.__town.redo());
+  check(`${label}: redo removes it again`, (await T(() => window.__town.edits())).objects[keep.id]?.del === true);
+  const world = await T(() => window.__town.exportWorld());
+  await T(() => window.__town.importWorld({ v: 1, edits: {} }));
+  const cleared = (await T(() => window.__town.edits())).objects[keep.id]?.del !== true;
+  await T((w) => window.__town.importWorld(w), world);
+  check(`${label}: a world copied out and pasted back is the same`, cleared && (await T(() => window.__town.edits())).objects[keep.id]?.del === true && world.length < 200000, `${world.length} characters`);
   // Pick up a piece: press it (it comes up to look at), drag it (carried), let go (put down).
   await T(() => window.__town.edit(false));
   const piece = (await T(() => window.__town.pieces())).find((p) => p.kind === "sword") || (await T(() => window.__town.pieces()))[0];

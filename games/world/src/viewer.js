@@ -20,6 +20,8 @@ import { Look } from "./look.js";
 import { makeSky, TIMES, WEATHERS } from "./town-sky.js";
 import { buildLife } from "./town-life.js";
 import { buildCTF, CTF_KINDS, TEAMS } from "./ctf.js";
+import { geocode, makePlace, placeKey, parseLatLng } from "./place.js";
+import { makeJuice } from "./juice.js";
 
 const q = new URLSearchParams(location.search);
 const shot = q.has("shot");                      // a headless picture: hold still, keep the drawing
@@ -55,23 +57,63 @@ async function main() {
   renderer.info.autoReset = false;
 
   say("Loading");
-  const scene = window.TOWN_SCENE || (await (await fetch(q.get("data") || "scene.json")).json());
+  placeUI();
+  // Where the scene comes from: a place searched for (?place=lat,lng), the scene packed beside
+  // the page, or a scene file. A place is fetched and prepared here, in the browser.
+  let scene = null, spot = null;
+  const wanted = q.get("place") && parseLatLng(q.get("place"));
+  if (wanted) {
+    spot = { ...wanted, name: q.get("name") || wanted.name };
+    try {
+      const made = await makePlace(spot, { stage: (t) => say(`${spot.name}: ${t}`) });
+      scene = made.scene;
+      if (made.flat) setTimeout(() => say("Heights could not be fetched here, so the ground is flat."), 4000);
+    } catch (e) {
+      say(`Could not fetch the map for ${spot.name} (${e.message}).`);
+      if (!window.TOWN_SCENE && !q.get("data")) { $("placepanel")?.classList.add("on"); return; }
+      spot = null;
+    }
+  }
+  if (!scene) {
+    if (window.TOWN_SCENE) scene = window.TOWN_SCENE;
+    else if (q.get("data")) scene = await (await fetch(q.get("data"))).json();
+    else {
+      try { scene = await (await fetch("scene.json")).json(); } catch { scene = null; }
+      if (!scene) { say("Search for a place to build it."); $("placepanel")?.classList.add("on"); $("placeq")?.focus(); return; }
+    }
+  }
+  if (scene.walls.length + scene.lines.length === 0) say("No streets or buildings in the map data here, so this is open country.");
   const art = await loadTownArt(window.TOWN_ART_BASE || q.get("art") || "");
   say("Building the town");
   await wait(16);
 
   // ---- what the visitor changed, kept in this browser ----
-  const KEY = sceneKey(scene);
+  const KEY = spot ? placeKey(spot) : sceneKey(scene);
   let edits = {};
   if (!q.has("fresh")) try { edits = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch { edits = {}; }
   edits.roads ||= {}; edits.objects ||= {}; edits.added ||= [];
   let saveTimer = 0;
-  const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(edits)); } catch { /* full or private: carry on */ } }, 150); };
+  // Undo and redo: every saved change keeps the state before it. Changes close together (one
+  // drag) count as one step.
+  const undo = [], redo = [];
+  let lastSnap = JSON.stringify(edits), lastPush = 0;
+  const save = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      const now = JSON.stringify(edits);
+      if (now !== lastSnap) {
+        if (performance.now() - lastPush > 700 || !undo.length) undo.push(lastSnap);
+        if (undo.length > 60) undo.shift();
+        redo.length = 0; lastSnap = now; lastPush = performance.now();
+      }
+      try { localStorage.setItem(KEY, now); } catch { /* full or private: carry on */ }
+    }, 150);
+  };
 
   const landmark = pickLandmark(scene);
   // Home mode (?home, or a packed page made with --home): the scene's origin is the visitor's
   // own place, so open on it, looking along the nearest street, and mark it.
-  const homeMode = q.has("home") || !!window.TOWN_HOME;
+  const homeMode = !spot && (q.has("home") || !!window.TOWN_HOME);
   const view0 = homeMode ? homeView(scene) : pickView(scene, landmark);
   const sunAzimuth = view0.heading - 62;
   const three = new THREE.Scene();
@@ -100,6 +142,34 @@ async function main() {
   let ctf = buildCTF(town, { saved: q.has("fresh") ? null : edits.ctf, phone });
   three.add(ctf.group);
 
+  // ---- the feel of building: debris, dust, tweens, sound, haptics ----
+  const juice = makeJuice(three, { phone, instant: shot });
+  const DEBRIS = { tree: [0x3a5a26, 0x4a6a2e, 0x5a4430], prop: [0x8a6a48, 0x6a5038], church: [0x9a9488, 0x7a756c, 0x5a5e66], castle: [0x9a9488, 0x7a756c, 0x8a8478] };
+  const debrisOf = (o) => DEBRIS[o.type] || DEBRIS[o.kind] || [0x8a7058, 0xa0482c, 0xd8c8a8, 0x5a4430];
+  /// A new piece drops in: falls, squashes, settles, raises a ring of dust.
+  function dropIn(o) {
+    if (!o || isCtf(o)) { juice.act(); juice.sound("pop"); juice.haptic("tick"); return; }
+    const base = { ...(o.edit || {}) }, k0 = juice.act(), s0 = base.s ?? 1, l0 = base.lift || 0;
+    juice.tween(0.42, (k) => {
+      const fall = k < 0.55 ? 1 - (k / 0.55) ** 2 : 0, sq = k < 0.55 ? 0 : Math.sin(((k - 0.55) / 0.45) * Math.PI * 2) * (1 - k) * 0.25;
+      town.edit(o, { ...base, lift: l0 + fall * 7, s: s0 * (1 + sq) });
+    }, () => {
+      town.edit(o, base); renderer.shadowMap.needsUpdate = true;
+      const [x, y] = centreOf(o); juice.puff(x, y, town.hAt(x, y), reachOf(o), 18 + k0 * 4); juice.sound("place"); juice.haptic("place");
+    });
+  }
+  /// A piece comes down: shakes, sinks and bursts into flung pieces and dust, then is gone.
+  function tearDown(o, after) {
+    const base = { ...(o.edit || {}) }, k0 = juice.act(), [x, y] = centreOf(o), z = town.hAt(x, y), r = reachOf(o);
+    const tall = o.type === "tree" ? (o.H || 8) : o.type === "prop" ? 1 : 8;
+    juice.tween(0.14, (k) => town.edit(o, { ...base, dx: (base.dx || 0) + Math.sin(k * 60) * 0.18 * (1 - k) }), () => {
+      juice.burst(x, y, z, Math.min(r, 14), debrisOf(o), o.type === "prop" ? 8 : o.type === "tree" ? 24 : Math.min(70, 20 + r * 3), Math.min(tall, 10));
+      juice.puff(x, y, z, Math.min(r, 14), o.type === "prop" ? 8 : 26 + k0 * 4);
+      juice.sound(o.type === "prop" ? "thud" : "crash"); juice.haptic("crash");
+      juice.tween(0.32, (k) => town.edit(o, { ...base, lift: (base.lift || 0) - k * k * tall, s: (base.s ?? 1) * (1 - k * 0.35) }), () => { town.edit(o, base); after(); });
+    });
+  }
+
   // ---- the home marker: a slim pole and a small "Home" tag over the origin ----
   const homeMark = homeMode ? makeHomeMarker() : null;
   function placeHomeMarker() { if (homeMark) { homeMark.position.set(0, town.hAt(0, 0), 0); homeMark.visible = edits.homeMarker !== false; } }
@@ -113,6 +183,7 @@ async function main() {
   want.dist = now.dist = fromQuery("dist", home.dist);
   want.pitch = now.pitch = fromQuery("pitch", home.pitch);
   want.heading = now.heading = fromQuery("heading", home.heading);
+  if (spot && !shot) { now.dist = 1300; now.pitch = 70; }   // fly in to a new place
   if (q.get("view") === "top") { want.pitch = now.pitch = 89.9; want.dist = now.dist = fromQuery("dist", 420); }
   const limits = { dist: [18, 1400], pitch: [8, 89.9] };
   function clampTarget(c) {
@@ -161,6 +232,7 @@ async function main() {
     sky.distance(now.dist);
     if (town.update(camera)) renderer.shadowMap.needsUpdate = true;
     if (ctf.frame(dt)) renderer.shadowMap.needsUpdate = true;
+    if (juice.frame(dt) && juice.busy) renderer.shadowMap.needsUpdate = true;
     holdFrame(dt);
     dim += (dimWant - dim) * Math.min(1, dt * 6); look.final.uniforms.uDim.value = dim;
     life.frame(camera, renderer.getDrawingBufferSize(new THREE.Vector2()).y);
@@ -350,12 +422,13 @@ async function main() {
     const n = town.add(spec);
     if (!n) return;
     if (o.edit) { const e = { rot: o.edit.rot, s: o.edit.s }; town.edit(n, e); edits.objects[n.id] = e; }
-    edits.added.push(spec); save(); settleTown(); choose({ o: n });
+    edits.added.push(spec); save(); settleTown(); choose({ o: n }); dropIn(n);
   }
   function remove() {
     const o = chosen?.o; if (!o) return;
     if (isCtf(o)) { ctf.remove(o); edits.ctf = ctf.save(); save(); choose(null); return; }
-    setEdit(o, { del: true }); settleTown(); choose(null);
+    choose(null);
+    tearDown(o, () => { setEdit(o, { del: true }); settleTown(); });
   }
   function rebuild() {
     build();
@@ -366,6 +439,45 @@ async function main() {
     placeHomeMarker();
     renderer.shadowMap.needsUpdate = true;
   }
+  /// Put the edits back to a kept state and rebuild from it.
+  function restore(text) {
+    const next = JSON.parse(text);
+    for (const k of Object.keys(edits)) delete edits[k];
+    Object.assign(edits, next);
+    edits.roads ||= {}; edits.objects ||= {}; edits.added ||= [];
+    lastSnap = text;
+    try { localStorage.setItem(KEY, text); } catch { /* carry on */ }
+    choose(null);
+    build();
+    const st = sky.state;
+    sky = makeSky({ renderer, three, town, look, azimuth: sunAzimuth }); sky.set(st, true);
+    three.remove(ctf.group); ctf = buildCTF(town, { saved: edits.ctf || null, phone }); three.add(ctf.group);
+    town.trees.bake(renderer); placeHomeMarker();
+    renderer.shadowMap.needsUpdate = true;
+  }
+  function step(from, to) {
+    clearTimeout(saveTimer);
+    const cur = JSON.stringify(edits);
+    if (cur !== lastSnap) { undo.push(lastSnap); lastSnap = cur; }
+    if (!from.length) return false;
+    to.push(JSON.stringify(edits));
+    restore(from.pop());
+    return true;
+  }
+  const doUndo = () => step(undo, redo), doRedo = () => step(redo, undo);
+  /// A world is the place plus its changes: a short string to share.
+  const exportWorld = () => JSON.stringify({ v: 1, place: spot ? { lat: +spot.lat.toFixed(5), lng: +spot.lng.toFixed(5), name: spot.name } : null, key: KEY, edits });
+  function importWorld(text) {
+    const w = typeof text === "string" ? JSON.parse(text) : text;
+    if (!w || w.v !== 1 || !w.edits) throw new Error("not a world");
+    undo.push(JSON.stringify(edits)); redo.length = 0;
+    restore(JSON.stringify(w.edits));
+    return true;
+  }
+  addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.target.tagName === "INPUT") return;
+    if (e.key === "z" && !e.shiftKey) { e.preventDefault(); doUndo(); } else if (e.key === "y" || (e.key === "z" && e.shiftKey)) { e.preventDefault(); doRedo(); }
+  });
   function roadEdit(i, e) {
     edits.roads[i] = e; save();
     say("Rebuilding");
@@ -375,12 +487,12 @@ async function main() {
     const at = groundAt(innerWidth / 2, innerHeight / 2) || [now.x, now.y];
     if (CTF_KINDS[kind]) {
       const n = ctf.add({ kind, team: CTF_KINDS[kind].team ? "red" : null, x: at[0], y: at[1], rot: 0, s: 1, size: kind === "jail" ? 5 : undefined });
-      edits.ctf = ctf.save(); save(); setEditing(true); choose({ o: n }); return n;
+      edits.ctf = ctf.save(); save(); setEditing(true); choose({ o: n }); dropIn(n); return n;
     }
     const spec = { id: `a${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`, type: kind, x: at[0], y: at[1] };
     const n = town.add(spec);
     if (!n) return null;
-    edits.added.push(spec); save(); settleTown(); setEditing(true); choose({ o: n });
+    edits.added.push(spec); save(); settleTown(); setEditing(true); choose({ o: n }); dropIn(n);
     return n;
   }
   const editBtn = $("edit");
@@ -524,6 +636,8 @@ async function main() {
     return p;
   }
   const skyPanel = panel("skypanel", "skybtn"), trayPanel = panel("tray", "traybtn");
+  if ($("undo")) $("undo").onclick = () => doUndo();
+  if ($("redo")) $("redo").onclick = () => doRedo();
   function markSky(s) {
     for (const b of document.querySelectorAll("[data-time]")) b.classList.toggle("on", b.dataset.time === s.time);
     for (const b of document.querySelectorAll("[data-weather]")) b.classList.toggle("on", b.dataset.weather === s.weather);
@@ -548,6 +662,13 @@ async function main() {
       ["Trees", TREE_KINDS.map((t) => [t === "bush" ? "bush" : `tree:${t}`, t])],
       ["Props", PROP_KINDS.map((t) => [t, t])],
     ];
+    {
+      const h = document.createElement("h3"); h.textContent = "This world"; trayPanel.append(h);
+      const d = document.createElement("div"); d.className = "chips";
+      d.append(button("copy world", async () => { const t = exportWorld(); try { await navigator.clipboard.writeText(t); say("World copied: paste it into another player's page."); } catch { prompt("Copy this world:", t); } }));
+      d.append(button("paste world", () => { const t = prompt("Paste a world:"); if (t) try { importWorld(t); say("World loaded."); } catch { say("That is not a world."); } }));
+      trayPanel.append(d);
+    }
     for (const [title, list] of groups) {
       const h = document.createElement("h3"); h.textContent = title; trayPanel.append(h);
       const d = document.createElement("div"); d.className = "chips";
@@ -570,7 +691,7 @@ async function main() {
   // For the headless checks and for whatever drives the game: draw on demand, report what a
   // frame costs, and the handles to time, weather, the play area and the pieces.
   window.__town = {
-    ready: true, home: homeMode, homeMarker(on) { if (!homeMark) return false; if (on !== undefined) { edits.homeMarker = !!on; save(); placeHomeMarker(); } return homeMark.visible; },
+    ready: true, home: homeMode, undo: doUndo, redo: doRedo, canUndo: () => undo.length > 0, exportWorld, importWorld, homeMarker(on) { if (!homeMark) return false; if (on !== undefined) { edits.homeMarker = !!on; save(); placeHomeMarker(); } return homeMark.visible; },
     get buildMs() { return buildMs; }, bakeMs, tier: TIER.name, landmark, view: view0, key: KEY,
     draw() { draw(); return true; },
     stats() {
@@ -646,4 +767,58 @@ function makeHomeMarker() {
   tag.center.set(0.5, 0); tag.scale.set(0.085, 0.032, 1); tag.material.sizeAttenuation = false; tag.position.y = 9; tag.renderOrder = 11;
   g.add(tag);
   return g;
+}
+
+// ---- going to a place -------------------------------------------------------------------------
+function recent() { try { return JSON.parse(localStorage.getItem("town:recent") || "[]"); } catch { return []; } }
+/// Open the town for a place: the page reloads with ?place= and builds it from the open map.
+function goTo(p) {
+  if (!p || !isFinite(p.lat) || !isFinite(p.lng)) return false;
+  const list = [p, ...recent().filter((r) => Math.abs(r.lat - p.lat) > 1e-4 || Math.abs(r.lng - p.lng) > 1e-4)].slice(0, 6);
+  try { localStorage.setItem("town:recent", JSON.stringify(list.map(({ lat, lng, name }) => ({ lat, lng, name })))); } catch { /* private mode */ }
+  const u = new URLSearchParams(q);   // keep the page's own settings (tier, data, ...)
+  for (const k of ["name", "x", "y", "dist", "pitch", "heading", "home", "fresh"]) u.delete(k);
+  u.set("place", `${p.lat.toFixed(5)},${p.lng.toFixed(5)}`);
+  if (p.name) u.set("name", p.name);
+  location.search = u.toString();
+  return true;
+}
+function placeUI() {
+  const panel = $("placepanel"), btn = $("placebtn"), form = $("placeform"), input = $("placeq"), msg = $("placemsg");
+  if (!panel) return;
+  const tell = (t) => { if (msg) msg.textContent = t; };
+  if (btn) btn.onclick = () => { const on = !panel.classList.contains("on"); for (const x of document.querySelectorAll(".panel")) x.classList.remove("on"); panel.classList.toggle("on", on); if (on) input?.focus(); };
+  let busy = false;
+  async function search(text) {
+    text = (text || "").trim();
+    if (!text || busy) return;
+    busy = true; tell("Searching");
+    try {
+      const p = await geocode(text);
+      if (!p) tell("Nothing found by that name.");
+      else { tell(`Building ${p.name}`); goTo(p); }
+    } catch {
+      tell("Searching needs the online version of this page (the network is not reachable here).");
+    }
+    busy = false;
+  }
+  form.onsubmit = (e) => { e.preventDefault(); search(input.value); };
+  $("locate").onclick = () => {
+    if (!navigator.geolocation) return tell("This browser cannot tell where you are.");
+    tell("Finding you");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => goTo({ lat: pos.coords.latitude, lng: pos.coords.longitude, name: "Here" }),
+      (err) => tell(err.code === 1 ? "Location was not allowed. Type a place instead." : "Could not find where you are."),
+      { enableHighAccuracy: false, timeout: 12000, maximumAge: 600000 });
+  };
+  const home = $("homeplace");
+  if (home && window.TOWN_SCENE && q.has("place")) { home.hidden = false; home.onclick = () => { location.search = ""; }; }
+  const box = $("recent");
+  for (const p of recent()) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = p.name || `${p.lat.toFixed(3)}, ${p.lng.toFixed(3)}`;
+    b.onclick = () => goTo(p); box.append(b);
+  }
+  // For the app around the page, and for scripts: go somewhere by position or by name.
+  window.goTo = goTo;
+  window.goToAddress = (text) => search(text);
 }

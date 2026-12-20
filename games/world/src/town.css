@@ -17,3 +17,10 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .panel.on { display: flex; }
 .panel h3 { margin: 4px 2px 0; font: 600 11px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+#placepanel form { display: flex; gap: 6px; margin-bottom: 8px; }
+#placepanel input { flex: 1; min-width: 0; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,216,144,0.35); background: rgba(20,15,10,0.6); color: #f3e7cf; }
+#placepanel form button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 0; background: #c99a52; color: #1c140c; }
+#placemsg { min-height: 1.2em; margin: 4px 0; color: #ffd890; font-size: 13px; }
+#placepanel .small { font-size: 11px; opacity: 0.65; margin: 8px 0 0; }
+#placepanel { width: min(420px, calc(100vw - 28px)); box-sizing: border-box; }

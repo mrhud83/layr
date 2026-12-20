@@ -30,13 +30,16 @@ That writes pictures of the Wasteland into `shots/` (it needs Playwright). For t
 
 ```bash
 node tools/town-shots.mjs <scene.json> <folder> portrait,landscape,top,phone
-node tools/town-page.mjs <scene.json> <folder>      # a self-contained page: no outside files, works under a strict content policy
+node tools/town-page.mjs <scene.json> <folder> [--home]  # a self-contained page: no outside files, works under a strict content policy (--home: opens on the scene's origin, marked "Home")
 node tools/page-check.mjs <folder>                  # serves that page with outside requests blocked and reports errors and draw counts
-node tools/town-edit-test.mjs <scene.json> <folder>  # choose, move, turn, resize, add, delete, reload, pick up: mouse and finger
+node tools/town-edit-test.mjs <scene.json> <folder>  # choose, move, turn, resize, add, delete, undo, redo, copy/paste a world, reload, pick up: mouse and finger
+NODE_USE_ENV_PROXY=1 node tools/place-test.mjs <folder> ["Place" ...]  # needs the network: types places into "Go to a place" and checks each world builds
 python3 tools/terrain.py <scene.json> <lng> <lat>   # add a height grid (and, unless --no-aerial, trees where an aerial picture shows canopy)
 ```
 
-The page's handle for a game (`window.__town`): `setTime(name)`, `setWeather(name)`, `setBoundary(polygon)` (the town is grown again inside it), `boundary()`, `jails()` (each jail's team, centre, radius and square in metres), `pieces()`, `edits()`. `?time=`, `?weather=`, `?relief=` (height exaggeration, default 1), `?imp=0` (no impostors) and `?fresh` (ignore saved changes) set the same from the address.
+The page's handle for a game (`window.__town`): `setTime(name)`, `setWeather(name)`, `setBoundary(polygon)` (the town is grown again inside it), `boundary()`, `jails()` (each jail's team, centre, radius and square in metres), `pieces()`, `edits()`, `undo()`, `redo()`, `exportWorld()` / `importWorld(text)` (a world is the place plus its changes, as a short string), `homeMarker(on)`. `window.goTo({ lat, lng, name })` and `window.goToAddress(text)` build the town somewhere else; so do `LayrWorld.goTo` / `LayrWorld.goToAddress` in the app.
+
+Go to a place: the search button takes a town name, an address or `lat, lng` (or your location). The name is looked up with OpenStreetMap's Nominatim (one request per search), the map comes from OpenFreeMap tiles and the heights from Terrarium tiles, all fetched by the page itself; `?place=lat,lng&name=` opens a place directly, and each place keeps its own changes. A packed page with no network says that searching needs the online version. `?time=`, `?weather=`, `?relief=` (height exaggeration, default 1), `?imp=0` (no impostors) and `?fresh` (ignore saved changes) set the same from the address.
 
 `src/town.html` is the same page against the source files (serve `games/world/` and add `?data=` with a scene file). Drag to move, right-drag or twist to turn and tilt, pinch or wheel to zoom; the buttons set the time and weather, open the tray of things to add, switch editing on, look straight down and go back. Press a game piece to lift it up and look at it, drag to carry it, let go to put it down. Phones get fewer trees, props and shadow detail automatically (`?tier=phone` forces it). `data/central-park.json` is a sample place. To make another:
 

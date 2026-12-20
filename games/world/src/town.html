@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Old town</title>
 <link rel="stylesheet" href="/src/town.css">
-<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/","pbf":"/node_modules/pbf/index.js","@mapbox/vector-tile":"/node_modules/@mapbox/vector-tile/index.js","@mapbox/point-geometry":"/node_modules/@mapbox/point-geometry/index.js"}}</script>
 </head>
 <body>
 <canvas id="town"></canvas>
@@ -14,10 +14,20 @@
 <div id="dock"></div>
 <div id="skypanel" class="panel"></div>
 <div id="tray" class="panel"></div>
+<div id="placepanel" class="panel">
+  <form id="placeform"><input id="placeq" type="search" autocomplete="off" enterkeyhint="go" placeholder="Go to a place: a town, an address, or lat, lng" aria-label="Go to a place"><button type="submit">Go</button></form>
+  <div class="chips"><button id="locate" type="button">use my location</button><button id="homeplace" type="button" hidden>back home</button></div>
+  <div id="placemsg"></div>
+  <div id="recent" class="chips"></div>
+  <p class="small">Search © OpenStreetMap contributors (Nominatim). Map: OpenFreeMap. Heights: Mapzen / USGS.</p>
+</div>
 <div class="bar">
+  <button id="placebtn" aria-label="Go to a place"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg></button>
   <button id="skybtn" aria-label="Time of day and weather"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg></button>
   <button id="traybtn" aria-label="Add things"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></svg></button>
   <button id="edit" aria-label="Change the town"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/></svg></button>
+  <button id="undo" aria-label="Undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 7L4 12l5 5"/><path d="M4 12h10a4 4 0 0 1 0 8h-3"/></svg></button>
+  <button id="redo" aria-label="Redo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M15 7l5 5-5 5"/><path d="M20 12H10a4 4 0 0 0 0 8h3"/></svg></button>
   <button id="top" aria-label="Look straight down"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 8v8M8 12h8"/></svg></button>
   <button id="reset" aria-label="Back to the first view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></svg></button>
 </div>
