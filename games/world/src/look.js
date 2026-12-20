@@ -55,14 +55,14 @@ export class Look {
           float toward = exp(-length(d) * 1.1);
           // Warm air between us and the far ground, thickest toward the sun.
           vec3 haze = uHaze;
-          c += haze * (0.01 + 0.07 * toward) * smoothstep(0.3, 1.0, vUv.y) * uTop;
+          c += haze * (0.005 + 0.05 * toward) * smoothstep(0.3, 1.0, vUv.y) * uTop;
           // The side of the frame toward the sun glows, as a lens does looking into low light.
           vec2 sd = normalize((uSun - 0.5) * vec2(uAspect, 1.0) + 1e-4);
           float side = clamp(dot((vUv - 0.5) * vec2(uAspect, 1.0), sd) * 1.4 + 0.15, 0.0, 1.0);
           // Shafts: the glow broken into rays fanning from the sun, through the haze.
           float ang = atan(d.y, d.x);
           float streak = 0.55 + 0.45 * sin(ang * 61.0 + sin(ang * 17.0) * 2.3) * sin(ang * 23.0 + 1.7);
-          c += haze * side * side * 0.11 * uTop * uRaysK * mix(1.0, streak * 1.5, 0.7);
+          c += haze * side * side * 0.07 * uTop * uRaysK * mix(1.0, streak * 1.5, 0.7);
           c += texture2D(tRays, vUv).rgb * haze * 2.4 * uRays * uRaysK;
           // Bloom: a soft halo round the brightest things (lanterns at night, glints by day).
           vec3 b = vec3(0.0);
@@ -84,6 +84,9 @@ export class Look {
           c = mix(vec3(l), c, 0.8);
           // Split tone: warm light, cool shade, so the picture is not one flat orange.
           vec3 warm = mix(vec3(1.05, 0.99, 0.9), vec3(0.95, 0.98, 1.05), uNight);
+          // ...but light that is already cool (the far air, the sky) stays cool: warming it
+          // too would grey the aerial perspective into a muddy beige.
+          warm = mix(warm, vec3(0.97, 1.0, 1.06), clamp((c.b - c.r) * 8.0, 0.0, 1.0));
           c = pow(c, vec3(1.04)) * mix(vec3(0.86, 0.93, 1.14), warm, smoothstep(0.1, 0.5, l)) + vec3(0.012, 0.013, 0.018) * (1.0 - l);
           // A gentle S curve; the shade is lifted toward a cool sky blue-violet so detail in long
           // shadows stays readable rather than crushing to black.

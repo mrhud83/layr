@@ -4069,7 +4069,11 @@ void main() {
         if (impA.a < 0.5) discard;`):l.fragmentShader=l.fragmentShader.replace("#include <map_fragment>",`${c}
           impN = texture2D(tImpN, impUV(vF01.xy)) * vWt.x + texture2D(tImpN, impUV(vF01.zw)) * vWt.y + texture2D(tImpN, impUV(vF2)) * vWt.z;
           diffuseColor.rgb = impA.rgb / max(impA.a, 1e-3) * mix(vec3(1.0), vTint * 1.4, impN.a);
-          diffuseColor.a = impA.a;`).replace("#include <normal_fragment_begin>",`#include <normal_fragment_begin>
+          diffuseColor.a = impA.a;
+          // Trees on the plateau seen from far up: lift the crowns so the wood inside the wall
+          // reads as lit canopy, not a flat dark carpet (the wild wood below keeps its depth).
+          { vec3 wp = (inverse(viewMatrix) * vec4(-vViewPosition, 1.0)).xyz;
+            diffuseColor.rgb *= 1.0 + 0.55 * smoothstep(250.0, 1000.0, length(vViewPosition)) * smoothstep(-40.0, -10.0, wp.y); }`).replace("#include <normal_fragment_begin>",`#include <normal_fragment_begin>
           { vec3 nl = normalize(impN.xyz * 2.0 - 1.0);
             normal = normalize((viewMatrix * vec4(vBasis * nl, 0.0)).xyz); nonPerturbedNormal = normal; }`).replace("#include <emissivemap_fragment>","#include <emissivemap_fragment>")},a}function cy(i,t,{N:e,F:n}){let s=fo*e*n,r=zd*e*n,o={generateMipmaps:!0,minFilter:ps,magFilter:Ri,depthBuffer:!0},a=new En(s,r,{...o,colorSpace:Mn}),l=new En(s,r,o),c=`attribute float leaf; varying vec2 vUv; varying vec3 vCol; varying vec3 vN; varying float vLeaf;
     void main() { vUv = uv; vCol = color; vN = normal; vLeaf = leaf; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,h=(M,x)=>new gn({uniforms:{map:{value:x}},vertexColors:!0,side:fn,vertexShader:c,fragmentShader:M}),f=t[0].map,u=h(`uniform sampler2D map; varying vec2 vUv; varying vec3 vCol; varying float vLeaf;
@@ -4094,7 +4098,7 @@ vW = (modelMatrix * vec4(transformed, 1.0)).xyz; vN = normal; vWood = wood;`),T.
         float bF = mix(texture2D(tNoise, mat2(0.8, 0.6, -0.6, 0.8) * w / 53.0).r, b, 1.0 - smoothstep(1.2, 5.0, px));
         bF = mix(bF, f3 * 0.5 + f1 * 0.3 + f2 * 0.2, far);
         float crowns = smoothstep(0.35, 0.7, bF * 0.75 + texture2D(tNoise, w / 6.3).r * 0.45 * (1.0 - smoothstep(0.6, 3.0, px)));
-        crowns = mix(crowns, 0.25 + 0.5 * smoothstep(0.3, 0.75, bF), far);
+        crowns = mix(crowns, 0.08 + 0.42 * smoothstep(0.3, 0.75, bF), far);
         vec3 forest = mix(vec3(0.03, 0.042, 0.025), vec3(0.105, 0.12, 0.055), crowns);
         forest = mix(forest, forest * vec3(1.25, 1.05, 0.8), smoothstep(0.55, 0.8, c) * 0.7);    // oak and beech stands, warmer
         forest = mix(forest, vec3(0.035, 0.05, 0.04), smoothstep(0.6, 0.85, a) * 0.6);           // pine, bluer and darker
@@ -4125,7 +4129,10 @@ vW = (modelMatrix * vec4(transformed, 1.0)).xyz; vN = normal; vWood = wood;`),T.
         hedge *= step(0.25, h21(floor(p / 23.0) + cell));                                            // gaps in the hedges
         crop = mix(crop, vec3(0.04, 0.055, 0.03), hedge * 0.9);
         // Wood or field, with a broken edge.
-        float wk = smoothstep(0.35, 0.65, vWood + (b - 0.5) * 0.5 + (a - 0.5) * 0.3);
+        // (The edge noise fades with distance as the mipmapped near terms used to, so the
+        // painted wood stays where the impostor trees stand.)
+        float aM = texture2D(tNoise, vec2(0.5), 16.0).r, bM = texture2D(tNoise, vec2(0.5), 16.0).g;   // what the near terms average to
+        float wk = smoothstep(0.35, 0.65, vWood + mix((b - 0.5) * 0.5 + (a - 0.5) * 0.3, (bM - 0.5) * 0.5 + (aM - 0.5) * 0.3 + (f3 - 0.5) * 0.12, far));
         vec3 col = mix(crop, forest, wk); gWk = wk;
         // Bare earth and scree where the ground is steep.
         col = mix(col, vec3(0.24, 0.22, 0.19) * (0.8 + 0.4 * a), smoothstep(0.78, 0.6, normalize(vN).y) * 0.7);
@@ -4138,7 +4145,7 @@ vW = (modelMatrix * vec4(transformed, 1.0)).xyz; vN = normal; vWood = wood;`),T.
         float det = dot(sx, R1);
         vec3 grad = sign(det) * (dFdx(hb) * R1 + dFdy(hb) * R2);
         normal = normalize(abs(det) * normal - grad);
-      }`)};let M=new Xe(g,b);M.receiveShadow=!1,r.add(M);let x=[];{let T=sn(55),C=t?3e3:9e3;for(let w=0;w<C*4&&x.length<C;w++){let _=T()*Math.PI*2,A=o+20+Math.pow(T(),1.8)*1400,$=Math.cos(_)*A,O=Math.sin(_)*A;u($,O)<.55+T()*.3||x.push([$,O,7+T()*7])}for(let w=0;w<(t?120:360);w++){let _=T()*Math.PI*2,A=o+200+T()*1200,$=Math.cos(_)*A,O=Math.sin(_)*A;u($,O)>.3||x.push([$,O,8+T()*6])}}{let T=[];for(let O=0;O<=360;O++){let I=O/360*Math.PI*2,B=h(I);T.push([Math.cos(I)*B,Math.sin(I)*B])}let w=[];for(let O=0;O<T.length-1;O++){let[I,B]=T[O],[k,X]=T[O+1],E=Math.hypot(k-I,X-B),et=-(X-B)/E,ht=(k-I)/E,at=14*(.8+.4*Math.sin(O*.37)),St=14*(.8+.4*Math.sin((O+1)*.37)),Et=f(I,B)+3,H=f(k,X)+3,Q=[[I-et*at,B-ht*at,Et],[I+et*at,B+ht*at,Et],[k+et*St,X+ht*St,H],[k-et*St,X-ht*St,H]];for(let At of[0,2,1,0,3,2])w.push(Q[At][0],Q[At][2],-Q[At][1])}let _=new je;_.setAttribute("position",new Se(w,3));let A=new Float32Array(w.length);for(let O=1;O<A.length;O+=3)A[O]=1;_.setAttribute("normal",new dn(A,3));let $=new ln({color:1713190,roughness:.06,metalness:0,envMapIntensity:2.2,side:fn});r.add(new Xe(_,$))}let N={tNoise:{value:e},uTime:n.uTime,uColor:{value:new be(14208962)},uFog:{value:1},uR0:{value:o}},P=new gn({uniforms:N,transparent:!0,depthWrite:!1,vertexShader:"varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",fragmentShader:`uniform sampler2D tNoise; uniform float uTime, uFog, uR0; uniform vec3 uColor; varying vec3 vW;
+      }`)};let M=new Xe(g,b);M.receiveShadow=!1,r.add(M);let x=[];{let T=sn(55),C=t?3e3:9e3;for(let w=0;w<C*4&&x.length<C;w++){let _=T()*Math.PI*2,A=o+20+Math.pow(T(),1.8)*950,$=Math.cos(_)*A,O=Math.sin(_)*A;u($,O)<.55+T()*.3||x.push([$,O,7+T()*7])}for(let w=0;w<(t?120:360);w++){let _=T()*Math.PI*2,A=o+200+T()*900,$=Math.cos(_)*A,O=Math.sin(_)*A;u($,O)>.3||x.push([$,O,8+T()*6])}}{let T=[];for(let O=0;O<=360;O++){let I=O/360*Math.PI*2,B=h(I);T.push([Math.cos(I)*B,Math.sin(I)*B])}let w=[];for(let O=0;O<T.length-1;O++){let[I,B]=T[O],[k,X]=T[O+1],E=Math.hypot(k-I,X-B),et=-(X-B)/E,ht=(k-I)/E,at=14*(.8+.4*Math.sin(O*.37)),St=14*(.8+.4*Math.sin((O+1)*.37)),Et=f(I,B)+3,H=f(k,X)+3,Q=[[I-et*at,B-ht*at,Et],[I+et*at,B+ht*at,Et],[k+et*St,X+ht*St,H],[k-et*St,X-ht*St,H]];for(let At of[0,2,1,0,3,2])w.push(Q[At][0],Q[At][2],-Q[At][1])}let _=new je;_.setAttribute("position",new Se(w,3));let A=new Float32Array(w.length);for(let O=1;O<A.length;O+=3)A[O]=1;_.setAttribute("normal",new dn(A,3));let $=new ln({color:1713190,roughness:.06,metalness:0,envMapIntensity:2.2,side:fn});r.add(new Xe(_,$))}let N={tNoise:{value:e},uTime:n.uTime,uColor:{value:new be(14208962)},uFog:{value:1},uR0:{value:o}},P=new gn({uniforms:N,transparent:!0,depthWrite:!1,vertexShader:"varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",fragmentShader:`uniform sampler2D tNoise; uniform float uTime, uFog, uR0; uniform vec3 uColor; varying vec3 vW;
       void main() {
         vec2 w = vW.xz;
         float n = texture2D(tNoise, w / 1900.0 + vec2(uTime * 0.002, uTime * 0.0013)).r * 0.6 + texture2D(tNoise, w / 700.0 - vec2(uTime * 0.003, 0.0)).g * 0.4;
@@ -4209,7 +4216,12 @@ ${o}`))},i}var $d=`
       diffuseColor.rgb *= mix(1.05, 0.78, smoothstep(0.48, 0.7, runR) * smoothstep(0.3, 0.6, n1 + n2 * 0.4));
       #endif
       float soot = smoothstep(0.7, 0.95, n1 * 0.6 + n2 * 0.5);
-      diffuseColor.rgb *= 1.0 - soot * 0.35;`:`
+      diffuseColor.rgb *= 1.0 - soot * 0.35;
+      // From far up the fine wear averages into a dull dark mass: lift and vary roofs with
+      // distance (per roof face), so streets of roofs still read from the whole-plateau view.
+      { float fd = smoothstep(220.0, 900.0, distance(vWorld, cameraPosition));
+        float fv = fract(sin(dot(floor(vWorld.xz / 7.0), vec2(41.3, 17.9))) * 4375.85);
+        diffuseColor.rgb *= 1.0 + fd * (0.35 + 0.3 * fv); }`:`
       diffuseColor.rgb *= mix(0.86, 1.08, n3);`}
       diffuseColor.rgb *= 1.0 - uWet * ${e?"0.3":"0.18"};
     }`,...e?{color_fragment:`
@@ -4277,6 +4289,8 @@ ${o}`))},i}var $d=`
       float rd = smoothstep(0.3, 0.62, m.r + (nS - 0.5) * 0.35 + (nM - 0.5) * 0.2);
       vec3 col = mix(yard, grass, g);
       col = mix(col, road, rd);
+      // Lanes read as pale threads through the town from far up.
+      col = mix(col, col * vec3(1.7, 1.6, 1.45), rd * smoothstep(160.0, 700.0, distance(vWorld, cameraPosition)));
       float wet = m.b + (nS - 0.5) * 0.18 + uWet * 0.15;
       float rut = smoothstep(0.12, 0.42, wet) * (0.55 + 0.45 * smoothstep(0.3, 0.6, nM));
       col = mix(col, col * vec3(0.42, 0.34, 0.27), rut * 0.9);
@@ -4344,7 +4358,7 @@ ${o}`))},i}var $d=`
       normal = normalize(normal + (viewMatrix * vec4(rip.x, 0.0, rip.y, 0.0)).xyz * gPud);
       // The rut's trough and crests, from the wet channel's slope.
       { vec2 g2 = vec2(dFdx(gRut), dFdy(gRut)); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx);
-        float det = dot(sx, R1); normal = normalize(abs(det) * normal + sign(det) * (g2.x * R1 + g2.y * R2) * 0.6 * (1.0 - gPud)); }
+        float det = dot(sx, R1); normal = normalize(abs(det) * normal + sign(det) * (g2.x * R1 + g2.y * R2) * 0.25 * (1.0 - gPud)); }
     }`,emissivemap_fragment:`{
       // Still water holds the sky: more of it the more grazing the view, and a hot glint where
       // it faces the low sun (the sun's own highlight comes from the light).
@@ -4367,14 +4381,14 @@ ${o}`))},i}var $d=`
           float toward = exp(-length(d) * 1.1);
           // Warm air between us and the far ground, thickest toward the sun.
           vec3 haze = uHaze;
-          c += haze * (0.01 + 0.07 * toward) * smoothstep(0.3, 1.0, vUv.y) * uTop;
+          c += haze * (0.005 + 0.05 * toward) * smoothstep(0.3, 1.0, vUv.y) * uTop;
           // The side of the frame toward the sun glows, as a lens does looking into low light.
           vec2 sd = normalize((uSun - 0.5) * vec2(uAspect, 1.0) + 1e-4);
           float side = clamp(dot((vUv - 0.5) * vec2(uAspect, 1.0), sd) * 1.4 + 0.15, 0.0, 1.0);
           // Shafts: the glow broken into rays fanning from the sun, through the haze.
           float ang = atan(d.y, d.x);
           float streak = 0.55 + 0.45 * sin(ang * 61.0 + sin(ang * 17.0) * 2.3) * sin(ang * 23.0 + 1.7);
-          c += haze * side * side * 0.11 * uTop * uRaysK * mix(1.0, streak * 1.5, 0.7);
+          c += haze * side * side * 0.07 * uTop * uRaysK * mix(1.0, streak * 1.5, 0.7);
           c += texture2D(tRays, vUv).rgb * haze * 2.4 * uRays * uRaysK;
           // Bloom: a soft halo round the brightest things (lanterns at night, glints by day).
           vec3 b = vec3(0.0);
@@ -4396,6 +4410,9 @@ ${o}`))},i}var $d=`
           c = mix(vec3(l), c, 0.8);
           // Split tone: warm light, cool shade, so the picture is not one flat orange.
           vec3 warm = mix(vec3(1.05, 0.99, 0.9), vec3(0.95, 0.98, 1.05), uNight);
+          // ...but light that is already cool (the far air, the sky) stays cool: warming it
+          // too would grey the aerial perspective into a muddy beige.
+          warm = mix(warm, vec3(0.97, 1.0, 1.06), clamp((c.b - c.r) * 8.0, 0.0, 1.0));
           c = pow(c, vec3(1.04)) * mix(vec3(0.86, 0.93, 1.14), warm, smoothstep(0.1, 0.5, l)) + vec3(0.012, 0.013, 0.018) * (1.0 - l);
           // A gentle S curve; the shade is lifted toward a cool sky blue-violet so detail in long
           // shadows stays readable rather than crushing to black.

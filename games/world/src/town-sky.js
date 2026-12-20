@@ -9,7 +9,7 @@ import * as THREE from "three";
 // Air between the eye and the land: near haze takes the fog colour (warm in low sun), far haze
 // greys and cools toward blue, as real distance does. Shared by every material through three's
 // fog chunk, and by the sky dome at the horizon so the land runs into the sky without a seam.
-const FAR_AIR = `vec3 farAir(vec3 f) { float l = dot(f, vec3(0.3, 0.59, 0.11)); return mix(f, vec3(l) * vec3(0.8, 0.92, 1.16) * 1.12, 0.85); }`;
+const FAR_AIR = `vec3 farAir(vec3 f) { float l = dot(f, vec3(0.3, 0.59, 0.11)); return mix(f, vec3(l) * vec3(0.7, 0.9, 1.32) * 1.15, 0.9); }`;
 THREE.ShaderChunk.fog_pars_fragment = THREE.ShaderChunk.fog_pars_fragment.replace("#ifdef USE_FOG", `#ifdef USE_FOG\n${FAR_AIR}`);
 THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   #ifdef FOG_EXP2
@@ -36,7 +36,7 @@ function skyDome() {
         vec3 d = normalize(vD);
         float y = d.y, s = max(dot(d, uSunDir), 0.0);
         vec3 hor = mix(uHorizon, farAir(uFogC), 0.6) * (0.85 + 0.3 * pow(s, 3.0));
-        vec3 col = mix(hor, uSky, smoothstep(0.01, 0.32, y));
+        vec3 col = mix(hor, uSky, smoothstep(0.015, 0.2, y));
         col = mix(col, farAir(uFogC), exp(-max(y, 0.0) * 22.0));
         col += mix(uHorizon, vec3(1.0), 0.3) * 0.22 * exp(-abs(y - 0.012) * 60.0) * (1.0 - uNightK);   // a bright band where land meets sky
         col += uSunC * (pow(s, 6.0) * 0.35 + pow(s, 64.0) * 0.8 + pow(s, 900.0) * 6.0) * (1.0 - uNightK * 0.8);

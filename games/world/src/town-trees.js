@@ -302,7 +302,11 @@ function impostorMaterial(atlasA, atlasN, N, boxes, U, depth) {
         .replace("#include <map_fragment>", `${sample}
           impN = texture2D(tImpN, impUV(vF01.xy)) * vWt.x + texture2D(tImpN, impUV(vF01.zw)) * vWt.y + texture2D(tImpN, impUV(vF2)) * vWt.z;
           diffuseColor.rgb = impA.rgb / max(impA.a, 1e-3) * mix(vec3(1.0), vTint * 1.4, impN.a);
-          diffuseColor.a = impA.a;`)
+          diffuseColor.a = impA.a;
+          // Trees on the plateau seen from far up: lift the crowns so the wood inside the wall
+          // reads as lit canopy, not a flat dark carpet (the wild wood below keeps its depth).
+          { vec3 wp = (inverse(viewMatrix) * vec4(-vViewPosition, 1.0)).xyz;
+            diffuseColor.rgb *= 1.0 + 0.55 * smoothstep(250.0, 1000.0, length(vViewPosition)) * smoothstep(-40.0, -10.0, wp.y); }`)
         .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
           { vec3 nl = normalize(impN.xyz * 2.0 - 1.0);
             normal = normalize((viewMatrix * vec4(vBasis * nl, 0.0)).xyz); nonPerturbedNormal = normal; }`)

@@ -500,7 +500,12 @@ function weathered(mat, noiseTex, { roof = false, tiles = 8, key, windows = fals
       diffuseColor.rgb *= mix(1.05, 0.78, smoothstep(0.48, 0.7, runR) * smoothstep(0.3, 0.6, n1 + n2 * 0.4));
       #endif
       float soot = smoothstep(0.7, 0.95, n1 * 0.6 + n2 * 0.5);
-      diffuseColor.rgb *= 1.0 - soot * 0.35;` : `
+      diffuseColor.rgb *= 1.0 - soot * 0.35;
+      // From far up the fine wear averages into a dull dark mass: lift and vary roofs with
+      // distance (per roof face), so streets of roofs still read from the whole-plateau view.
+      { float fd = smoothstep(220.0, 900.0, distance(vWorld, cameraPosition));
+        float fv = fract(sin(dot(floor(vWorld.xz / 7.0), vec2(41.3, 17.9))) * 4375.85);
+        diffuseColor.rgb *= 1.0 + fd * (0.35 + 0.3 * fv); }` : `
       diffuseColor.rgb *= mix(0.86, 1.08, n3);`}
       diffuseColor.rgb *= 1.0 - uWet * ${roof ? "0.3" : "0.18"};
     }`,
@@ -2770,6 +2775,8 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
       float rd = smoothstep(0.3, 0.62, m.r + (nS - 0.5) * 0.35 + (nM - 0.5) * 0.2);
       vec3 col = mix(yard, grass, g);
       col = mix(col, road, rd);
+      // Lanes read as pale threads through the town from far up.
+      col = mix(col, col * vec3(1.7, 1.6, 1.45), rd * smoothstep(160.0, 700.0, distance(vWorld, cameraPosition)));
       float wet = m.b + (nS - 0.5) * 0.18 + uWet * 0.15;
       float rut = smoothstep(0.12, 0.42, wet) * (0.55 + 0.45 * smoothstep(0.3, 0.6, nM));
       col = mix(col, col * vec3(0.42, 0.34, 0.27), rut * 0.9);
@@ -2839,7 +2846,7 @@ function buildGround(scene, { art, size, noiseTex, church, half, plots = [], hAt
       normal = normalize(normal + (viewMatrix * vec4(rip.x, 0.0, rip.y, 0.0)).xyz * gPud);
       // The rut's trough and crests, from the wet channel's slope.
       { vec2 g2 = vec2(dFdx(gRut), dFdy(gRut)); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx);
-        float det = dot(sx, R1); normal = normalize(abs(det) * normal + sign(det) * (g2.x * R1 + g2.y * R2) * 0.6 * (1.0 - gPud)); }
+        float det = dot(sx, R1); normal = normalize(abs(det) * normal + sign(det) * (g2.x * R1 + g2.y * R2) * 0.25 * (1.0 - gPud)); }
     }`,
     emissivemap_fragment: `{
       // Still water holds the sky: more of it the more grazing the view, and a hot glint where

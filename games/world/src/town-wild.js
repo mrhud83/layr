@@ -86,7 +86,7 @@ export function buildWild({ half, phone, noiseTex, U, floor = -150 }) {
         float bF = mix(texture2D(tNoise, mat2(0.8, 0.6, -0.6, 0.8) * w / 53.0).r, b, 1.0 - smoothstep(1.2, 5.0, px));
         bF = mix(bF, f3 * 0.5 + f1 * 0.3 + f2 * 0.2, far);
         float crowns = smoothstep(0.35, 0.7, bF * 0.75 + texture2D(tNoise, w / 6.3).r * 0.45 * (1.0 - smoothstep(0.6, 3.0, px)));
-        crowns = mix(crowns, 0.25 + 0.5 * smoothstep(0.3, 0.75, bF), far);
+        crowns = mix(crowns, 0.08 + 0.42 * smoothstep(0.3, 0.75, bF), far);
         vec3 forest = mix(vec3(0.03, 0.042, 0.025), vec3(0.105, 0.12, 0.055), crowns);
         forest = mix(forest, forest * vec3(1.25, 1.05, 0.8), smoothstep(0.55, 0.8, c) * 0.7);    // oak and beech stands, warmer
         forest = mix(forest, vec3(0.035, 0.05, 0.04), smoothstep(0.6, 0.85, a) * 0.6);           // pine, bluer and darker
@@ -117,7 +117,10 @@ export function buildWild({ half, phone, noiseTex, U, floor = -150 }) {
         hedge *= step(0.25, h21(floor(p / 23.0) + cell));                                            // gaps in the hedges
         crop = mix(crop, vec3(0.04, 0.055, 0.03), hedge * 0.9);
         // Wood or field, with a broken edge.
-        float wk = smoothstep(0.35, 0.65, vWood + (b - 0.5) * 0.5 + (a - 0.5) * 0.3);
+        // (The edge noise fades with distance as the mipmapped near terms used to, so the
+        // painted wood stays where the impostor trees stand.)
+        float aM = texture2D(tNoise, vec2(0.5), 16.0).r, bM = texture2D(tNoise, vec2(0.5), 16.0).g;   // what the near terms average to
+        float wk = smoothstep(0.35, 0.65, vWood + mix((b - 0.5) * 0.5 + (a - 0.5) * 0.3, (bM - 0.5) * 0.5 + (aM - 0.5) * 0.3 + (f3 - 0.5) * 0.12, far));
         vec3 col = mix(crop, forest, wk); gWk = wk;
         // Bare earth and scree where the ground is steep.
         col = mix(col, vec3(0.24, 0.22, 0.19) * (0.8 + 0.4 * a), smoothstep(0.78, 0.6, normalize(vN).y) * 0.7);
@@ -144,13 +147,13 @@ export function buildWild({ half, phone, noiseTex, U, floor = -150 }) {
   {
     const q = rng(55), n = phone ? 3000 : 9000;
     for (let i = 0; i < n * 4 && trees.length < n; i++) {
-      const a = q() * Math.PI * 2, r = R0 + 20 + Math.pow(q(), 1.8) * 1400, x = Math.cos(a) * r, y = Math.sin(a) * r;
+      const a = q() * Math.PI * 2, r = R0 + 20 + Math.pow(q(), 1.8) * 950, x = Math.cos(a) * r, y = Math.sin(a) * r;
       if (woodAt(x, y) < 0.55 + q() * 0.3) continue;
       trees.push([x, y, 7 + q() * 7]);
     }
     // A few field trees and hedgerow oaks in the open.
     for (let i = 0; i < (phone ? 120 : 360); i++) {
-      const a = q() * Math.PI * 2, r = R0 + 200 + q() * 1200, x = Math.cos(a) * r, y = Math.sin(a) * r;
+      const a = q() * Math.PI * 2, r = R0 + 200 + q() * 900, x = Math.cos(a) * r, y = Math.sin(a) * r;
       if (woodAt(x, y) > 0.3) continue;
       trees.push([x, y, 8 + q() * 6]);
     }
