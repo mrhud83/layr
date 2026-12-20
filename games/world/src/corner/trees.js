@@ -5,9 +5,10 @@
 //
 // Distance: the leaves are kept in a random order, and as a tree gets further away the shader
 // lets the last of them shrink away while the rest grow to keep the crown's cover, smoothly with
-// distance, so nothing pops. Three draws hold the first 1, 1/5 and 1/24 of the leaves; a tree moves
-// to the next one exactly where the leaves it leaves out have shrunk to nothing, so the switch is
-// invisible. The wood goes from fine to coarse over short dithered bands at the same places.
+// distance, so nothing pops. Five draws hold the first 1, 2/5, 1/5, 1/10 and 1/24 of the leaves; a
+// tree moves to the next one exactly where the leaves it leaves out have shrunk to nothing, so the
+// switch is invisible. The wood goes from fine to coarse over short dithered bands at the 1/5 and
+// 1/24 switches.
 // Only beyond about 120 m does a tree hand over (over a 20 m band) to an impostor: the tree
 // photographed from 64 directions over the upper half sphere, colour, bent normal, inner shade and
 // depth per pixel, the three nearest pictures reprojected along the eye ray by their depth and
@@ -32,8 +33,9 @@ export const KINDS = {
 };
 const kindOf = (k) => KINDS[k]?.as || k;
 
-// the share of a tree's leaves each leaf draw holds (the leaves are in random order)
-const LEAF_LEVELS = [1, 1 / 5, 1 / 24];
+// the share of a tree's leaves each leaf draw holds (the leaves are in random order; the steps are
+// close so no draw holds much more than the leaves still alive in it)
+const LEAF_LEVELS = [1, 0.4, 0.2, 0.1, 1 / 24];
 
 // (leaf pictures as glTF has them, v down from the top: the leaf rectangles are in those terms)
 function loadTex(url, srgb = true, flipY = true) {
@@ -391,17 +393,20 @@ function impostorMaterial(imp, U, F, depth) {
 /// the least share; the impostor across [I0, I1] metres. ?treeimp=a,b moves the impostor band
 /// (for checks).
 function tuning(phone) {
-  const D0 = phone ? 4.0 : 4.5, E = 1.6, FMIN = LEAF_LEVELS[2];
+  const D0 = phone ? 4.0 : 4.5, E = 1.6, FMIN = LEAF_LEVELS[LEAF_LEVELS.length - 1];
   const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("treeimp") : null;
   const [I0, I1] = q ? q.split(",").map(Number) : [118, 138];
-  return { D0, E, FMIN, I0, I1, s01: D0 * Math.pow(LEAF_LEVELS[1], -1 / E), s12: D0 * Math.pow(FMIN, -1 / E) };
+  // where each leaf draw hands on to the next (in units of the tree's size factor), and where the
+  // wood steps: at a fifth of the leaves and at the fewest
+  const sl = LEAF_LEVELS.slice(1).map((f) => D0 * Math.pow(f, -1 / E));
+  return { D0, E, FMIN, I0, I1, sl, s01: D0 * Math.pow(0.2, -1 / E), s12: D0 * Math.pow(FMIN, -1 / E) };
 }
 
 /// Trees at the given spots: [{ x, y, z, h, kind, rot }] in the corner's frame (x east, y north,
 /// z up). Returns { group, update(camera) } — update moves each tree to the right detail level
 /// and leaves out the ones outside the view.
 export function buildTrees(assets, list, U, { phone = false, renderer } = {}) {
-  const T = tuning(phone), { s01, s12, I0, I1 } = T;
+  const T = tuning(phone), { sl, s01, s12, I0, I1 } = T;
   const eye = { value: new THREE.Vector3() };
   const group = new THREE.Group(); group.name = "trees";
   const byKind = {};
@@ -420,7 +425,7 @@ export function buildTrees(assets, list, U, { phone = false, renderer } = {}) {
       if (depthMat) im.customDepthMaterial = depthMat;
       group.add(im); return im;
     };
-    // the leaves: one material for the three draws (only the last reaches the impostor band)
+    // the leaves: one material for all the draws (only the last reaches the impostor band)
     const fl = FF([0, 0, ...far], [0, 0, 1, 1]);
     const leafM = frondMaterial(a.tex, U, fl, K.tint), leafD = frondMaterial(a.tex, U, fl, K.tint, true);
     const L = a.leaves.map((g) => inst(g, leafM, leafD));
@@ -434,7 +439,7 @@ export function buildTrees(assets, list, U, { phone = false, renderer } = {}) {
     const fs = { ...FF([0, 0, ...far], [0, 0, 1, 1]), uKeep: { value: new THREE.Vector3(0, T.FMIN, T.E) } };
     // (the shadow pass takes map, alpha test and side from the picture's material)
     const ghost = (leaf) => new THREE.MeshBasicMaterial(leaf ? { map: a.tex.leaf, alphaTest: 0.5, side: THREE.DoubleSide, colorWrite: false, depthWrite: false } : { colorWrite: false, depthWrite: false });
-    const SH = [inst(a.leaves[2], ghost(true), frondMaterial(a.tex, U, fs, K.tint, true)), ...a.wood[2].map((g) => inst(g, ghost(false), scanBark(null, null, fs, true)))];
+    const SH = [inst(a.leaves[a.leaves.length - 1], ghost(true), frondMaterial(a.tex, U, fs, K.tint, true)), ...a.wood[2].map((g) => inst(g, ghost(false), scanBark(null, null, fs, true)))];
     const fi = FF([I0, I1, 0, 0], [1, 1, 0, 0]);
     const IMP = imp ? inst(quad, impostorMaterial(imp, U, fi, false), impostorMaterial(imp, U, fi, true)) : null;
     const mats4 = items.map((t, i) => {
@@ -469,7 +474,7 @@ export function buildTrees(assets, list, U, { phone = false, renderer } = {}) {
     lastM.copy(pm); fr.setFromProjectionMatrix(pm);
     camera.getWorldPosition(cam); eye.value.copy(cam); triangles = 0; tally.drawn = tally.inView = tally.missing = tally.switches = 0; tally.levels = [0, 0, 0, 0]; tally.all = [0, 0, 0, 0, 0];
     for (const s of sets) {
-      const nL = [0, 0, 0], nW = [0, 0, 0]; let nI = 0, nS = 0;
+      const nL = LEAF_LEVELS.map(() => 0), nW = [0, 0, 0]; let nI = 0, nS = 0;
       const kh = KINDS[s.kind].h;
       s.items.forEach((t, i) => {
         // the sphere takes in the tree's shadow too, so a tree just out of the picture still casts
@@ -484,8 +489,9 @@ export function buildTrees(assets, list, U, { phone = false, renderer } = {}) {
         const put = (ims, n, l) => { for (const im of ims) im.setMatrixAt(n[l], M); n[l]++; };
         // (further than 45 m such a tree's shadow comes from its impostor)
         if (!vis) { if (s.IMP && d > 45) { s.IMP.setMatrixAt(nI++, M); tally.all[3]++; } else { for (const im of s.SH) im.setMatrixAt(nS, M); nS++; tally.all[4]++; } s.last[i] = -1; return; }
-        const lv = d < s01 * k ? 0 : d < s12 * k ? 1 : 2;
-        if (!s.IMP || d < I1) put([s.L[lv]], nL, lv);
+        let ll = 0; while (ll < sl.length && d >= sl[ll] * k) ll++;
+        const lv = d < s01 * k ? 0 : d < s12 * k ? 1 : 2;   // (the wood's step, and the tally's)
+        if (!s.IMP || d < I1) put([s.L[ll]], nL, ll);
         if (d < s01 * k * 1.04) put(s.W[0], nW, 0);
         if (d > s01 * k * 0.96 && d < s12 * k * 1.04) put(s.W[1], nW, 1);
         if (d > s12 * k * 0.96 && (!s.IMP || d < I1)) put(s.W[2], nW, 2);
