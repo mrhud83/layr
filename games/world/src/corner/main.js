@@ -92,7 +92,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
       A.uSunW.value.copy(sunDir);
       A.uSunC.value.copy(sun.color).multiplyScalar(0.55 + 0.6 * low);
       A.uFogC.value.setRGB(0.36, 0.42, 0.52).lerp(new THREE.Color(0.62, 0.55, 0.5), 0.35 * low).multiplyScalar(0.8 + 0.5 * (1 - low));
-      A.uFogD.value = (0.0014 + 0.0016 * low) * +(q.get("fogk") || 1);
+      A.uFogD.value = (0.0011 + 0.0013 * low) * +(q.get("fogk") || 1);
       A.uFogH.value = 22 + 18 * (1 - low);
       A.uMist.value = THREE.MathUtils.smoothstep(18 - el, 0, 12) * +(q.get("mist") || 1);
       skyFog.copy(A.uFogC.value);
