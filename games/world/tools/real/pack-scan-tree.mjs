@@ -8,7 +8,8 @@
 //
 // - Wood: trunk and branches kept as scanned, simplified to a few thousand triangles; twigs that
 //   leaves would hide anyway are left out. Written to <name>-wood.glb (meshes "trunk", "branch",
-//   and "trunk1", "branch1": a sixth as many triangles for the middle distance).
+//   and "trunk1", "branch1": a sixth as many triangles for the middle distance; "trunk2",
+//   "branch2": a thirtieth, only the big limbs, for the far trees).
 // - Leaves: every leaf (a connected piece of the leaf mesh) is fitted with the flat quad that best
 //   maps its own picture onto it (a least-squares affine map from texture space to space), so a
 //   quad stands exactly where the real leaf stands, at its real size and turn, showing that leaf.
@@ -20,6 +21,9 @@
 //     uint16 x4 uv rect (u0 v0 u1 v1, / 65535), uint8 shade, uint8 sway, int8 x3 bent normal, pad
 // - Pictures: leaf colour with coverage in alpha, leaf/bark surface directions, bark colour, as WebP.
 // - <name>-crown.json: crown centre/radii, height, leaf count.
+// SPRAY=<texture dir of another scan> (with SPRAY_GROW, default 1.15): each kept leaf shows one
+// of eight broad-leaf sprays made from that scan's single leaves (leaf-spray.mjs) instead of its
+// own picture, its quad set to the spray's proportions at the same area (times SPRAY_GROW).
 import { NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS } from "@gltf-transform/extensions";
 import sharp from "sharp";
@@ -105,6 +109,18 @@ for (const l of keep) {
   l.shade = Math.min(1, vis / wsum * 1.6); l.bn = bn.map((x) => x / bl);
   l.sway = Math.min(1, Math.hypot(l.C[0] - cx, l.C[2] - cz) / rxz);
 }
+let spray = null;
+if (process.env.SPRAY) {
+  spray = await (await import("./leaf-spray.mjs")).makeSprays(process.env.SPRAY);
+  let s2 = 4242; const r2 = () => { s2 = (s2 * 1664525 + 1013904223) >>> 0; return s2 / 4294967296; };
+  const g = +(process.env.SPRAY_GROW || 1.15);
+  for (const l of keep) {
+    const lu = Math.hypot(...l.U), lv = Math.hypot(...l.V), f = Math.sqrt(spray.aspect * lv / lu);
+    l.U = l.U.map((x) => x * f * g); l.V = l.V.map((x) => x / f * g);
+    const r = spray.rects[Math.floor(r2() * spray.rects.length)];
+    l.uv = r2() < 0.5 ? [...r] : [r[2], r[1], r[0], r[3]];   // half of them the other way along the twig
+  }
+}
 const buf = Buffer.alloc(keep.length * 32);
 const i16 = (v, s) => Math.max(-32767, Math.min(32767, Math.round(v * s)));
 keep.forEach((l, i) => {
@@ -136,30 +152,38 @@ function simplify(p, target, minLen) {
 }
 // near wood, and a far one (a sixth of the triangles, only the bigger limbs) for the middle distance
 const wood = { trunk: simplify(prims.trunk, Math.round(woodTris * 0.44), 0), branch: simplify(prims.branch, Math.round(woodTris * 0.56), hi[1] * 0.06),
-  trunk1: simplify(prims.trunk, Math.round(woodTris * 0.09), 0), branch1: simplify(prims.branch, Math.round(woodTris * 0.08), hi[1] * 0.14) };
+  trunk1: simplify(prims.trunk, Math.round(woodTris * 0.09), 0), branch1: simplify(prims.branch, Math.round(woodTris * 0.08), hi[1] * 0.14),
+  trunk2: simplify(prims.trunk, Math.round(woodTris * 0.02), 0), branch2: simplify(prims.branch, Math.round(woodTris * 0.015), hi[1] * 0.2) };
 const od = new (await import("@gltf-transform/core")).Document();
 const ob = od.createBuffer(), sc = od.createScene();
 for (const [k, w] of Object.entries(wood)) {
+  if (!w.I.length) continue;   // (a far level may keep no branch at all)
   const pr = od.createPrimitive()
     .setAttribute("POSITION", od.createAccessor().setType("VEC3").setArray(new Float32Array(w.P)).setBuffer(ob))
     .setAttribute("NORMAL", od.createAccessor().setType("VEC3").setArray(new Float32Array(w.NN)).setBuffer(ob))
     .setAttribute("TEXCOORD_0", od.createAccessor().setType("VEC2").setArray(new Float32Array(w.UV)).setBuffer(ob))
     .setIndices(od.createAccessor().setType("SCALAR").setArray(new Uint32Array(w.I)).setBuffer(ob))
-    .setMaterial(od.createMaterial(k.replace(/1$/, "")));
+    .setMaterial(od.createMaterial(k.replace(/[12]$/, "")));
   sc.addChild(od.createNode(k).setMesh(od.createMesh(k).addPrimitive(pr)));
 }
 // kept as plain floats: the page bends nothing, and fifteen thousand triangles stay small
 await io.write(path.join(out, `${name}-wood.glb`), od);
 
 // ---------------- pictures ----------------
+if (spray) {
+  await sharp(spray.rgba, { raw: { width: spray.S, height: spray.S, channels: 4 } }).webp({ quality: 86, alphaQuality: 92 }).toFile(path.join(out, `${name}-leaf.webp`));
+  await sharp(spray.nrm, { raw: { width: spray.S, height: spray.S, channels: 3 } }).resize(512, 512).webp({ quality: 85 }).toFile(path.join(out, `${name}-leaf-n.webp`));
+}
 const leafRGB = sharp(Buffer.from(texOf(prims.leaves, "getBaseColorTexture")));
 const alphaFile = src.replace(/[^/]+$/, `textures/${path.basename(src).replace(/_1k\.gltf$/, "")}_leaves_alpha_1k.jpg`);
 const alpha = fs.existsSync(alphaFile) ? await sharp(alphaFile).greyscale().resize(1024, 1024).raw().toBuffer() : null;
 const rgb = await leafRGB.resize(1024, 1024).removeAlpha().raw().toBuffer();
 const rgba = Buffer.alloc(1024 * 1024 * 4);
 for (let i = 0; i < 1024 * 1024; i++) { rgba[i * 4] = rgb[i * 3]; rgba[i * 4 + 1] = rgb[i * 3 + 1]; rgba[i * 4 + 2] = rgb[i * 3 + 2]; rgba[i * 4 + 3] = alpha ? alpha[i] : 255; }
-await sharp(rgba, { raw: { width: 1024, height: 1024, channels: 4 } }).webp({ quality: 86, alphaQuality: 92 }).toFile(path.join(out, `${name}-leaf.webp`));
-await sharp(Buffer.from(texOf(prims.leaves, "getNormalTexture"))).resize(512, 512).webp({ quality: 85 }).toFile(path.join(out, `${name}-leaf-n.webp`));
+if (!spray) {
+  await sharp(rgba, { raw: { width: 1024, height: 1024, channels: 4 } }).webp({ quality: 86, alphaQuality: 92 }).toFile(path.join(out, `${name}-leaf.webp`));
+  await sharp(Buffer.from(texOf(prims.leaves, "getNormalTexture"))).resize(512, 512).webp({ quality: 85 }).toFile(path.join(out, `${name}-leaf-n.webp`));
+}
 if (barkDir) {
   // bark colour with its own crevice shade (ambient occlusion) worked in, and its surface directions
   const S = 1024, d = await sharp(path.join(barkDir, "diff.jpg")).resize(S, S).removeAlpha().raw().toBuffer(), ao = await sharp(path.join(barkDir, "arm.jpg")).resize(S, S).removeAlpha().raw().toBuffer();

@@ -30,7 +30,8 @@ Scanned and photographed assets used by the street-corner mode (`town.html?corne
 
 | Files | Asset | Authors | Source | Licence |
 | --- | --- | --- | --- | --- |
-| `real/trees/shade-*` except the bark (the big village shade trees: wood simplified, a third of the leaves kept) | Jacaranda Tree | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/jacaranda_tree | CC0 1.0 |
+| `real/trees/shade-*` except the bark and the leaf pictures (the big village shade trees: the branch form and leaf placement; wood simplified, a third of the leaves kept) | Jacaranda Tree | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/jacaranda_tree | CC0 1.0 |
+| `real/trees/shade-leaf.webp`, `shade-leaf-n.webp` (broadleaf sprays painted by `tools/real/leaf-spray.mjs` from single scanned leaves, worn on the shade trees in place of the jacaranda's ferny fronds) | Island Tree 01 | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/island_tree_01 | CC0 1.0 |
 | `real/trees/orchard-*` (gnarled orchard tree) | Island Tree 01 | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/island_tree_01 | CC0 1.0 |
 | `real/trees/young-*` (young broadleaf) | Tree Small 02 | Rico Cilliers | https://polyhaven.com/a/tree_small_02 | CC0 1.0 |
 | `real/trees/shade-bark*` (bark wrapped on every tree's wood by projection) | Bark Brown 02 | Rob Tuytel | https://polyhaven.com/a/bark_brown_02 | CC0 1.0 |

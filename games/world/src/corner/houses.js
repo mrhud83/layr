@@ -537,17 +537,26 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   // contact shadows: a soft dark patch on the ground under everything that stands on it
   const blobs = [];
   const blob = (x, y, rx, ry = rx, ang = 0, k = 0.75) => blobs.push([x, y, rx, ry, ang, k, Mesh.cu]);
-  /// a round log (eight-sided) or split billet (five-sided): barked body and pale sawn end grain at both ends
+  /// a round log (eight-sided) or split billet (five-sided): grey-brown barked body, and at both
+  /// ends the sawn face, on round logs in rings: a dark bark rim, pale sapwood, a warmer heart (the
+  /// plank picture is dark, so the tints lift it to the colour of cut timber)
   function log(C, ax, r, len, k) {
     const n = r < 0.1 ? 5 : 8, ref = Math.abs(ax[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], uq = nrm(crs(ax, ref)), wq = crs(ax, uq), t0 = hash(k) * 2;
-    const bark = [0.62 + 0.14 * hash(k * 1.3), 0.5 + 0.1 * hash(k * 1.3), 0.38 + 0.06 * hash(k * 2.1), 0.7], cap = [0.98, 0.82, 0.6, 0.35 + 0.3 * hash(k * 3.1)];
+    const g = 0.9 + 0.25 * hash(k * 1.3), bark = [1.3 * g, 1.18 * g, 1.02 * g, 0.75];
+    const rim = [0.85, 0.7, 0.55, 0.9], sap = [2.3 + 0.3 * hash(k * 3.1), 1.95 + 0.2 * hash(k * 3.1), 1.45, 0.3], heart = [1.9, 1.45, 1.0, 0.4];
     const rr = (i) => { const t = t0 + (i / n) * 6.2832, c = Math.cos(t), sn = Math.sin(t); return [uq[0] * c + wq[0] * sn, uq[1] * c + wq[1] * sn, uq[2] * c + wq[2] * sn]; };
-    const at = (e, d) => [C[0] + ax[0] * e * len / 2 + d[0] * r, C[1] + ax[1] * e * len / 2 + d[1] * r, C[2] + ax[2] * e * len / 2 + d[2] * r];
+    const at = (e, d, f = 1) => [C[0] + ax[0] * e * len / 2 + d[0] * r * f, C[1] + ax[1] * e * len / 2 + d[1] * r * f, C[2] + ax[2] * e * len / 2 + d[2] * r * f];
+    const cu = (d, f) => [0.5 + d[0] * 0.01 * f, 0.5 + d[1] * 0.01 * f];   // (the end grain from one small patch of the picture: no plank seams)
     for (let i = 0; i < n; i++) {
       const d0 = rr(i), d1 = rr(i + 1), dm = rr(i + 0.5);
       M.oak.oquad(at(-1, d0), at(-1, d1), at(1, d1), at(1, d0), dm, [[i / n, 0], [(i + 1) / n, 0], [(i + 1) / n, len / 1.2], [i / n, len / 1.2]], bark);
-      for (const e of [-1, 1]) { const cc = [C[0] + ax[0] * e * len / 2, C[1] + ax[1] * e * len / 2, C[2] + ax[2] * e * len / 2];
-        M.oak.tri(cc, at(e, d0), at(e, d1), [ax[0] * e, ax[1] * e, ax[2] * e], [[0.5, 0.5], [0.5 + d0[0] * 0.08, 0.5 + d0[1] * 0.08], [0.5 + d1[0] * 0.08, 0.5 + d1[1] * 0.08]], cap); }
+      for (const e of [-1, 1]) {
+        const cc = [C[0] + ax[0] * e * len / 2, C[1] + ax[1] * e * len / 2, C[2] + ax[2] * e * len / 2], N = [ax[0] * e, ax[1] * e, ax[2] * e];
+        if (n === 5) { M.oak.tri(cc, at(e, d0), at(e, d1), N, [[0.5, 0.5], cu(d0, 1), cu(d1, 1)], sap); continue; }   // (billets are many and small: one pale face)
+        M.oak.oquad(at(e, d0), at(e, d1), at(e, d1, 0.84), at(e, d0, 0.84), N, [cu(d0, 1), cu(d1, 1), cu(d1, 0.84), cu(d0, 0.84)], rim);
+        M.oak.oquad(at(e, d0, 0.84), at(e, d1, 0.84), at(e, d1, 0.32), at(e, d0, 0.32), N, [cu(d0, 0.84), cu(d1, 0.84), cu(d1, 0.32), cu(d0, 0.32)], sap);
+        M.oak.tri(cc, at(e, d0, 0.32), at(e, d1, 0.32), N, [[0.5, 0.5], cu(d0, 0.32), cu(d1, 0.32)], heart);
+      }
     }
   }
   /// a fence along plan points A->B: pales (dense) or posts and two rails
@@ -648,22 +657,6 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     }
     M.oak.obox([Q[0], Q[1], z + r], sc(X, 0.86), [ey[0] * 0.04, ey[1] * 0.04, 0], [0, 0, 0.04], 1.2, c);                                  // axle
   }
-  // a well where the lanes open out: a stone ring, posts, a roof
-  {
-    let best = null;
-    for (let y = -40; y <= 40; y += 4) for (let x = -40; x <= 40; x += 4) if (free(x, y, 2.5) && onRoad(x, y, 4.5) && (!best || Math.hypot(x, y) < Math.hypot(...best))) best = [x, y];
-    if (best) {
-      const [wx, wy] = best, z = hAt(wx, wy), ex = [1, 0], ey = [0, 1];
-      for (let a = 0; a < 10; a++) { const t = (a / 10) * Math.PI * 2, e2 = [Math.cos(t), Math.sin(t)];
-        M.stone.box(wx + e2[0] * 0.75, wy + e2[1] * 0.75, z + 0.4, 0.16, 0.26, 0.42, e2, [-e2[1], e2[0]], 1.5, [0.85, 0.82, 0.78, 0.7]); }
-      M.glass.box(wx, wy, z + 0.3, 0.6, 0.6, 0.01, ex, ey, 1, [1, 1, 1, 1]);
-      for (const sd of [-1, 1]) M.oak.box(wx + sd * 0.85, wy, z + 1.2, 0.07, 0.07, 1.2, ex, ey, 1.2, oakC(5));
-      M.oak.box(wx, wy, z + 1.75, 0.95, 0.05, 0.05, ex, ey, 1.2, oakC(6));
-      for (const sd of [-1, 1]) qa(M.clay, [wx - 1.1, wy, z + 2.55], [wx + 1.1, wy, z + 2.55], [wx + 1.1, wy + sd * 0.85, z + 2.0], [wx - 1.1, wy + sd * 0.85, z + 2.0], [0, sd, 1], [0.8, 0.7, 0.62, 0.7], 4.0);
-      wellAt = best;
-    }
-  }
-
   // ---- the frontage: the open ground between the house fronts and the road is a working lane,
   // trodden to mud (ground.js draws it from `fronts`), with plank walks to the doors and the clutter
   // of daily work: benches and ladders against the walls, woodpiles, carts with their load, a
@@ -675,6 +668,57 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   const take = (x, y, r) => taken.push([x, y, r]);
   const prop = (k, x, y, rot, sc = 1, z = null) => { if (z === null && !clear(x, y, 0.4 * sc)) return false; if (z === null) take(x, y, 0.4 * sc); propSpots.push({ k, x, y, z, rot, s: sc }); if (z === null) blob(x, y, 0.42 * sc); return true; };
   const stoneC = (k) => [0.72 + 0.2 * hash(k), 0.7 + 0.18 * hash(k), 0.66 + 0.16 * hash(k), 0.9];
+  // a well where the lanes open out: a stone ring with a cap course, two posts, a windlass with
+  // its rope down the shaft and a bucket on the rim, under a pitched roof of split shingles
+  // (rows lapping, each shingle its own width, tilt and weathering) on a ridge beam and rafters
+  {
+    let best = null;
+    for (let y = -40; y <= 40; y += 4) for (let x = -40; x <= 40; x += 4) if (clear(x, y, 2.5) && onRoad(x, y, 4.5) && (!best || Math.hypot(x, y) < Math.hypot(...best))) best = [x, y];
+    if (best) {
+      const [wx, wy] = best, z = hAt(wx, wy), ex = [1, 0], ey = [0, 1];
+      take(wx, wy, 2.2); blob(wx, wy, 1.5, 1.5, 0, 0.8);
+      for (let a = 0; a < 10; a++) {
+        const t = (a / 10) * Math.PI * 2, e2 = [Math.cos(t), Math.sin(t)], c = stoneC(a + 40);
+        M.stone.box(wx + e2[0] * 0.75, wy + e2[1] * 0.75, z + 0.38, 0.16, 0.26, 0.44, e2, [-e2[1], e2[0]], 1.5, [c[0] * 0.95, c[1] * 0.92, c[2] * 0.9, 0.7]);
+        M.stone.box(wx + e2[0] * 0.76, wy + e2[1] * 0.76, z + 0.86, 0.2, 0.25, 0.05, e2, [-e2[1], e2[0]], 1.0, [c[0] * 1.08, c[1] * 1.06, c[2] * 1.04, 0.5]);   // cap stones
+      }
+      M.glass.box(wx, wy, z + 0.3, 0.6, 0.6, 0.01, ex, ey, 1, [1, 1, 1, 1]);
+      const zr = z + 2.6, ze = z + 2.02, half = 0.92, L = 1.2, wood = oakC(5);
+      for (const sd of [-1, 1]) M.oak.box(wx + sd * 0.86, wy, z + (zr - 0.1 - z) / 2, 0.075, 0.075, (zr - 0.1 - z) / 2, ex, ey, 1.2, wood);   // posts
+      // the windlass: a round roller between the posts, a crank, the rope wound on it and down the shaft
+      log([wx, wy, z + 1.3], [1, 0, 0], 0.085, 1.62, 77);
+      M.oak.obox([wx + 0.97, wy, z + 1.3], [0.025, 0, 0], [0, 0.025, 0], [0, 0, 0.025], 1.2, wood);
+      M.oak.obox([wx + 0.99, wy, z + 1.18], [0.02, 0, 0], [0, 0.02, 0], [0, 0, 0.12], 1.2, wood);
+      M.oak.obox([wx + 1.06, wy, z + 1.06], [0.08, 0, 0], [0, 0.018, 0], [0, 0, 0.018], 1.2, wood);
+      for (const r45 of [0, 0.7071]) M.thatch.obox([wx + 0.1, wy, z + 1.3], [0.12, 0, 0], [0, 0.098 * (r45 || 1), 0.098 * r45], [0, -0.098 * r45, 0.098 * (r45 || 1)], 0.3, [0.7, 0.6, 0.45, 0.8]);   // the rope wound on
+      M.thatch.obox([wx + 0.1, wy - 0.095, z + 0.95], [0.012, 0, 0], [0, 0.012, 0], [0, 0, 0.35], 0.3, [0.7, 0.6, 0.45, 0.8]);
+      prop("bucket", wx + 0.42, wy + 0.62, 1.3, 0.85, z + 0.9);
+      // ridge beam, and a pair of rafters over each post
+      M.oak.box(wx, wy, zr - 0.07, L + 0.05, 0.05, 0.07, ex, ey, 1.2, wood);
+      const sl = Math.hypot(half, zr - ze), dz = (zr - ze) / sl, dy = half / sl;   // down the slope: (0, sd*dy, -dz)
+      for (const sd of [-1, 1]) {
+        for (const px of [-0.86, 0.86]) M.oak.obox([wx + px, wy + sd * half / 2, (zr + ze) / 2 - 0.1], [0.035, 0, 0], [0, sd * dy * sl / 2, -dz * sl / 2], [0, sd * dz * 0.045, dy * 0.045], 1.2, wood);
+        // the shingles: rows from the eave up, each lapping the one below, butts lifted a little
+        const N = [0, sd * dz, dy], rows = 6, over = 0.1, step = (sl + over) / rows;
+        for (let j = 0; j < rows; j++) {
+          const t = sl + over - (j + 0.5) * step - step * 0.35;   // distance down the slope from the ridge to the row's middle
+          let x = -L - 0.04 + (j % 2) * 0.09;
+          for (let q = 0; x < L + 0.04; q++) {
+            const k = j * 31 + q * 7 + (sd > 0 ? 500 : 0), w = 0.15 + 0.09 * hash(k * 1.7), xm = Math.min(x + w, L + 0.04);
+            const lift = 0.02 + 0.006 * hash(k * 2.3), tilt = 0.07 + 0.03 * hash(k * 3.1);   // butt raised: the shingle steeper than the roof
+            const Yd = [0, sd * dy * Math.cos(tilt) + N[1] * Math.sin(tilt), -dz * Math.cos(tilt) + N[2] * Math.sin(tilt)];
+            const len = step * 0.95 + 0.12, C = [wx + (x + xm) / 2, wy + sd * dy * t + N[1] * lift, zr - dz * t + N[2] * lift];
+            const g = 0.88 + 0.25 * hash(k * 4.9), col = [0.92 * g, 0.84 * g, 0.72 * g, 0.75 + 0.25 * hash(k)];
+            M.oak.obox(C, [(xm - x) / 2 - 0.006, 0, 0], Yd.map((v) => v * len / 2), N.map((v) => v * 0.011), 0.45, col);
+            x = xm;
+          }
+        }
+      }
+      // barge boards along the gable edges
+      for (const sd of [-1, 1]) for (const px of [-L - 0.06, L + 0.06]) M.oak.obox([wx + px, wy + sd * (half + 0.05) / 2, (zr + ze) / 2 + 0.01], [0.02, 0, 0], [0, sd * dy * (sl + 0.1) / 2, -dz * (sl + 0.1) / 2], [0, sd * dz * 0.06, dy * 0.06], 1.2, wood);
+      wellAt = best;
+    }
+  }
   /// a ladder leaning on a wall: foot at F, against the wall along -n, rising to height h
   function ladder(F, n, e, h, k) {
     const z0 = hAt(...F), lean = h * 0.28, c = oakC(k + 2), L = Math.hypot(h, lean);
@@ -712,10 +756,17 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     prop("basket", P[0] + e[0] * 0.35 + n[0] * 0.1, P[1] + e[1] * 0.35 + n[1] * 0.1, hash(k + 1) * 6, 0.75, z + 0.85);
     prop("crate", P[0] + e[0] * 1.6, P[1] + e[1] * 1.6, hash(k + 2) * 6, 0.9);
   }
+  /// a hessian sack: an eight-sided slumped body (two boxes turned an eighth to each other), lying
+  /// (tip) or standing with its tied neck
   function sack(P, e, n, z, k, tip = 0) {
-    const c = [0.78 + 0.1 * hash(k), 0.7 + 0.08 * hash(k), 0.56, 0.8];
-    if (tip) M.thatch.obox([P[0], P[1], z + 0.17], [e[0] * 0.38, e[1] * 0.38, 0], [n[0] * 0.24, n[1] * 0.24, 0], [0, 0, 0.17], 0.8, c);
-    else { M.thatch.obox([P[0], P[1], z + 0.3], [e[0] * 0.2, e[1] * 0.2, 0], [n[0] * 0.17, n[1] * 0.17, 0], [0, 0, 0.3], 0.8, c); M.thatch.obox([P[0], P[1], z + 0.64], [e[0] * 0.12, e[1] * 0.12, 0], [n[0] * 0.1, n[1] * 0.1, 0], [0, 0, 0.06], 0.8, c); }
+    const c = [0.78 + 0.1 * hash(k), 0.7 + 0.08 * hash(k), 0.56, 0.8], s2 = 0.7071;
+    if (tip) for (const r of [0, 1]) { const a = r ? s2 : 1, b = r ? s2 : 0;
+      M.thatch.obox([P[0], P[1], z + 0.13], [e[0] * (0.36 - 0.05 * r), e[1] * (0.36 - 0.05 * r), 0], [n[0] * 0.21 * a, n[1] * 0.21 * a, 0.13 * b], [-n[0] * 0.21 * b, -n[1] * 0.21 * b, 0.13 * a], 0.8, c); }
+    else {
+      for (const r of [0, 1]) { const a = r ? s2 : 1, b = r ? s2 : 0;
+        M.thatch.obox([P[0], P[1], z + 0.29], [e[0] * 0.19 * a + n[0] * 0.19 * b, e[1] * 0.19 * a + n[1] * 0.19 * b, 0], [-e[0] * 0.16 * b + n[0] * 0.16 * a, -e[1] * 0.16 * b + n[1] * 0.16 * a, 0], [0, 0, 0.29 - 0.03 * r], 0.8, c); }
+      M.thatch.obox([P[0], P[1], z + 0.64], [e[0] * 0.07, e[1] * 0.07, 0], [n[0] * 0.06, n[1] * 0.06, 0], [0, 0, 0.07], 0.8, c);
+    }
   }
   function heap(P, r, k, mat = M.thatch, col = [0.92, 0.8, 0.55, 0.6]) {
     // a low slumped dome: a foot ring, a shoulder ring and a lumpy crown, not a cone
@@ -732,6 +783,46 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       ta(mat, ring[a], ring[b], sh[b], [o[0], o[1], 0.45], col, 1.2); ta(mat, ring[a], sh[b], sh[a], [o[0], o[1], 0.45], col, 1.2);
       ta(mat, sh[a], sh[b], top, [o[0] * 0.5, o[1] * 0.5, 1.0], col, 1.2);
     }
+  }
+  /// a stack of sawn planks drying: three bearers on the ground, layers of boards side by side with
+  /// thin stickers between the layers so air gets through, the boards fresh and pale, a little
+  /// uneven in length; a soft dark patch under it
+  function plankStack(P, ax, k) {
+    const q = [-ax[1], ax[0]], z0 = Math.min(hAt(...P), hAt(P[0] + ax[0] * 1.4, P[1] + ax[1] * 1.4), hAt(P[0] - ax[0] * 1.4, P[1] - ax[1] * 1.4));
+    const layers = 3 + Math.floor(hash(k) * 3), nb = 4 + Math.floor(hash(k * 2.1) * 2), bw = 0.11, half = 1.3 + hash(k * 3.3) * 0.3;
+    blob(P[0], P[1], half + 0.35, nb * bw * 0.5 + 0.35, Math.atan2(ax[1], ax[0]), 0.85);
+    const bear = oakC(k + 1).map((v, i) => (i < 3 ? v * 0.95 : v));
+    for (const s of [-0.85, 0, 0.85]) M.oak.box(P[0] + ax[0] * s * half, P[1] + ax[1] * s * half, z0 + 0.04, 0.05, nb * bw * 0.5 + 0.08, 0.06, ax, q, 1.2, bear);
+    let z = z0 + 0.1;
+    for (let l = 0; l < layers; l++) {
+      for (let b = 0; b < nb; b++) {
+        const kk = k * 13 + l * 7 + b, len = half - hash(kk * 1.9) * 0.15, off = (hash(kk * 2.7) - 0.5) * 0.08, g2 = 0.92 + 0.2 * hash(kk * 3.7);
+        const c = [1.75 * g2, 1.5 * g2, 1.15 * g2, 0.3 + 0.3 * hash(kk)];
+        M.oak.box(P[0] + q[0] * (b - (nb - 1) / 2) * (bw + 0.012) + ax[0] * off, P[1] + q[1] * (b - (nb - 1) / 2) * (bw + 0.012) + ax[1] * off, z + 0.02, len, bw / 2, 0.02, ax, q, 0.9, c);
+      }
+      z += 0.04;
+      if (l < layers - 1) { for (const s of [-0.8, 0, 0.8]) M.oak.box(P[0] + ax[0] * s * half, P[1] + ax[1] * s * half, z + 0.0125, 0.02, nb * bw * 0.5 + 0.03, 0.0125, ax, q, 1.2, bear); z += 0.025; }
+    }
+  }
+  /// felled logs in a pile: a row on the ground, a smaller row nested in the hollows on top, each
+  /// log sunk a little into the ground under it, their sawn ends ragged in line
+  function logPile(P, ex, ey, k) {
+    const nb = 2 + Math.floor(hash(k * 9.1) * 2), r0 = 0.15 + 0.03 * hash(k * 2.2), len0 = 2.2 + hash(k) * 1.2;
+    const ground = (Q, len) => Math.min(hAt(...Q), hAt(Q[0] + ex[0] * len / 2, Q[1] + ex[1] * len / 2), hAt(Q[0] - ex[0] * len / 2, Q[1] - ex[1] * len / 2));
+    const row = [];
+    for (let q = 0; q < nb; q++) {
+      const r = r0 * (0.9 + 0.2 * hash(k + q * 5)), off = (q - (nb - 1) / 2) * r0 * 2.05, len = len0 * (0.92 + 0.12 * hash(k * 3 + q)), sh = (hash(k * 5 + q) - 0.5) * 0.25;
+      const Q = [P[0] + ey[0] * off + ex[0] * sh, P[1] + ey[1] * off + ex[1] * sh];
+      const z = ground(Q, len) + r * 0.82; row.push([off, z, r]);
+      log([Q[0], Q[1], z], [ex[0], ex[1], 0], r, len, k * 13 + q);
+    }
+    for (let q = 0; q < nb - 1; q++) {
+      if (hash(k * 7 + q) < 0.3) continue;
+      const [o1, z1, r1] = row[q], [o2, z2, r2] = row[q + 1], r = (r1 + r2) * 0.45, off = (o1 + o2) / 2, sh = (hash(k * 11 + q) - 0.5) * 0.3;
+      const Q = [P[0] + ey[0] * off + ex[0] * sh, P[1] + ey[1] * off + ex[1] * sh];
+      log([Q[0], Q[1], Math.max(z1, z2) + r * 1.55], [ex[0], ex[1], 0], r, len0 * (0.85 + 0.1 * hash(k * 13 + q)), k * 17 + q);
+    }
+    blob(P[0], P[1], len0 / 2 + 0.3, nb * r0 + 0.35, Math.atan2(ex[1], ex[0]), 0.85);
   }
   function loadedCart(Q, ex, k) {
     if (!clear(Q[0], Q[1], 1.6)) return;
@@ -752,12 +843,20 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     doorA.forEach((a, j) => {
       if (H(80 + j) > 0.75) return;
       const len = Math.min(D - 0.5, 2.5 + H(81 + j) * 3);
-      const zw = Math.max(hAt(...F(a, 0.4)), hAt(...F(a, len)), hAt(...F(a, len / 2))) + 0.05;
+      // three boards side by side, each made of lengths of about a metre and a half butted end to
+      // end, every length laid on the mud where it lies (no board standing off the ground), grey
+      // with weather, on battens bedded in the mud
       for (let b = -1; b <= 1; b++) {
-        const t0 = 0.35 + hash(hi + b) * 0.15, t1 = len - hash(hi * 3 + b) * 0.4, P = F(a + b * 0.25 + (hash(hi + b * 7) - 0.5) * 0.03, (t0 + t1) / 2);
-        M.oak.box(P[0], P[1], zw + 0.02, 0.12, (t1 - t0) / 2, 0.025, e, n, 1.2, [0.5 + 0.15 * hash(hi + b), 0.45 + 0.1 * hash(hi + b), 0.4, 1]);
+        const t0 = 0.35 + hash(hi + b) * 0.15, t1 = len - hash(hi * 3 + b) * 0.4, ab = a + b * 0.25 + (hash(hi + b * 7) - 0.5) * 0.03;
+        const nseg = Math.max(1, Math.round((t1 - t0) / 1.5));
+        for (let sg = 0; sg < nseg; sg++) {
+          const sa = t0 + (t1 - t0) * sg / nseg + (sg ? 0.01 : 0), sb = t0 + (t1 - t0) * (sg + 1) / nseg, A = F(ab, sa), B = F(ab, sb);
+          const za = hAt(...A) + 0.03, zb = hAt(...B) + 0.03, g = 0.9 + 0.22 * hash(hi * 5 + b * 3 + sg);
+          M.oak.obox([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (za + zb) / 2], [e[0] * 0.12, e[1] * 0.12, 0], [(B[0] - A[0]) / 2, (B[1] - A[1]) / 2, (zb - za) / 2], [0, 0, 0.022], 1.2, [1.05 * g, 0.97 * g, 0.85 * g, 0.9]);
+        }
       }
-      for (let t = 0.8; t < len - 0.3; t += 1.4) { const P = F(a, t); M.oak.box(P[0], P[1], zw - 0.03, 0.45, 0.05, 0.04, e, n, 1.2, oakC(hi + t)); }
+      for (let t = 0.8; t < len - 0.3; t += 1.4) { const P = F(a, t); M.oak.box(P[0], P[1], hAt(...P) - 0.01, 0.45, 0.05, 0.03, e, n, 1.2, oakC(hi + t)); }
+      blob(...F(a, len / 2), len / 2 + 0.2, 0.55, Math.atan2(n[1], n[0]), 0.5);
     });
     // against the wall
     const wallSlots = [-hw + 0.9, -hw * 0.35, hw * 0.35, hw - 0.9].filter(awayFromDoors);
@@ -784,7 +883,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
         M.stone.box(P[0], P[1], z + 0.24, 0.77, 0.27, 0.01, rot, q, 0.3, [0.5, 0.55, 0.58, 0.15]); take(P[0], P[1], 0.9); }   // still grey water
       else if (g < 0.56 && clear(P[0], P[1], 1.0)) { heap(P, 0.7 + H(104) * 0.5, hi * 17); take(P[0], P[1], 1.0); }
       else if (g < 0.66) { for (let i = 0; i < 3; i++) prop(["barrel", "barrel", "bucket"][i], P[0] + Math.cos(i * 2.1) * 0.6, P[1] + Math.sin(i * 2.1) * 0.6, H(105 + i) * 6, 0.95); }
-      else if (g < 0.74 && clear(P[0], P[1], 1.2)) { for (let i = 0; i < 5; i++) M.oak.box(P[0] + n[0] * i * 0.07, P[1] + n[1] * i * 0.07, hAt(...P) + 0.03 + (i % 3) * 0.05, 1.4 + hash(hi + i) * 0.3, 0.12, 0.022, rot, [-rot[1], rot[0]], 1.2, oakC(hi + i).map((v, k) => (k < 3 ? Math.min(1, v * 1.5) : v))); take(P[0], P[1], 1.2); }
+      else if (g < 0.74 && clear(P[0], P[1], 1.2)) { plankStack(P, rot, hi * 5 + gi); take(P[0], P[1], 1.6); }
     }
     // (no loose stones: flat boxes read as dark tiles lying on the mud at street level)
     if (H(111) < 0.5) { const P = F((H(112) - 0.5) * hw, 1.5 + H(113) * Math.max(0.5, D - 2)); if (free(P[0], P[1], 0.6)) heap(P, 0.35 + H(114) * 0.25, hi * 23, M.thatch, [0.55, 0.45, 0.3, 1]); }
@@ -816,9 +915,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       if (!nearLane && h > 0.55) continue;
       const z = hAt(x, y), t2 = hash(k * 5.9) * 6.28, ex = [Math.cos(t2), Math.sin(t2)], ey = [-ex[1], ex[0]];
       if (h < 0.22) continue;   // (no flat stones: they read as tiles at street level)
-      else if (h < 0.42 && clear(x, y, 1.2)) { for (let q = 0; q < 2 + Math.floor(hash(k * 9.1) * 3); q++) { const P = [x + ey[0] * (q * 0.34 - 0.4), y + ey[1] * (q * 0.34 - 0.4)];
-          log([P[0], P[1], hAt(P[0], P[1]) + 0.12], [ex[0], ex[1], 0], 0.15 + 0.04 * hash(k + q * 5), 2.2 + hash(k + q) * 1.2, k * 13 + q); }
-          blob(x, y, 2.0, 1.0, t2, 0.85); take(x, y, 1.2); }   // logs: round, barked, sawn ends pale
+      else if (h < 0.42 && clear(x, y, 1.2)) { logPile([x, y], ex, ey, k); take(x, y, 1.4); }   // logs: round, barked, sawn ends pale
       else if (h < 0.47 && clear(x, y, 1.0)) { woodpile([x, y], ex, ey, k, 1.4 + hash(k) * 1.2); take(x, y, 1.0); }
       else if (h < 0.53 && clear(x, y, 1.0)) { heap([x, y], 0.5 + hash(k * 7.7) * 0.5, k, M.thatch, hash(k * 2.2) < 0.6 ? [0.92, 0.8, 0.55, 0.6] : [0.45, 0.37, 0.26, 1]); take(x, y, 1.0); }
       else if (h < 0.56 && clear(x, y, 0.9)) { for (let q = 0; q < 6; q++) { const sz = 0.18 + hash(k + q * 3) * 0.16, P = [x + (hash(k * 2 + q) - 0.5) * 1.0, y + (hash(k * 3 + q) - 0.5) * 1.0];
