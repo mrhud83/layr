@@ -3,6 +3,7 @@
 // All of it is a few point and instance draws whose motion is worked out on the graphics card
 // from the time, so the cost per frame is the same however long it runs.
 import * as THREE from "three";
+import { buildFolk } from "./town-folk.js";
 
 const smokeVS = `attribute float seed; attribute float dark; uniform float uTime, uWind, uScale; uniform vec2 uWindDir;
   varying float vA; varying float vDark;
@@ -174,11 +175,18 @@ export function buildLife(town, { phone }) {
     }
   }
 
+  // The townsfolk.
+  const folk = buildFolk(town, { phone });
+  group.add(folk.group);
+
   return {
-    group,
-    /// After an edit: smoke and glows follow their houses.
-    refresh() { setSmoke(); setGlows(); },
-    frame(camera, heightPx) {
+    group, folk,
+    /// After an edit: smoke and glows follow their houses, people their homes.
+    refresh() { setSmoke(); setGlows(); folk.refresh(); },
+    /// Everyone where they would be at this time and weather, at once.
+    settle(sky) { folk.settle(sky); },
+    frame(camera, heightPx, dt = 0.016, sky = null) {
+      folk.frame(camera, dt, sky);
       shared.uScale.value = heightPx / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
       motes.material.uniforms.uCam.value.copy(camera.position);
     },

@@ -119,7 +119,7 @@ async function main() {
   const three = new THREE.Scene();
   three.fog = new THREE.FogExp2(LIGHT.fog, LIGHT.fogDensity);
   three.background = new THREE.Color(LIGHT.fog);
-  let town = null, life = null, buildMs = 0;
+  let town = null, life = null, buildMs = 0, sky = null;
   const exaggerate = q.has("relief") ? +q.get("relief") : 1;
   function build() {
     const t0 = performance.now();
@@ -127,6 +127,7 @@ async function main() {
     town = buildTown(scene, { art, tier: TIER.name, landmark, sunAzimuth, edits, boundary: edits.boundary, exaggerate, home: homeMode ? [0, 0] : null, impostors: q.get("imp") !== "0" });
     three.add(town.root);
     life = buildLife(town, { phone });
+    if (sky) life.settle(sky.state);
     three.add(life.group);
     buildMs = Math.round(performance.now() - t0);
   }
@@ -134,9 +135,10 @@ async function main() {
 
   const camera = new THREE.PerspectiveCamera(FOV, 1, 2, 12000);
   const look = new Look(renderer, { samples: TIER.samples, rays: TIER.rays });
-  let sky = makeSky({ renderer, three, town, look, azimuth: sunAzimuth });
+  sky = makeSky({ renderer, three, town, look, azimuth: sunAzimuth });
   const skyWant = { time: q.get("time") || edits.sky?.time || "golden", weather: q.get("weather") || edits.sky?.weather || "clear" };
   sky.set(skyWant, true);
+  life.settle(sky.state);
 
   // ---- the game pieces ----
   let ctf = buildCTF(town, { saved: q.has("fresh") ? null : edits.ctf, phone });
@@ -235,7 +237,7 @@ async function main() {
     if (juice.frame(dt) && juice.busy) renderer.shadowMap.needsUpdate = true;
     holdFrame(dt);
     dim += (dimWant - dim) * Math.min(1, dt * 6); look.final.uniforms.uDim.value = dim;
-    life.frame(camera, renderer.getDrawingBufferSize(new THREE.Vector2()).y);
+    life.frame(camera, renderer.getDrawingBufferSize(new THREE.Vector2()).y, dt, sky.state);
     drawSelection();
     look.aim(camera, town.sunDir);
     renderer.info.reset();
@@ -715,7 +717,7 @@ async function main() {
     for (const b of document.querySelectorAll("[data-time]")) b.classList.toggle("on", b.dataset.time === s.time);
     for (const b of document.querySelectorAll("[data-weather]")) b.classList.toggle("on", b.dataset.weather === s.weather);
   }
-  function setSky(next, instant = false) { const s = sky.set(next, instant); edits.sky = s; save(); markSky(s); return s; }
+  function setSky(next, instant = false) { const s = sky.set(next, instant); edits.sky = s; save(); markSky(s); if (instant) life.settle(s); return s; }
   if (skyPanel) {
     const row = (list, key) => { const d = document.createElement("div"); d.className = "chips"; for (const v of list) { const b = button(v === "golden" ? "golden hour" : v, () => setSky({ [key]: v })); b.dataset[key] = v; d.append(b); } return d; };
     skyPanel.append(row(TIMES, "time"), row(WEATHERS, "weather"));
@@ -770,7 +772,7 @@ async function main() {
     draw() { draw(); return true; },
     stats() {
       const i = renderer.info;
-      return { calls: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries, ratio, slow, ...town.stats, impostor: town.trees.stats, ctf: ctf.items.length, repaintMs: lastRepaintMs };
+      return { calls: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries, ratio, slow, ...town.stats, impostor: town.trees.stats, ctf: ctf.items.length, repaintMs: lastRepaintMs, folk: life.folk.stats };
     },
     /// Time n frames; each is read back (a pixel) so the graphics work is really finished.
     time(n = 20) {
@@ -800,6 +802,8 @@ async function main() {
     add: (kind) => { const o = addThing(kind); return o ? o.id : null; },
     edits: () => JSON.parse(JSON.stringify(edits)),
     impostors(on) { town.trees.setImpostors(on); draw(); return true; },
+    /// The townsfolk out of doors: where each is and what doing.
+    folk: () => life.folk.people.filter((p) => p.state === "walk" || p.state === "work").map((p) => ({ x: p.x, y: p.y, state: p.state, act: p.act, carry: p.carry })),
   };
 }
 

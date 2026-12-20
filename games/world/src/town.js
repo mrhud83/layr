@@ -2012,7 +2012,7 @@ export function buildTown(scene0, opts = {}) {
   };
 
   return {
-    root, sun, fill, sunDir, sky, stats, church, scene, objects, byId, hAt, ground, U, smoke, glows, area, wall: wallInfo, inside, trees, wild, land,
+    root, sun, fill, sunDir, sky, stats, church, scene, objects, plots, byId, hAt, ground, U, smoke, glows, area, wall: wallInfo, inside, trees, wild, land,
     fog: new THREE.FogExp2(LIGHT.fog, LIGHT.fogDensity),
     background: new THREE.Color(LIGHT.fog),
     /// Call before drawing: tree detail by distance; returns true when shadows need redrawing.
