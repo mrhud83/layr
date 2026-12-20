@@ -99,11 +99,11 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
       .replace("#include <map_fragment>", `vec4 sampledDiffuseColor = texture(map, vMapUv, -0.7); diffuseColor *= sampledDiffuseColor; diffuseColor.rgb *= uTint;
         // natural greens: a little grey in them, each tree its own shade of olive
         { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, 0.7);
-          diffuseColor.rgb *= mix(vec3(0.9, 0.95, 0.85), vec3(1.08, 1.02, 0.85), vHue); }`)
+          diffuseColor.rgb *= mix(vec3(0.78, 0.84, 0.7), vec3(0.98, 0.92, 0.72), vHue); }`)
       .replace("#include <aomap_fragment>", `
         float sh = clamp(vShade, 0.0, 1.0);
-        reflectedLight.indirectDiffuse *= mix(0.28, 1.0, sh);
-        reflectedLight.directDiffuse *= mix(0.55, 1.0, sh);
+        reflectedLight.indirectDiffuse *= mix(0.15, 1.0, sh * sh);
+        reflectedLight.directDiffuse *= mix(0.35, 1.0, sh);
         reflectedLight.indirectSpecular *= sh * 0.5;
         // light through the leaves: strongest looking toward the sun
         vec3 V = normalize(vViewPosition);
@@ -214,7 +214,7 @@ function impostorMaterial(imp, ki, U, depth) {
 /// z up). Returns { group, update(camera) } — update moves each tree to the right detail level
 /// and leaves out the ones outside the view.
 export function buildTrees(assets, list, U, { phone = false, renderer } = {}) {
-  const near = phone ? 26 : 36, mid = phone ? 58 : 80;
+  const near = phone ? 14 : 18, mid = phone ? 58 : 80;
   const group = new THREE.Group(); group.name = "trees";
   const byKind = {};
   for (const t of list) (byKind[t.kind] ||= []).push(t);

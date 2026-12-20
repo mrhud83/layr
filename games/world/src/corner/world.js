@@ -122,14 +122,19 @@ export function fullestView({ walls, lines, spots, landmark, R, aspect = 393 / 8
     // photograph composed on it
     let lmS = landmark ? -0.6 : 0;
     if (landmark) {
-      const px = landmark.c[0] - ex, py = landmark.c[1] - ey, pz = 8 - ez;
-      const zc = px * d[0] + py * d[1] + pz * d[2], xc = (px * r[0] + py * r[1]) / zc / th, yc = (px * u[0] + py * u[1] + pz * u[2]) / zc / tv;
-      if (zc > 0 && Math.abs(xc) < 0.8 && yc > -0.2 && yc < 0.8) lmS = 0.45 - Math.abs(xc) * 0.3 - Math.abs(yc - 0.35) * 0.4;
+      const proj = (x, y, z) => { const px = x - ex, py = y - ey, pz = z - ez, zc = px * d[0] + py * d[1] + pz * d[2];
+        return zc > 0 ? [(px * r[0] + py * r[1]) / zc / th, (px * u[0] + py * u[1] + pz * u[2]) / zc / tv] : [9, 9]; };
+      // the nave in the upper middle, the tower and the tip of its spire inside the frame
+      const sg = landmark.c[0] * landmark.u[0] + landmark.c[1] * landmark.u[1] > 0 ? 1 : -1, ta = Math.min(landmark.a, 26) - 4;
+      const [nx, ny] = proj(landmark.c[0], landmark.c[1], 8), tx = landmark.c[0] + landmark.u[0] * sg * ta, ty = landmark.c[1] + landmark.u[1] * sg * ta;
+      const [sx2, sy2] = proj(tx, ty, 52), [bx2, by2] = proj(tx, ty, 0);
+      const inside = (a, b, m) => Math.abs(a) < 1 - m && Math.abs(b) < 1 - m;
+      if (inside(nx, ny, 0.1) && inside(sx2, sy2, 0.08) && inside(bx2, by2, 0.05)) lmS = 0.5 - Math.abs(nx) * 0.25 - Math.abs(ny - 0.1) * 0.4;
     }
     void lm;
     // full of roofs and crowns, both of them, with a lane through it and the landmark in it
     const bare = 1 - roof - crown - lane;
-    return roof * 1.4 + Math.min(crown, 0.3) - 0.6 * Math.max(0, crown - 0.4) + 0.8 * Math.min(roof, crown, 0.3) - 0.8 * Math.max(0, bare - 0.15) + Math.min(lane, 0.12) * 2 - (lane < 0.04 ? 0.3 : 0) + lmS;
+    return roof * 2.0 + Math.min(crown, 0.3) - 0.6 * Math.max(0, crown - 0.4) + 0.8 * Math.min(roof, crown, 0.3) - 0.8 * Math.max(0, bare - 0.15) + Math.min(lane, 0.12) * 2 - (lane < 0.04 ? 0.3 : 0) + lmS;
   }
   // with a landmark, look up its axis toward the tower end (the end away from the middle), from
   // among the houses, as the photograph of a town is taken toward its church
@@ -137,7 +142,7 @@ export function fullestView({ walls, lines, spots, landmark, R, aspect = 393 / 8
   if (landmark) { const sg = landmark.c[0] * landmark.u[0] + landmark.c[1] * landmark.u[1] > 0 ? 1 : -1; axis = Math.atan2(landmark.u[0] * sg, landmark.u[1] * sg) * 180 / Math.PI; }
   let best = null;
   for (let y = -60; y <= 60; y += 4) for (let x = -60; x <= 60; x += 4) for (let hd = 0; hd < 360; hd += 5) {
-    if (axis !== null && Math.abs(((hd - axis + 540) % 360) - 180) > 30) continue;
+    if (axis !== null && Math.abs(((hd - axis + 540) % 360) - 180) > 40) continue;
     const sc = score(x, y, hd) - Math.hypot(x, y) / 600;
     if (!best || sc > best.sc) best = { sc, x, y, hd };
   }
@@ -156,6 +161,10 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
   const onHouse = (x, y, pad = 0) => walls.some((w) => insideRing(w.p, x, y) || (pad && w.p.some((p, i) => i && segDist(x, y, ...w.p[i - 1], ...p) < pad)));
   const onRoad = (x, y, pad = 0) => lines.some((l) => l.k !== "trail" && l.p.some((p, i) => i && segDist(x, y, ...l.p[i - 1], ...p) < l.w / 2 + pad));
 
+  // the landmark: the town's size rules make the biggest compact block near the middle its church
+  const lmBlock = mode === "trees" ? -1 : pickLandmark(scene, [0, 0]);
+  const lmRect = lmBlock >= 0 ? landmarkRect(scene, lmBlock) : null;
+  const landmark = lmRect && Math.hypot(...lmRect.c) < R - 20 ? { ...lmRect, block: lmBlock } : null;
   // ---- trees: the map's spots, thinned as the town does near houses, by kind from height ----
   let spots = [];
   if (mode === "trees") {
@@ -184,6 +193,16 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
       spots.push({ x: tx, y: ty, h: 12 + hash(k * 17.7 + m) * 6, kind: hash(k + m * 2.3) < 0.35 ? "broad2" : "broad" });
     }
   }
+  // old yews in the churchyard, dark and dense, by the wall and the path
+  if (landmark) {
+    const u = landmark.u, v = [-u[1], u[0]], YA = Math.min(landmark.a, 26) + 5, YB = Math.max(5.5, Math.min(landmark.b, 8)) + 5;
+    for (let k = 0; k < 7; k++) {
+      const s0 = (hash(k * 4.1 + 1) * 2 - 1) * YA, t0 = (hash(k * 2.3 + 5) < 0.5 ? 1 : -1) * (YB - hash(k * 7.7) * 1.5);
+      const x = landmark.c[0] + u[0] * s0 + v[0] * t0, y = landmark.c[1] + u[1] * s0 + v[1] * t0;
+      if (onHouse(x, y, 3) || onRoad(x, y, 3) || spots.some((t) => Math.hypot(t.x - x, t.y - y) < 5)) continue;
+      spots.push({ x, y, h: 8 + hash(k * 3.3) * 4, kind: "broad2", wide: 1.15 });
+    }
+  }
   const nearSpots = spots.length;
   if (mode !== "trees") for (const [x, y, h, garden] of scene.trees) {
     const r = Math.hypot(x, y);
@@ -193,12 +212,8 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
     spots.push({ x, y, h: h > 5.5 ? Math.max(8, h * 1.3) : h * 0.95, kind: h > 5.5 ? (hv < 0.28 ? "broad2" : "broad") : hv >= 0.45 ? "birch" : "olive", far: true });
   }
   for (const s of spots) s.z = hAt(s.x, s.y);
-  // the landmark: the town's size rules make the biggest compact block near the middle its church
-  const lmBlock = mode === "trees" ? -1 : pickLandmark(scene, [0, 0]);
-  const lmRect = lmBlock >= 0 ? landmarkRect(scene, lmBlock) : null;
-  const landmark = lmRect && Math.hypot(...lmRect.c) < R - 20 ? { ...lmRect, block: lmBlock } : null;
   const q = new URLSearchParams(location.search);
-  const view = (mode !== "trees" && fullestView({ walls, lines, spots: spots.slice(0, nearSpots), landmark, R, pitch: +(q.get("vp") || 58), dist: +(q.get("vd") || 125), fov: +(q.get("fov") || 38) })) || aerialView(scene) || firstView(scene);
+  const view = (mode !== "trees" && fullestView({ walls, lines, spots: spots.slice(0, nearSpots), landmark, R, pitch: +(q.get("vp") || 47), dist: +(q.get("vd") || 140), fov: +(q.get("fov") || 38) })) || aerialView(scene) || firstView(scene);
   const trees = buildTrees(treeArt, spots, U, { phone, renderer });
   group.add(trees.group);
 

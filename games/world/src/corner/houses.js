@@ -24,12 +24,18 @@ class Mesh {
   v(x, y, z, nx, ny, nz, u, w, c) { this.p.push(x, z, -y); this.n.push(nx, nz, -ny); this.uv.push(u, w); this.c.push(c[0], c[1], c[2], c[3] ?? 1); this.b.push(this.cb); return this.p.length / 3 - 1; }
   /// quad a-b-c-d (counter-clockwise seen from outside), uv per corner, normal n
   quad(a, b, c, d, n, uvs, col) {
+    // wind every face to its normal, whatever order its corners came in, so no face is culled
+    const e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2], e2x = d[0] - a[0], e2y = d[1] - a[1], e2z = d[2] - a[2];
+    if ((e1y * e2z - e1z * e2y) * n[0] + (e1z * e2x - e1x * e2z) * n[1] + (e1x * e2y - e1y * e2x) * n[2] < 0) { [b, d] = [d, b]; uvs = [uvs[0], uvs[3], uvs[2], uvs[1]]; }
     const i0 = this.v(...a, ...n, ...uvs[0], col), i1 = this.v(...b, ...n, ...uvs[1], col), i2 = this.v(...c, ...n, ...uvs[2], col), i3 = this.v(...d, ...n, ...uvs[3], col);
     this.i.push(i0, i1, i2, i0, i2, i3);
   }
   /// the same quad wound the other way
   rquad(a, b, c, d, n, uvs, col) { this.quad(d, c, b, a, n, [uvs[3], uvs[2], uvs[1], uvs[0]], col); }
-  tri(a, b, c, n, uvs, col) { const i0 = this.v(...a, ...n, ...uvs[0], col), i1 = this.v(...b, ...n, ...uvs[1], col), i2 = this.v(...c, ...n, ...uvs[2], col); this.i.push(i0, i1, i2); }
+  tri(a, b, c, n, uvs, col) {
+    const e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2], e2x = c[0] - a[0], e2y = c[1] - a[1], e2z = c[2] - a[2];
+    if ((e1y * e2z - e1z * e2y) * n[0] + (e1z * e2x - e1x * e2z) * n[1] + (e1x * e2y - e1y * e2x) * n[2] < 0) { [b, c] = [c, b]; uvs = [uvs[0], uvs[2], uvs[1]]; }
+    const i0 = this.v(...a, ...n, ...uvs[0], col), i1 = this.v(...b, ...n, ...uvs[1], col), i2 = this.v(...c, ...n, ...uvs[2], col); this.i.push(i0, i1, i2); }
   /// an oriented box: centre, half sizes along axes ex, ey (2D, unit, in plan) and z; uv scale s (m per tile)
   box(cx, cy, cz, hx, hy, hz, ex, ey, s, col, skipBottom = true) {
     if (ex[0] * ey[1] - ex[1] * ey[0] < 0) ey = [-ey[0], -ey[1]];   // keep the axes right-handed
@@ -157,7 +163,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const base = g0 - 0.3, floor1 = gTop + 0.35 + GF;
     for (const m of Object.values(M)) m.cb = g0;
     const floors = []; for (let f = 1; f < storeys; f++) floors.push([floor1 + UF * (f - 1), f === storeys - 1 ? eave : floor1 + UF * f, f]);
-    const roofK = kind === "cottage" && H(2) < 0.7 ? "thatch" : H(3) < 0.8 ? "clay" : "slate";
+    const roofK = kind === "cottage" && H(2) < 0.2 ? "thatch" : H(3) < 0.96 ? "clay" : "slate";
     const tint = [0.86 + 0.22 * H(4), 0.84 + 0.2 * H(5), 0.8 + 0.18 * H(6), H(7)];   // a = dirt / age
     const limeTint = [[0.74, 0.7, 0.62], [0.69, 0.67, 0.63], [0.76, 0.7, 0.6], [0.66, 0.65, 0.62], [0.72, 0.68, 0.6]][Math.floor(H(8) * 5)];   // dirty grey-buff lime
     const pt = [limeTint[0] * tint[0], limeTint[1] * tint[1], limeTint[2] * tint[2], tint[3]];
@@ -358,7 +364,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     // verges overhang only at free gable ends; between houses the roofs butt
     const vgE = [nbr[1] >= 0 ? 0.02 : roofK === "thatch" ? 0.4 : 0.28, nbr[0] >= 0 ? 0.02 : roofK === "thatch" ? 0.4 : 0.28];   // at -a, +a
     const vg = Math.max(...vgE), sA = -r.a - vgE[0], sB = r.a + vgE[1], sMid = (sA + sB) / 2, sHalf = (sB - sA) / 2;
-    const rm = M[roofK], rt = roofK === "clay" ? [0.96 + 0.16 * H(20), 0.74 + 0.12 * H(21), 0.56 + 0.1 * H(21), tint[3]] : roofK === "slate" ? [0.25 + 0.07 * H(22), 0.26 + 0.06 * H(22), 0.29 + 0.05 * H(23), tint[3]] : [0.44, 0.38, 0.29, tint[3]];   // old dark thatch
+    const rm = M[roofK], rt = roofK === "clay" ? [1.0 + 0.18 * H(20), 0.56 + 0.12 * H(21), 0.4 + 0.08 * H(21), tint[3]] : roofK === "slate" ? [0.25 + 0.07 * H(22), 0.26 + 0.06 * H(22), 0.29 + 0.05 * H(23), tint[3]] : [0.44, 0.38, 0.29, tint[3]];   // old dark thatch
     const tileS = roofK === "clay" ? 4.0 : roofK === "slate" ? 6.0 : 2.5;   // so a clay tile is ~25 cm across, a slate ~23 cm
     const sag = 0.06 + 0.1 * H(24);   // old ridges sag a little in the middle
     occBoxes.push({ c: r.c, u: r.u, a: r.a + 0.2, b: Math.max(bF, bB) + 0.3, eave, ridge: ridgeZ, alb: roofK === "clay" ? 0.3 : roofK === "slate" ? 0.18 : 0.25 });
@@ -799,6 +805,15 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       occBoxes.push({ c: cc(-A, sNave0), u: uu, a: (sNave0 + A) / 2, b: nb * 0.85 + 0.4, eave: gT + 8.2, ridge: gT + 8.2 + nb * 0.85 * nP, alb: 0.3 });
       occBoxes.push({ c: cc(sTower - TW, sTower + TW), u: uu, a: TW + 0.5, b: TW + 0.5, eave: gT + 27, ridge: gT + 27, alb: 0.35 }); }
     pitched(sNave0, sNave1, nb, naveE, nP, M.slate, slateC, 6.0, [false, true]);
+    // small gabled lucarnes on the nave roof, as old churches have, to break the long slope
+    for (const sd of [1, -1]) for (let k = 0; k < 3; k++) {
+      const s = sNave0 + (sNave1 - sNave0) * (0.22 + 0.28 * k) + (sd > 0 ? 0.8 : -0.8), tq = nb * 0.5, zb = naveE + (nb - tq) * nP, hw = 0.7, ze = zb + 0.9, zr = ze + hw * 1.2;
+      const P = (ds, t, z) => L(s + ds, sd * t, z), out = [v[0] * sd, v[1] * sd, 0];
+      qa(M.stone, P(-hw, tq, zb - 0.4), P(hw, tq, zb - 0.4), P(hw, tq, ze), P(-hw, tq, ze), out, darkC, ST);
+      ta(M.stone, P(-hw, tq, ze), P(hw, tq, ze), P(0, tq, zr), out, darkC, ST);
+      qa(M.glass, P(-hw * 0.5, tq + 0.03, zb), P(hw * 0.5, tq + 0.03, zb), P(hw * 0.5, tq + 0.03, ze - 0.1), P(-hw * 0.5, tq + 0.03, ze - 0.1), out, [1, 1, 1, 1], 1);
+      for (const e of [-1, 1]) qa(M.slate, P(0, tq + 0.25, zr + 0.05), P(0, tq - 1.6, zr + 0.05), P(e * (hw + 0.2), tq - 1.6, ze - 0.2), P(e * (hw + 0.2), tq + 0.25, ze - 0.2), nrm([uu[0] * e, uu[1] * e, 1]), slateC, 6.0);
+    }
     for (const sd of [1, -1]) {
       wallBox(sNave0 + 0.3, sNave1 - 0.2, sd > 0 ? nb : -B, sd > 0 ? B : -nb, g0, aisleE, darkC);
       const lo = aisleE - 0.2, hi = aisleT, run = B - nb + 0.5;
@@ -885,6 +900,33 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       M.oak.box(apex[0], apex[1], apex[2] + 0.9, 0.05, 0.05, 1.0, uu, v, 1.2, [0.3, 0.28, 0.25, 1]);
       M.oak.box(apex[0], apex[1], apex[2] + 1.3, 0.35, 0.04, 0.04, uu, v, 1.2, [0.3, 0.28, 0.25, 1]);
     }
+    // the churchyard: a low rubble wall with coping round the plot (broken where a lane or a house
+    // is), leaning headstones and table tombs in rows, a worn path to the porch
+    {
+      const pad = 7, YA = A + pad, YB = B + pad;
+      const ring = [[-YA, -YB], [YA, -YB], [YA, YB], [-YA, YB]];
+      for (let k = 0; k < 4; k++) {
+        const [s0, t0] = ring[k], [s1, t1] = ring[(k + 1) % 4], len = Math.hypot(s1 - s0, t1 - t0), n = Math.ceil(len / 1.6);
+        for (let q = 0; q < n; q++) {
+          const f = (q + 0.5) / n, s = s0 + (s1 - s0) * f, t = t0 + (t1 - t0) * f, P = L(s, t, 0);
+          if (onRoad(P[0], P[1], 0.8) || onHouse(P[0], P[1], 0.8)) continue;
+          if (hash(P[0] * 3.1 + P[1]) < 0.06) continue;   // a gap where the wall has fallen
+          const z = hAt(P[0], P[1]), hh = 0.55 + 0.15 * hash(q + k * 31), along = k % 2 === 0;
+          M.stone.box(P[0], P[1], z + hh / 2 - 0.1, along ? len / n / 2 + 0.02 : 0.32, along ? 0.32 : len / n / 2 + 0.02, hh / 2 + 0.1, uu, v, 3.5, [0.58, 0.55, 0.5, 0.9]);
+          M.stone.box(P[0], P[1], z + hh + 0.06, along ? len / n / 2 + 0.03 : 0.4, along ? 0.4 : len / n / 2 + 0.03, 0.07, uu, v, 3.5, [0.7, 0.67, 0.62, 1]);
+        }
+      }
+      // headstones: rows on both long sides, each leaning its own way, a few table tombs
+      for (const sd of [1, -1]) for (let row = 0; row < 3; row++) for (let s = -YA + 2; s < YA - 2; s += 1.5 + hash(s * 3 + row) * 1.2) {
+        const t = sd * (B + 1.6 + row * 1.7), P = L(s + (hash(s + row * 7) - 0.5) * 0.6, t, 0);
+        if (onRoad(P[0], P[1], 0.5) || onHouse(P[0], P[1], 0.6) || hash(s * 1.7 + row + sd) < 0.25) continue;
+        const z = hAt(P[0], P[1]), kind = hash(s * 5.1 + row * 3 + sd), c = [0.62 + 0.15 * hash(s), 0.6 + 0.12 * hash(s), 0.55 + 0.1 * hash(s), 0.7 + 0.3 * hash(s * 2)];
+        if (kind < 0.12) { M.stone.box(P[0], P[1], z + 0.4, 1.0, 0.5, 0.4, uu, v, 1.5, c); M.stone.box(P[0], P[1], z + 0.84, 1.1, 0.6, 0.05, uu, v, 1.5, c); continue; }
+        const lean = (hash(s * 9 + row) - 0.5) * 0.35, hgt = 0.6 + 0.5 * hash(s * 4.4 + row), w = 0.28 + 0.14 * hash(s * 2.2);
+        const ax = [uu[0] * w, uu[1] * w, 0], ay = [v[0] * 0.07, v[1] * 0.07, 0], az = [v[0] * Math.sin(lean) * hgt / 2, v[1] * Math.sin(lean) * hgt / 2, Math.cos(lean) * hgt / 2];
+        M.stone.obox([P[0] + az[0], P[1] + az[1], z - 0.1 + az[2]], ax, ay, az, 1.2, c);
+      }
+    }
   }
 
   // ---- the town beyond the corner: each map house as a plain block with a steep gabled roof,
@@ -957,7 +999,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
             vec4 m = mix(a, b, f.z); vec2 m2 = mix(m.xy, m.zw, f.y); return mix(m2.x, m2.y, f.x); }`)
         .replace("#include <color_fragment>", `
           // vertex colour: tint (rgb) and age (a)
-          diffuseColor.rgb *= vColor.rgb;
+          diffuseColor.rgb *= vColor.rgb${name === "slate" ? " * vec3(0.5, 0.56, 0.66)" : name === "thatch" ? " * vec3(0.62, 0.56, 0.5)" : ""};
           float age = vColor.a;
           float big = n3(vWp * 0.21) * 0.6 + n3(vWp * 0.67) * 0.4;
           diffuseColor.rgb *= 0.84 + 0.3 * big;
@@ -976,14 +1018,14 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           diffuseColor.rgb *= mix(1.0, ${name === "clay" ? "1.12" : "0.88"}, step(0.78, patchN) * 0.8);
           // lichen: pale and orange spots
           float lich = smoothstep(0.78, 0.86, n3(vWp * 5.3)) * smoothstep(0.4, 0.8, n3(vWp * 0.6 + 2.0));
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * ${name === "clay" ? "vec3(1.1, 1.05, 0.8)" : "vec3(1.15, 1.08, 0.75)"}, lich * 0.6);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * ${name === "clay" ? "vec3(1.1, 1.05, 0.8)" : "vec3(1.15, 1.08, 0.75)"}, lich * 0.35);
           // moss on the north-facing slopes most
           float north = smoothstep(-0.05, -0.55, vWn.z);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.22, 0.08), smoothstep(0.55, 0.85, n3(vWp * 1.3) * 0.6 + n3(vWp * 0.3) * 0.4 + north * 0.25) * (0.25 + 0.45 * north));` : ""}
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.22, 0.08), smoothstep(0.6, 0.9, n3(vWp * 1.3) * 0.6 + n3(vWp * 0.3) * 0.4 + north * 0.2) * (0.15 + 0.25 * north));` : ""}
           ${name === "clay" || name === "slate" || name === "thatch" ? `
           // moss and lichen on roofs: in the shade side and where water lingers
           float moss = smoothstep(0.62, 0.9, n3(vWp * 1.7) * 0.5 + n3(vWp * 0.35) * 0.5 + age * 0.25 - vWn.z * 0.0) * smoothstep(0.2, 0.9, 1.0 - vWn.x * 0.4);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14, 0.15, 0.06), moss * ${name === "thatch" ? "0.25" : "0.45"});
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14, 0.15, 0.06), moss * ${name === "thatch" ? "0.25" : "0.2"});
           diffuseColor.rgb *= mix(1.0, 0.7, smoothstep(0.6, 0.95, n3(vWp * 0.9 + 3.0)) * age);
           // years of weather: colour bleached and browned, dark streaks running down the fall line
           float lum = dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15));
@@ -1021,6 +1063,8 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           { float gl = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(gl) * vec3(1.06, 0.98, 0.86), ${name === "plaster" ? "0.45" : name === "clay" ? "0.12" : "0.2"}) * ${name === "plaster" ? "0.74" : name === "clay" ? "0.78" : name === "stone" ? "0.85" : "0.9"}; }`)
         .replace(/float damp = .*?\n/, "")
+        .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+          ${name === "clay" || name === "thatch" || name === "stone" || name === "plaster" ? "roughnessFactor = max(roughnessFactor, 0.86);" : name === "slate" ? "roughnessFactor = max(roughnessFactor, 0.74);" : ""}`)
         .replace("#include <aomap_fragment>", `#include <aomap_fragment>
           // computed light: walls see the sky the ground before them sees, opening up with height;
           // roofs the sky over them; light thrown back from the ground and walls round about

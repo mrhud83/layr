@@ -61,7 +61,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   // the lane in front of them is half in sun with shadows raking across it, and the haze glows
   // toward it at the right of the picture. The photographed sky is turned so its sun sits there too.
   const view0 = world.view;
-  let sunAz = THREE.MathUtils.degToRad(view0.heading + +(q.get("sunaz") || -55));
+  let sunAz = THREE.MathUtils.degToRad(view0.heading + +(q.get("sunaz") || -40));
   const sunDir = new THREE.Vector3();
   const hdrSunU = 0.612;   // where the photographed sun is across the picture
   const hdrAz = (hdrSunU - 0.5) * Math.PI * 2;   // its angle in three's equirect mapping
@@ -79,7 +79,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   let wxState = "clear", wxSource = "clock", wet = q.has("wet") ? +q.get("wet") : 0.45,   // the composed day: after rain, the ground still wet
    snowCover = 0, moon = { el: -10, az: 0, lit: 0 };
   const moonCol = new THREE.Color(0.55, 0.68, 1.0), moonDir = new THREE.Vector3();
-  const envI = +(q.get("envi") || 0.5), sunI = +(q.get("suni") || 8.5);
+  const envI = +(q.get("envi") || 0.72), sunI = +(q.get("suni") || 8.5);
   const sun = new THREE.DirectionalLight(0xffffff, sunI);
   sun.castShadow = true;
   const ss = phone ? 2048 : 4096;
@@ -195,9 +195,9 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
       }
     }
     // light thrown back by sunlit walls and ground: follows the sun's strength and height
-    BAKE.uBounce.value.copy(sun.color).multiplyScalar(sun.intensity * +(q.get("bounce") || 0.05) * Math.sin(THREE.MathUtils.degToRad(Math.max(el, 2))));
+    BAKE.uBounce.value.copy(sun.color).multiplyScalar(sun.intensity * +(q.get("bounce") || 0.08) * Math.sin(THREE.MathUtils.degToRad(Math.max(el, 2))));
   }
-  let sunEl = +(q.get("sunel") || 22);
+  let sunEl = +(q.get("sunel") || 34);
   // the look (looks.js): from the address, else the last one chosen
   const lookIds = LOOKS.map((l) => l.id);
   let look = "true";
@@ -480,6 +480,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     ready: true,
     set(v) { Object.assign(want, v); Object.assign(now, v); place(now); draw(); return { ...now, eye: camera.position.toArray().map((x) => +x.toFixed(1)) }; },
     draw() { draw(); return true; },
+    /// What is under a point of the picture (0..1 across and down): mesh name and the hit point.
+    pick(fx, fy) { const rc = new THREE.Raycaster(); rc.setFromCamera(new THREE.Vector2(fx * 2 - 1, 1 - fy * 2), camera); const h = rc.intersectObjects(world.group.children, true).find((i) => i.object.visible && !i.object.isInstancedMesh); return h ? { name: h.object.name, p: [h.point.x, -h.point.z, h.point.y].map((v) => +v.toFixed(1)), n: h.face && h.face.normal.toArray().map((v) => +v.toFixed(2)) } : null; },
     stats: () => ({ ...stats, ...world.stats() }),
     sheet: (on) => sheet.open(on),
     view: () => ({ ...now }),
