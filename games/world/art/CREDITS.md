@@ -33,10 +33,9 @@ Scanned and photographed assets used by the street-corner mode (`town.html?corne
 | `real/trees/jac*` (shade tree: trunk and limbs cut down, leaves turned into cards) | Jacaranda Tree | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/jacaranda_tree | CC0 1.0 |
 | `real/trees/olive*` (gnarled garden tree) | Island Tree 01 | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/island_tree_01 | CC0 1.0 |
 | `real/trees/birch*` (young tree) | Tree Small 02 | Rico Cilliers | https://polyhaven.com/a/tree_small_02 | CC0 1.0 |
-| `real/tex/grass-*` | Sparse Grass | Amal Kumar | https://polyhaven.com/a/sparse_grass | CC0 1.0 |
-| `real/tex/mud-*` | Muddy Tracks | Amal Kumar | https://polyhaven.com/a/muddy_tracks | CC0 1.0 |
+| `real/tex/grass-*` | Aerial Grass Rock | Rob Tuytel | https://polyhaven.com/a/aerial_grass_rock | CC0 1.0 |
+| `real/tex/path-*` | Grass Path 3 | Rob Tuytel | https://polyhaven.com/a/grass_path_3 | CC0 1.0 |
 | `real/tex/wetmud-*` | Brown Mud 02 | Rob Tuytel | https://polyhaven.com/a/brown_mud_02 | CC0 1.0 |
-| `real/tex/dirt-*` | Forest Ground 04 | Rob Tuytel, Rico Cilliers | https://polyhaven.com/a/forest_ground_04 | CC0 1.0 |
 | `real/tex/clay-*` | Clay Roof Tiles 02 | Amal Kumar | https://polyhaven.com/a/clay_roof_tiles_02 | CC0 1.0 |
 | `real/tex/slate-*` | Roof Slates 02 | Rob Tuytel | https://polyhaven.com/a/roof_slates_02 | CC0 1.0 |
 | `real/tex/plaster-*` | Medieval Wall 01 | Rob Tuytel | https://polyhaven.com/a/medieval_wall_01 | CC0 1.0 |
