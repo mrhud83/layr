@@ -55,14 +55,12 @@ Scanned and photographed assets used by the street-corner mode (`town.html?corne
 
 ## The corner's controls (`art/real/ui/`)
 
-The war-table sheet and crest of the corner mode (`src/corner/sheet.js`). The crest, clasp, dial, pennant and button icons are original drawings made in the code as SVG; nothing is taken from any game.
+The settings panel and sigil of the corner mode (`src/corner/sheet.js`). The sigil, icons and slider mark are original line drawings made for this project; nothing is taken from any show or game.
 
 | Files | What | Source | Licence |
 | --- | --- | --- | --- |
-| `real/ui/fonts/pirata-one.woff2` | Pirata One (Latin subset), inscriptions and titles | Rodrigo Fuenzalida, Nicolas Massi; Fontsource package `@fontsource/pirata-one` 5.3.1 | SIL Open Font License 1.1 (`real/ui/fonts/OFL-PirataOne.txt`; Reserved Font Name "Pirata") |
-| `real/ui/fonts/eb-garamond-500.woff2` | EB Garamond Medium (Latin subset), reading text | The EB Garamond Project Authors; Fontsource package `@fontsource/eb-garamond` 5.3.1 | SIL Open Font License 1.1 (`real/ui/fonts/OFL-EBGaramond.txt`) |
-| `real/ui/iron.webp`, `real/ui/parch.webp`, `real/ui/leather.webp` | Hammered iron, parchment, leather | Drawn from seeded noise by `tools/real/ui-tex.mjs` | Original to this project |
-| `real/ui/oak.webp` | Oak boards of the war table | Poly Haven Wood Shutter (Dimitrios Savva, https://polyhaven.com/a/wood_shutter), turned and darkened by `tools/real/ui-tex.mjs` | CC0 1.0 |
-| `real/ui/pommel.svg` | Sword-pommel slider knob | Original drawing | Original to this project |
+| `real/ui/fonts/cinzel-600.woff2` | Cinzel SemiBold (Latin subset), titles and labels | The Cinzel Project Authors; Fontsource package `@fontsource/cinzel` 5.3.1 | SIL Open Font License 1.1 (`real/ui/fonts/OFL-Cinzel.txt`) |
+| `real/ui/fonts/eb-garamond-500.woff2` | EB Garamond Medium (Latin subset), values | The EB Garamond Project Authors; Fontsource package `@fontsource/eb-garamond` 5.3.1 | SIL Open Font License 1.1 (`real/ui/fonts/OFL-EBGaramond.txt`) |
+| `real/ui/thumb.svg` | Slider mark | Original drawing | Original to this project |
 
 The font files are the unmodified Latin subsets as published in the Fontsource packages.
