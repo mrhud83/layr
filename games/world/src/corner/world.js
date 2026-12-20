@@ -34,11 +34,13 @@ function firstView(scene) {
   if (best) {
     const [ax, ay] = best.l.p[best.i - 1], [bx, by] = best.l.p[best.i];
     heading = (Math.atan2(bx - ax, by - ay) * 180) / Math.PI;
-    // look between the home and its street, so both are in the first picture
-    const vx = bx - ax, vy = by - ay, t = Math.max(0, Math.min(1, (-ax * vx - ay * vy) / (vx * vx + vy * vy || 1)));
-    target = [(ax + vx * t) * 0.5, (ay + vy * t) * 0.5];
+    // stand off low beside the street and look along its row of house fronts, so roofs,
+    // fronts and the far haze are all in the picture, with the home in the middle
+    const vx = bx - ax, vy = by - ay, L = Math.hypot(vx, vy) || 1, t = Math.max(0, Math.min(1, (-ax * vx - ay * vy) / (L * L)));
+    const px = ax + vx * t, py = ay + vy * t;
+    target = [px * 0.6 + (vx / L) * 6, py * 0.6 + (vy / L) * 6];
   }
-  return { target, heading: heading + 25, pitch: 46, dist: 68 };
+  return { target, heading: heading + 86, pitch: 25, dist: 46 };
 }
 
 export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeArt, mode, renderer }) {
@@ -46,6 +48,10 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
   const walls = scene.walls.filter((w) => near(w.p, R));
   const roofs = scene.roofs.filter((r) => Math.hypot(...r.c) < R + 20);
   const lines = scene.lines.filter((l) => near(l.p, R + 30));
+  // the town beyond, for the far view: every map house and tree out to the haze
+  const FAR = +(new URLSearchParams(location.search).get("far") || 420);
+  const farWalls = scene.walls.filter((w) => !near(w.p, R) && near(w.p, FAR));
+  const farLines = scene.lines.filter((l) => near(l.p, FAR + 40));
   const onHouse = (x, y, pad = 0) => walls.some((w) => insideRing(w.p, x, y) || (pad && w.p.some((p, i) => i && segDist(x, y, ...w.p[i - 1], ...p) < pad)));
   const onRoad = (x, y, pad = 0) => lines.some((l) => l.k !== "trail" && l.p.some((p, i) => i && segDist(x, y, ...l.p[i - 1], ...p) < l.w / 2 + pad));
 
@@ -64,20 +70,28 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
       spots.push({ x, y, h: tall ? h * 1.05 : h * 0.95, kind });
     }
   }
+  const nearSpots = spots.length;
+  if (mode !== "trees") for (const [x, y, h, garden] of scene.trees) {
+    const r = Math.hypot(x, y);
+    if (r <= R + 25 || r > FAR) continue;
+    const hv = hash(x * 0.71 + y * 1.37);
+    if (!garden && hv > 0.5) continue;
+    spots.push({ x, y, h: h > 7.2 ? h * 1.05 : h * 0.95, kind: h > 7.2 ? "jac" : hv < 0.45 ? "olive" : "birch", far: true });
+  }
   for (const s of spots) s.z = hAt(s.x, s.y);
   const trees = buildTrees(treeArt, spots, U, { phone, renderer });
   group.add(trees.group);
 
   // ---- ground and houses ----
-  const groundPart = await buildGround({ base, R: R + 40, hAt, lines, walls, trees: spots, phone, flat: mode === "trees" });
+  const groundPart = await buildGround({ base, R: R + 40, hAt, lines, walls, trees: spots.slice(0, nearSpots), phone, flat: mode === "trees", farLines, farR: mode === "trees" ? 0 : FAR + 40 });
   group.add(groundPart.group);
   let houses = { group: new THREE.Group(), update: () => false, ridge: () => -1e9, stats: () => ({}) };
   let props = { stats: () => ({}) };
   if (mode !== "trees") {
     const [art, propArt] = await Promise.all([loadHouseArt(base), loadProps(base)]);
-    houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad });
+    houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, far: farWalls });
     group.add(houses.group);
-    const blocked = (x, y, r) => onHouse(x, y, r + 0.15) || onRoad(x, y, r + 0.3) || spots.some((t) => Math.hypot(t.x - x, t.y - y) < r + 0.6);
+    const blocked = (x, y, r) => onHouse(x, y, r + 0.15) || onRoad(x, y, r + 0.3) || spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < r + 0.6);
     props = buildProps({ art: propArt, doors: houses.doors, hAt, blocked });
     group.add(props.group);
   }
@@ -92,7 +106,7 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
       const o = j * CN + i; clearMap[o] = Math.max(clearMap[o], top);
     }
   };
-  for (const s of spots) stamp(s.x, s.y, s.h * 0.55 + 6, s.z + s.h + 4);
+  for (const s of spots.slice(0, nearSpots)) stamp(s.x, s.y, s.h * 0.55 + 6, s.z + s.h + 4);
   for (const w of walls) { let cx = 0, cy = 0; for (const [x, y] of w.p) { cx += x; cy += y; } cx /= w.p.length; cy /= w.p.length; stamp(cx, cy, 14, hAt(cx, cy) + w.h + 7 + 6); }
   const clear = (x, y) => {
     const i = Math.floor((x + R + 60) / CS), j = Math.floor((y + R + 60) / CS);
@@ -107,6 +121,6 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
   }
   return {
     group, update, clear, view: firstView(scene),
-    stats: () => ({ trees: spots.length, treeTris: trees.triangles(), houses: walls.length, ...houses.stats(), ...props.stats() }),
+    stats: () => ({ trees: nearSpots, farTrees: spots.length - nearSpots, farHouses: farWalls.length, treeTris: trees.triangles(), houses: walls.length, ...houses.stats(), ...props.stats() }),
   };
 }

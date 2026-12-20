@@ -28,7 +28,7 @@ function vnoise(x, y) {
   return (s(i, j) * (1 - su) + s(i + 1, j) * su) * (1 - sv) + (s(i, j + 1) * (1 - su) + s(i + 1, j + 1) * su) * sv;
 }
 
-export async function buildGround({ base, R, hAt, lines, walls, trees, phone, flat }) {
+export async function buildGround({ base, R, hAt, lines, walls, trees, phone, flat, farLines = [], farR = 0 }) {
   const group = new THREE.Group(); group.name = "ground";
   const [grass, path, mud] = await Promise.all([loadSet(base, "grass"), loadSet(base, "path"), loadSet(base, "wetmud")]);
 
@@ -49,20 +49,21 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         // a wider lane wins where two meet, so junctions open out
         if (d - hw < dist[o] - half[o]) { dist[o] = Math.min(DMAX, d); half[o] = hw; }
       }
-      // puddles: in the low, wet spots along the lane, larger where it is wide
-      const L = Math.sqrt(L2);
-      for (let s = 0; s < L; s += 2.6) {
+      // puddles: elongated, lying in the wheel ruts of roads (none on footpaths)
+      if (hw < 2) continue;
+      const L = Math.sqrt(L2), ux = vx / L, uy = vy / L, nx = -uy, ny = ux;
+      for (let s = 0; s < L; s += 1.7) {
         const x = ax + vx * (s / L), y = ay + vy * (s / L), hv = hash(x * 1.31 + y * 2.17);
-        const thr = l.k === "trail" ? 0.04 : 0.42;
-        if (hv > thr) continue;
-        const nx = -vy / L, ny = vx / L, off = (hash(x * 3.3 - y) - 0.5) * hw * 1.1, cx = x + nx * off, cy = y + ny * off;
-        const ra = 0.9 + (hv / thr) * 2.6, rb = ra * (0.45 + hash(y * 5.1) * 0.35), ux = vx / L, uy = vy / L;
+        if (hv > 0.3) continue;
+        const side = hash(x * 3.3 - y) < 0.5 ? -1 : 1, off = side * (hash(x + y * 7.1) < 0.75 ? 0.95 : 2.45);
+        const cx = x + nx * off, cy = y + ny * off;
+        const ra = 0.35 + (hv / 0.3) * 0.9, rb = 0.12 + hash(y * 5.1) * 0.16;
         const r = Math.ceil(ra * ca) + 2, ci = Math.round((cx + R) * ca), cj = Math.round((R - cy) * ca);
         for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
           if (i < 0 || j < 0 || i >= NA || j >= NA) continue;
           const px = i / ca - R - cx, py = R - j / ca - cy, a1 = (px * ux + py * uy) / ra, b1 = (-px * uy + py * ux) / rb;
-          const q = 1 - Math.hypot(a1, b1) + (vnoise(px * 2.1 + i * 0, py * 2.1) - 0.5) * 0.5;
-          if (q > 0) pud[j * NA + i] = Math.max(pud[j * NA + i], Math.min(1, q * 2.2));
+          const q = 1 - Math.hypot(a1, b1) + (vnoise(px * 3.1, py * 3.1) - 0.5) * 0.35;
+          if (q > 0) pud[j * NA + i] = Math.max(pud[j * NA + i], Math.min(1, q * 2.5));
         }
       }
     }
@@ -145,32 +146,50 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         G gG = layer(tGrassC, tGrassN, tGrassA, vW, 7.5, k);
         G gP = layer(tPathC, tPathN, tPathA, vW, 1.9, k);
         G gM = layer(tMudC, tMudN, tMudA, vW, 2.25, k);
-        // the lane: ragged edges, two wheel ruts, a raised crown between them
-        float e = (n2(vW / 3.0) - 0.5) * 1.3 + (n2(vW / 0.8) - 0.5) * 0.4;
-        float lane = hw > 0.1 ? 1.0 - smoothstep(hw * 0.8 - 0.1, hw * 1.2 + 0.25, d + e * min(1.0, hw / 3.0)) : 0.0;
-        float wob = (n2(vW / 2.2) - 0.5) * 0.35;
-        float rd = d - (hw > 2.0 ? 0.9 : 0.0) + wob, rut = hw > 2.0 ? exp(-rd * rd / 0.16) : exp(-(d + wob) * (d + wob) / 0.12) * 0.5;
-        rut *= lane * (0.55 + 0.45 * n2(vW / 4.0));
-        float hR = -0.11 * rut;   // rut depth in metres, for the surface slope below
-        // mix: grass in the quiet places, trodden dirt in yards and lane edges, mud in the lane
-        // three grounds: packed tan earth on the lanes, rich brown soil around the houses, grass in patches
-        float yard = clamp(mB.r * 1.1, 0.0, 1.0) * smoothstep(0.2, 0.6, n2(vW / 2.5) + mB.r * 0.5);
-        float wGr = (1.0 - lane) * (1.0 - yard * 0.7) * smoothstep(0.3, 0.5, big * 0.7 + mB.b * 0.5);
-        float wLane = lane * (1.0 - 0.8 * rut);
-        float wSoil = max(0.0, 1.0 - wGr - wLane);
-        vec3 hw3 = vec3(wLane + gP.h * 0.4, wSoil + gM.h * 0.4, wGr + gG.h * 0.4); float hm = max(hw3.x, max(hw3.y, hw3.z)) - 0.15;
+        // roads (wide lines) are one worn earth surface: ragged soft edges fading into the verge,
+        // two wheel ruts holding water, a grassy crown between them, straw and dung. Footpaths
+        // (narrow lines) are trodden grass worn through to earth, not stripes.
+        bool road = hw > 2.0;
+        float e = (n2(vW / 3.3) - 0.5) * 1.4 + (n2(vW / 0.9) - 0.5) * 0.6 + (n2(vW / 11.0) - 0.5) * 1.2;
+        float hwE = road ? hw * 0.95 : hw * 0.45, edgeW = road ? 2.2 : 0.9;
+        float lane = hw > 0.1 ? 1.0 - smoothstep(hwE - edgeW * 0.5, hwE + edgeW * 0.5, d + e * (road ? 0.7 : 0.3)) : 0.0;
+        float wob = (n2(vW / 2.6) - 0.5) * 0.3 + (n2(vW / 0.7) - 0.5) * 0.06;
+        float rd = d - 0.95 + wob, rd2 = d - 2.45 + wob * 1.3;
+        float rut = road ? (exp(-rd * rd / 0.08) + 0.6 * exp(-rd2 * rd2 / 0.1) * smoothstep(3.0, 3.6, hw)) : 0.0;
+        rut *= lane * smoothstep(0.15, 0.75, n2(vW / 3.5) * 0.7 + n2(vW / 1.1) * 0.3);
+        float crown = road ? (1.0 - smoothstep(0.2, 0.62, d + (n2(vW / 1.3) - 0.5) * 0.35)) * lane : 0.0;
+        float hR = -0.09 * rut + 0.03 * crown;   // rut depth in metres, for the surface slope below
+        float trodden = clamp(mB.r * 1.3, 0.0, 1.0) * smoothstep(0.25, 0.65, n2(vW / 2.1) * 0.6 + mB.r * 0.6);
+        // garden beds: dark dug soil in furrows, in patches behind the houses
+        float bedN = n2(vW / 7.0 + 13.0), bed = smoothstep(0.7, 0.76, bedN) * (1.0 - lane) * (1.0 - trodden) * step(mB.r, 0.25) * step(0.02, mB.r + mB.g * 0.3 + bedN - 0.7);
+        float fa = n2(floor(vW / 14.0)) * 3.14159; vec2 fd = vec2(cos(fa), sin(fa));
+        float furrow = 0.5 + 0.5 * sin(dot(vW, fd) * 6.2832 / 0.55);
+        float wLane = lane * (road ? 1.0 - 0.75 * crown : 0.78);
+        float wSoil = max(bed, trodden * 0.55 * (1.0 - lane));
+        float wGr = max(0.0, 1.0 - wLane - wSoil);
+        vec3 hw3 = vec3(wLane + gP.h * 0.35, wSoil + gM.h * 0.35, wGr + gG.h * 0.35); float hm = max(hw3.x, max(hw3.y, hw3.z)) - 0.18;
         hw3 = max(hw3 - hm, 0.0); hw3 /= (hw3.x + hw3.y + hw3.z + 1e-4);
-        vec3 soil = gM.c * vec3(1.55, 1.3, 1.02), dust = gP.c * vec3(1.18, 1.08, 0.95);
-        vec3 col = dust * hw3.x + soil * hw3.y + gG.c * vec3(0.95, 1.05, 0.9) * hw3.z;
+        // the soil photo's harsh contrast pulled toward its own mean
+        vec3 mudMean = textureLod(tMudC, vW / 40.0, 9.0).rgb;
+        vec3 soil = mix(gM.c, mudMean, 0.45) * vec3(1.25, 1.1, 0.95) * mix(1.0, 0.75 + 0.5 * furrow, bed);
+        vec3 dust = gP.c * vec3(1.05, 0.98, 0.88);
+        dust = mix(dust, dust * vec3(0.78, 0.7, 0.6), road ? 0.55 * smoothstep(0.3, 0.8, n2(vW / 4.0)) : 0.0);   // churned, damp mud
+        vec3 grassC = gG.c * vec3(0.92, 1.04, 0.82) * (0.85 + 0.3 * n2(vW / 5.0));
+        vec3 col = dust * hw3.x + soil * hw3.y + grassC * hw3.z;
+        col = mix(col, grassC * 0.9, crown * 0.6 * smoothstep(0.3, 0.7, n2(vW * 1.3)));
+        // straw and dung on the road
+        float fleck = n2(vW * 7.0) * n2(vW * 2.3 + 5.0);
+        col = mix(col, vec3(0.62, 0.52, 0.3), smoothstep(0.55, 0.75, fleck) * lane * 0.55);
+        col = mix(col, vec3(0.16, 0.12, 0.07), smoothstep(0.82, 0.9, n2(vW * 1.9 + 31.0)) * lane * (road ? 0.7 : 0.0));
         vec3 nn = gP.n * hw3.x + gM.n * hw3.y + gG.n * hw3.z;
         float rough = gP.r * hw3.x + gM.r * hw3.y + gG.r * hw3.z, aoT = gP.ao * hw3.x + gM.ao * hw3.y + gG.ao * hw3.z;
-        // wet: ruts hold water, puddles stand in the low spots and mirror the sky
-        float wetK = clamp(rut * 0.9 + pud + lane * 0.3 * smoothstep(0.55, 0.85, n2(vW / 5.0)), 0.0, 1.0);
+        // wet: ruts hold water, puddles stand in them and mirror the sky
+        float wetK = clamp(rut * 0.6 + pud + lane * 0.35 * smoothstep(0.5, 0.8, n2(vW / 5.0)) * (road ? 1.0 : 0.0), 0.0, 1.0);
         float wet = smoothstep(0.15, 0.7, wetK);
-        col *= mix(1.0, 0.68, wet); rough = mix(rough, 0.3, wet);
-        float pool = smoothstep(0.38, 0.7, pud + rut * 0.45 - gM.h * 0.3 + (n2(vW * 1.7) - 0.5) * 0.25);
+        col *= mix(1.0, 0.62, wet); rough = mix(rough, 0.28, wet);
+        float pool = smoothstep(0.45, 0.7, pud + (n2(vW * 2.3) - 0.5) * 0.3) * lane;
         col = mix(col, col * 0.3, pool); rough = mix(rough, 0.03, pool); nn = mix(nn, vec3(0.0, 0.0, 1.0), pool);
-        col *= 0.82 + 0.36 * big;
+        col *= 0.88 + 0.24 * big;
         float shade = 1.0 - mB.g * 0.6;
         diffuseColor.rgb = col * mix(1.0, shade, 0.7);
         float gAO = aoT * shade;`)
@@ -189,5 +208,47 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true; mesh.name = "ground";
   group.add(mesh);
+  if (farR > R) group.add(farGround({ R, farR, hAt, farLines, grass, path, phone }));
   return { group, mesh, maskA: tA, maskB: tB };
+}
+
+// ---- the land beyond the corner, out to the haze: the same grass and earth, roads drawn from
+// the map at a metre a pixel, a coarse grid on the real heights. It stops short under the corner.
+function farGround({ R, farR, hAt, farLines, grass, path, phone }) {
+  const N = phone ? 768 : 1024, px = N / (2 * farR), cv = document.createElement("canvas"); cv.width = cv.height = N;
+  const g = cv.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, N, N);
+  g.lineCap = g.lineJoin = "round"; g.filter = `blur(${Math.max(1, px * 1.5)}px)`;
+  for (const l of farLines) {
+    g.strokeStyle = l.k === "trail" ? "rgba(150,0,0,1)" : "rgba(255,0,0,1)"; g.lineWidth = Math.max(1, (l.k === "trail" ? 1.0 : l.w * 1.1) * px);
+    g.beginPath(); l.p.forEach(([x, y], i) => { const a = (x + farR) * px, b = (farR - y) * px; if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.stroke();
+  }
+  const tm = new THREE.CanvasTexture(cv); tm.colorSpace = THREE.NoColorSpace; tm.anisotropy = 4;
+  const lim = 399, H = (x, y) => hAt(Math.max(-lim, Math.min(lim, x)), Math.max(-lim, Math.min(lim, y)));
+  const W = farR * 4, n = phone ? 120 : 160, geo = new THREE.PlaneGeometry(W, W, n, n); geo.rotateX(-Math.PI / 2);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = -p.getZ(i); p.setY(i, H(x, y) - 0.25); }
+  geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({ map: grass.c, roughness: 1, metalness: 0 });
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { tFarM: { value: tm }, tPathC2: { value: path.c }, uFarR: { value: farR }, uIn: { value: R - 3 } });
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vW2;").replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvW2 = (modelMatrix * vec4(transformed, 1.0)).xz * vec2(1.0, -1.0);");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
+      varying vec2 vW2; uniform sampler2D tFarM, tPathC2; uniform float uFarR, uIn;
+      float fn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5), b = fract(sin(dot(i + vec2(1, 0), vec2(127.1, 311.7))) * 43758.5);
+        float c = fract(sin(dot(i + vec2(0, 1), vec2(127.1, 311.7))) * 43758.5), d = fract(sin(dot(i + vec2(1, 1), vec2(127.1, 311.7))) * 43758.5);
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }`)
+      .replace("#include <map_fragment>", `
+      if (abs(vW2.x) < uIn && abs(vW2.y) < uIn) discard;
+      vec3 gc = mix(texture2D(map, vW2 / 7.5).rgb, texture2D(map, vW2 / 23.0 + 0.3).rgb, 0.5) * vec3(0.92, 1.04, 0.82);
+      gc *= 0.8 + 0.4 * (fn(vW2 / 37.0) * 0.6 + fn(vW2 / 9.0) * 0.4);
+      gc = mix(gc, gc * vec3(1.15, 1.0, 0.7), smoothstep(0.6, 0.8, fn(vW2 / 60.0 + 4.0)) * 0.6);   // hay meadows
+      vec2 muv = (vW2 + uFarR) / (2.0 * uFarR); float road = 0.0;
+      if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) road = texture2D(tFarM, muv).r;
+      vec3 pc = texture2D(tPathC2, vW2 / 1.9).rgb * vec3(0.95, 0.88, 0.78);
+      diffuseColor.rgb = mix(gc, pc, smoothstep(0.25, 0.7, road + (fn(vW2 / 2.0) - 0.5) * 0.3));`);
+  };
+  mat.customProgramCacheKey = () => "corner-far-ground";
+  const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; mesh.name = "far-ground";
+  return mesh;
 }

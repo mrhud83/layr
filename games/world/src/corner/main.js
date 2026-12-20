@@ -33,7 +33,9 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const ground = terrain(scene);
   const hAt = (x, y) => ground.at(x, y);
   const three = new THREE.Scene();
-  const U = { uTime: { value: 0 }, uWind: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() } };
+  const U = { uTime: { value: 0 }, uWind: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() }, uNight: { value: 0 }, uSunW: { value: new THREE.Vector3() } };
+  const skyFog = new THREE.Color(0.6, 0.6, 0.62);
+  let post = null;
 
   // ---- sky and light ----
   const [hdr, dome, trees] = await Promise.all([
@@ -54,19 +56,22 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   // the sun: low, from ahead and to the left of the first view, so shadows run toward the eye
   // and leaves glow against it. The photographed sky is turned so its sun sits there too.
   const view0 = world.view;
-  const sunAz = THREE.MathUtils.degToRad(view0.heading + +(q.get("sunaz") || -70));
+  let sunAz = THREE.MathUtils.degToRad(view0.heading + +(q.get("sunaz") || -66));
   const sunDir = new THREE.Vector3();
   const hdrSunU = 0.612;   // where the photographed sun is across the picture
   const hdrAz = (hdrSunU - 0.5) * Math.PI * 2;   // its angle in three's equirect mapping
-  const wantAz = Math.atan2(-Math.cos(sunAz), Math.sin(sunAz));
+  let wantAz = Math.atan2(-Math.cos(sunAz), Math.sin(sunAz));
   three.environmentRotation.set(0, hdrAz - wantAz, 0);
-  const envI = +(q.get("envi") || 0.45), sunI = +(q.get("suni") || 5.5);
+  const envI = +(q.get("envi") || 0.38), sunI = +(q.get("suni") || 7.5);
   const sun = new THREE.DirectionalLight(0xffffff, sunI);
   sun.castShadow = true;
   const ss = phone ? 2048 : 4096;
   sun.shadow.mapSize.set(ss, ss);
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
   three.add(sun, sun.target);
+  // warm light thrown back off the sunlit ground and walls, from the side away from the sun
+  const bounce = new THREE.DirectionalLight(0xffc48a, 0.0);
+  three.add(bounce, bounce.target);
   const warm = new THREE.Color(1.0, 0.62, 0.34), day = new THREE.Color(1.0, 0.93, 0.84);
   /// The hour, as the sun's height in degrees: colour and strength follow it (low = deep gold).
   function setSun(el) {
@@ -77,15 +82,28 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     sun.intensity = sunI * (0.55 + 0.45 * THREE.MathUtils.smoothstep(el, 3, 22)) * (1 - 0.2 * k);
     three.environmentIntensity = envI * (0.75 + 0.35 * k);
     U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
+    U.uNight.value = 1 - THREE.MathUtils.smoothstep(el, 3, 14);
+    bounce.position.set(-sunDir.x, 0.35, -sunDir.z); bounce.target.position.set(0, 0, 0);
+    bounce.intensity = sun.intensity * 0.09; bounce.color.copy(sun.color).lerp(new THREE.Color(0.9, 0.62, 0.4), 0.5);
+    // the air: a cool blue haze lifted by the sun's colour, thicker and lower when the sun is low;
+    // mist lies in the hollows near sundown
+    if (post) {
+      const A = post.air, low = 1 - THREE.MathUtils.smoothstep(el, 8, 40);
+      A.uSunW.value.copy(sunDir);
+      A.uSunC.value.copy(sun.color).multiplyScalar(0.55 + 0.6 * low);
+      A.uFogC.value.setRGB(0.36, 0.42, 0.52).lerp(new THREE.Color(0.62, 0.55, 0.5), 0.35 * low).multiplyScalar(0.8 + 0.5 * (1 - low));
+      A.uFogD.value = (0.0014 + 0.0016 * low) * +(q.get("fogk") || 1);
+      A.uFogH.value = 22 + 18 * (1 - low);
+      A.uMist.value = THREE.MathUtils.smoothstep(18 - el, 0, 12) * +(q.get("mist") || 1);
+      skyFog.copy(A.uFogC.value);
+    }
   }
-  let sunEl = +(q.get("sunel") || 22);
-  setSun(sunEl);
-  three.fog = new THREE.FogExp2(new THREE.Color(0.66, 0.6, 0.55), 0.0019);
+  let sunEl = +(q.get("sunel") || 18);
 
   // the sky itself: the photograph, drawn behind everything
   dome.colorSpace = THREE.SRGBColorSpace;
   const skyMat = new THREE.ShaderMaterial({
-    uniforms: { tSky: { value: dome }, uRot: { value: hdrAz - wantAz }, uFog: { value: three.fog.color } },
+    uniforms: { tSky: { value: dome }, uRot: { value: hdrAz - wantAz }, uFog: { value: skyFog } },
     vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`,
     fragmentShader: `uniform sampler2D tSky; uniform float uRot; uniform vec3 uFog; varying vec3 vDir;
       void main(){ vec3 d = normalize(vDir); float c = cos(uRot), s = sin(uRot); d = vec3(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
@@ -126,7 +144,9 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   }
 
   // ---- size and drawing ----
-  const post = new Post(renderer, { samples: 4, phone });
+  post = new Post(renderer, { samples: 4, phone });
+  post.air.uFogBase.value = hAt(0, 0);
+  setSun(sunEl);
   post.finalMat.uniforms.uExposure.value = +(q.get("exp") || 1.0);
   const W = () => (shot ? +q.get("w") : innerWidth), H = () => (shot ? +q.get("h") : innerHeight);
   const ratio = shot ? 1 : Math.min(devicePixelRatio || 1, phone ? 2 : 2);
@@ -161,10 +181,12 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   function draw() {
     const t = seconds();
     U.uTime.value = t;
+    post.air.uWindT.value.set(t * 0.012 * (0.4 + U.uWind.value), t * 0.007 * (0.4 + U.uWind.value));
+    U.uSunW.value.copy(sunDir);
     place(now);
     fitShadow(false);
     U.uSunV.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
-    if (world.update(camera)) renderer.shadowMap.needsUpdate = true;
+    if (world.update(camera, false, t)) renderer.shadowMap.needsUpdate = true;
     skyMesh.position.copy(camera.position);
     renderer.info.reset();
     sunFar.copy(camera.position).addScaledVector(sunDir, 4000);
@@ -242,6 +264,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     stats: () => ({ ...stats, ...world.stats() }),
     sheet: (on) => sheet.open(on),
     view: () => ({ ...now }),
+    sunAz(rel) { sunAz = THREE.MathUtils.degToRad(view0.heading + rel); wantAz = Math.atan2(-Math.cos(sunAz), Math.sin(sunAz)); three.environmentRotation.set(0, hdrAz - wantAz, 0); skyMat.uniforms.uRot.value = hdrAz - wantAz; setSun(sunEl); fitShadow(true); return true; },
+    sun(el) { sunEl = el; setSun(el); fitShadow(true); return true; },
   };
   window.__town = { ready: true, stats: () => window.__corner.stats(), draw: () => draw() };
 }

@@ -15,6 +15,15 @@ export class Post {
     this.aoA = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false });
     this.aoB = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false });
     this.rays = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.bloomA = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+    this.bloomB = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
+    // the air: haze thickening low down and toward the sun, morning/evening mist in the hollows,
+    // slow cloud shadows on the land. Set from the hour and the wind (main.js).
+    this.air = {
+      uViewInv: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uSunW: { value: new THREE.Vector3(0, 1, 0) },
+      uSunC: { value: new THREE.Color(1, 0.8, 0.6) }, uFogC: { value: new THREE.Color(0.55, 0.6, 0.68) }, uFogD: { value: 0.0035 },
+      uFogH: { value: 28 }, uFogBase: { value: 0 }, uMist: { value: 0 }, uCloud: { value: 0.5 }, uWindT: { value: new THREE.Vector2() },
+    };
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false;
     this.flat = new THREE.Scene(); this.flat.add(this.quad);
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -64,10 +73,32 @@ export class Post {
           for (int i = 0; i < 28; i++) { float sky = step(0.9999, texture2D(tDepth, p).r); vec3 c = texture2D(tScene, p).rgb; s += c * sky * smoothstep(0.6, 2.5, dot(c, vec3(0.3, 0.59, 0.11))) * w; tot += w; w *= 0.94; p += d / 28.0; }
           gl_FragColor = vec4(s / tot, 1.0); }`,
     });
+    // bloom: the brightest parts, a quarter size, blurred wide
+    this.brightMat = new THREE.ShaderMaterial({
+      uniforms: { tScene: { value: this.main.texture } }, vertexShader: FULL, depthTest: false, depthWrite: false,
+      fragmentShader: `uniform sampler2D tScene; varying vec2 vUv;
+        void main(){ vec3 c = texture2D(tScene, vUv).rgb; float l = dot(c, vec3(0.3, 0.59, 0.11)); gl_FragColor = vec4(c * smoothstep(0.9, 2.6, l), 1.0); }`,
+    });
+    this.bblurMat = new THREE.ShaderMaterial({
+      uniforms: { tIn: { value: null }, uDir: { value: new THREE.Vector2() } }, vertexShader: FULL, depthTest: false, depthWrite: false,
+      fragmentShader: `uniform sampler2D tIn; uniform vec2 uDir; varying vec2 vUv;
+        void main(){ vec3 s = vec3(0.0); float w = 0.0; for (int i = -6; i <= 6; i++) { float k = exp(-float(i * i) / 14.0); s += texture2D(tIn, vUv + uDir * float(i) * 1.5).rgb * k; w += k; } gl_FragColor = vec4(s / w, 1.0); }`,
+    });
     this.finalMat = new THREE.ShaderMaterial({
-      uniforms: { tScene: { value: this.main.texture }, tAO: { value: this.aoA.texture }, tRays: { value: this.rays.texture }, uExposure: { value: 1.0 }, uAO: { value: 0.75 }, uSun: { value: this.sunUV }, uAspect: { value: 1 }, uRays: { value: 0.5 }, uTime: { value: 0 } },
+      uniforms: { ...common, ...this.air, tBloom: { value: this.bloomA.texture }, uBloom: { value: 0.22 }, uTimeA: { value: 0 },
+        tScene: { value: this.main.texture }, tAO: { value: this.aoA.texture }, tRays: { value: this.rays.texture }, uExposure: { value: 1.0 }, uAO: { value: 0.75 }, uSun: { value: this.sunUV }, uAspect: { value: 1 }, uRays: { value: 0.5 }, uTime: { value: 0 } },
       vertexShader: FULL, depthTest: false, depthWrite: false,
-      fragmentShader: `uniform sampler2D tScene, tAO, tRays; uniform float uExposure, uAO, uAspect, uRays, uTime; uniform vec3 uSun; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D tScene, tAO, tRays, tBloom; uniform float uExposure, uAO, uAspect, uRays, uTime, uBloom, uTimeA; uniform vec3 uSun; varying vec2 vUv;
+        ${VIEWPOS}
+        uniform mat4 uViewInv; uniform vec3 uCamPos, uSunW, uSunC, uFogC; uniform float uFogD, uFogH, uFogBase, uMist, uCloud; uniform vec2 uWindT;
+        float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5), b = fract(sin(dot(i + vec2(1, 0), vec2(127.1, 311.7))) * 43758.5);
+          float c = fract(sin(dot(i + vec2(0, 1), vec2(127.1, 311.7))) * 43758.5), d = fract(sin(dot(i + vec2(1, 1), vec2(127.1, 311.7))) * 43758.5);
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y); }
+        // haze along a ray through air thinning with height: the closed form of the integral
+        float hazeAlong(float dist, float y0, float y1, float d0, float H, float base){
+          float dy = y1 - y0, k = abs(dy) > 0.01 ? (1.0 - exp(-dy / H)) / (dy / H) : 1.0;
+          return 1.0 - exp(-d0 * exp(-(y0 - base) / H) * dist * k); }
         // filmic curve (ACES fit) with an open toe: shade stays readable
         vec3 aces(vec3 v){ return clamp((v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14), 0.0, 1.0); }
         vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
@@ -77,6 +108,25 @@ export class Post {
           float ao = texture2D(tAO, vUv).r;
           float lum = dot(c, vec3(0.3, 0.59, 0.11));
           c *= mix(1.0, ao, uAO * (1.0 - 0.5 * smoothstep(0.6, 2.0, lum)));
+          // the air between the eye and the surface
+          float dz = texture2D(tDepth, vUv).r;
+          vec3 P = viewAt(vUv); vec3 Wp = (uViewInv * vec4(P, 1.0)).xyz;
+          vec3 rd = normalize(Wp - uCamPos);
+          float dist = dz >= 1.0 ? 2500.0 : length(P);
+          float y1 = dz >= 1.0 ? uCamPos.y + rd.y * 2500.0 : Wp.y;
+          if (dz < 1.0) {
+            // slow cloud shadows crossing the land
+            float cl = n2(Wp.xz / 85.0 + uWindT) * 0.65 + n2(Wp.xz / 31.0 + uWindT * 1.6) * 0.35;
+            c *= 1.0 - uCloud * 0.42 * smoothstep(0.48, 0.72, cl) * smoothstep(0.05, 0.6, lum);
+          }
+          float sunAmt = max(dot(rd, uSunW), 0.0);
+          vec3 inscat = uFogC * (1.0 + 0.25 * rd.y) + uSunC * (pow(sunAmt, 6.0) * 0.9 + pow(sunAmt, 48.0) * 1.6);
+          float fog = hazeAlong(dist, uCamPos.y, y1, uFogD, uFogH, uFogBase);
+          if (dz >= 1.0) fog *= 0.55;
+          float mist = dz < 1.0 ? hazeAlong(dist, uCamPos.y, y1, 0.09 * uMist, 2.2, uFogBase + 0.6) * (1.0 - smoothstep(uFogBase + 0.5, uFogBase + 7.0, Wp.y)) : 0.0;
+          c = mix(c, inscat, clamp(fog, 0.0, 1.0));
+          c = mix(c, uFogC * 1.15 + uSunC * 0.35 * pow(sunAmt, 3.0), clamp(mist * 0.85, 0.0, 0.85));
+          c += texture2D(tBloom, vUv).rgb * uBloom;
           c += texture2D(tRays, vUv).rgb * uRays * vec3(1.0, 0.82, 0.55) * uSun.z;
           c *= uExposure;
           // grade: warm light, cooler shade, a lifted floor so nothing is crushed to black
@@ -97,6 +147,8 @@ export class Post {
     const hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1);
     this.aoA.setSize(hw, hh); this.aoB.setSize(hw, hh);
     this.rays.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
+    this.bloomA.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2)); this.bloomB.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
+    this.bpx = [4 / w, 4 / h];
     for (const m of [this.aoMat, this.blurMat]) m.uniforms.uPx.value.set(1 / hw, 1 / hh);
     this.finalMat.uniforms.uAspect.value = this.raysMat.uniforms.uAspect.value = w / h;
   }
@@ -104,7 +156,11 @@ export class Post {
   render(scene, camera, t = 0, sunWorld = null) {
     const r = this.r;
     r.setRenderTarget(this.main); r.render(scene, camera);
-    for (const m of [this.aoMat, this.blurMat]) { m.uniforms.uProjInv.value.copy(camera.projectionMatrixInverse); m.uniforms.uProj.value.copy(camera.projectionMatrix); }
+    for (const m of [this.aoMat, this.blurMat, this.finalMat]) { m.uniforms.uProjInv.value.copy(camera.projectionMatrixInverse); m.uniforms.uProj.value.copy(camera.projectionMatrix); }
+    this.air.uViewInv.value.copy(camera.matrixWorld); this.air.uCamPos.value.setFromMatrixPosition(camera.matrixWorld);
+    this.pass(this.brightMat, this.bloomA);
+    this.bblurMat.uniforms.tIn.value = this.bloomA.texture; this.bblurMat.uniforms.uDir.value.set(this.bpx[0], 0); this.pass(this.bblurMat, this.bloomB);
+    this.bblurMat.uniforms.tIn.value = this.bloomB.texture; this.bblurMat.uniforms.uDir.value.set(0, this.bpx[1]); this.pass(this.bblurMat, this.bloomA);
     this.pass(this.aoMat, this.aoA);
     this.blurMat.uniforms.tAO.value = this.aoA.texture; this.blurMat.uniforms.uDir.value.set(this.aoMat.uniforms.uPx.value.x, 0); this.pass(this.blurMat, this.aoB);
     this.blurMat.uniforms.tAO.value = this.aoB.texture; this.blurMat.uniforms.uDir.value.set(0, this.aoMat.uniforms.uPx.value.y); this.pass(this.blurMat, this.aoA);

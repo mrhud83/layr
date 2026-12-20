@@ -66,29 +66,71 @@ function rectOf(w, roof) {
   return { c: [u[0] * sc + v[0] * tc, u[1] * sc + v[1] * tc], u, a, b, h: w.h, r: Math.min(a, b) * 0.9 };
 }
 
-export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad }) {
+export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, far = [] }) {
   const group = new THREE.Group(); group.name = "houses";
   const M = { stone: new Mesh(), plaster: new Mesh(), oak: new Mesh(), clay: new Mesh(), slate: new Mesh(), thatch: new Mesh(), shutter: new Mesh(), glass: new Mesh() };
   const roofOf = new Map(roofs.map((r) => [r.g, r]));
-  const rects = walls.map((w) => rectOf(w, roofOf.get(w.g)));
+  // A map outline is often a whole terrace row. Each row is split into houses 5-8 m wide,
+  // each with its own storeys, eave and ridge, roof pitch and covering, so a row reads as
+  // houses built one by one against each other, not as one long shed.
+  const rects = [];
+  walls.forEach((w, wi) => {
+    const r0 = rectOf(w, roofOf.get(w.g));
+    // narrow deep plots stand gable-on to the street, as town houses on burgage plots do: the
+    // ridge runs the long way, over a narrow span, so roofs stay steep but not vast
+    const r = r0.b > r0.a ? { ...r0, u: [-r0.u[1], r0.u[0]], a: r0.b, b: r0.a } : r0;
+    const len = 2 * r.a, n = len < 17 ? 1 : Math.max(2, Math.round(len / (5.6 + 1.6 * hash(wi * 3.3))));
+    const cuts = [0];
+    for (let k = 1; k < n; k++) cuts.push((len * k) / n + (hash(wi * 7.7 + k) - 0.5) * Math.min(1.6, len / n * 0.3));
+    cuts.push(len);
+    for (let k = 0; k < n; k++) {
+      const s0 = cuts[k] - r.a, s1 = cuts[k + 1] - r.a, sc = (s0 + s1) / 2;
+      rects.push({ ...r, c: [r.c[0] + r.u[0] * sc, r.c[1] + r.u[1] * sc], a: (s1 - s0) / 2, w, wi, k, n });
+    }
+  });
   const doors = [];   // where the doors are, for what stands outside them (props.js)
   // which sides touch a neighbour (party walls get no windows)
   const touches = (ri, side) => {
     const r = rects[ri], s = side, ux = r.u[0], uy = r.u[1], vx = -uy, vy = ux;
     // test point just outside the middle of this side
     const [px, py] = s === 0 ? [r.c[0] + ux * (r.a + 0.6), r.c[1] + uy * (r.a + 0.6)] : s === 1 ? [r.c[0] - ux * (r.a + 0.6), r.c[1] - uy * (r.a + 0.6)] : s === 2 ? [r.c[0] + vx * (r.b + 0.6), r.c[1] + vy * (r.b + 0.6)] : [r.c[0] - vx * (r.b + 0.6), r.c[1] - vy * (r.b + 0.6)];
-    return rects.some((q, j) => j !== ri && Math.abs((px - q.c[0]) * q.u[0] + (py - q.c[1]) * q.u[1]) < q.a + 0.1 && Math.abs((px - q.c[0]) * -q.u[1] + (py - q.c[1]) * q.u[0]) < q.b + 0.1);
+    return rects.findIndex((q, j) => j !== ri && Math.abs((px - q.c[0]) * q.u[0] + (py - q.c[1]) * q.u[1]) < q.a + 0.1 && Math.abs((px - q.c[0]) * -q.u[1] + (py - q.c[1]) * q.u[0]) < q.b + 0.1);
   };
+  // each house's storeys and eave first, so a taller house can show its wall above a lower one
+  const GF = 2.6, UF = 2.4;
+  const plan = rects.map((r, hi) => {
+    const seed = r.w.g * 0.37 + r.wi * 1.13 + r.k * 5.31, H = (k) => hash(seed + k * 7.1);
+    const cs = [[-r.a, -r.b], [r.a, -r.b], [r.a, r.b], [-r.a, r.b]].map(([s, t]) => [r.c[0] + r.u[0] * s - r.u[1] * t, r.c[1] + r.u[1] * s + r.u[0] * t]);
+    const gs = cs.map(([x, y]) => hAt(x, y)), g0 = Math.min(...gs), gTop = Math.max(...gs);
+    const kind = H(1) < 0.4 ? "jetty" : H(1) < 0.68 ? "frame" : H(1) < 0.86 ? "stone" : "cottage";
+    const storeys = kind === "cottage" ? 1 : r.h > 8.5 || H(40) < 0.3 ? 3 : 2;
+    const eave = gTop + 0.35 + GF + UF * (storeys - 1) + (kind === "cottage" ? 0.6 : 0) + (H(41) - 0.5) * 0.5;
+    return { H, seed, g0, gTop, kind, storeys, eave };
+  });
 
   const WALL_T = 0.28;   // wall thickness shown at openings
+  const chimneys = [];   // stack tops, for the smoke
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const nrm = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  /// a quad with its normal from its corners, wound to face "out", uv laid flat on its plane
+  function qa(m, a, b, c, d, out, col, tile) {
+    let n = nrm(crs(sub(b, a), sub(d, a)));
+    if (dot3(n, out) < 0) { [b, d] = [d, b]; n = [-n[0], -n[1], -n[2]]; }
+    const e1 = nrm(sub(b, a)), e2 = crs(n, e1), pu = (p) => [dot3(sub(p, a), e1) / tile, dot3(sub(p, a), e2) / tile];
+    m.quad(a, b, c, d, n, [pu(a), pu(b), pu(c), pu(d)], col);
+  }
+  function ta(m, a, b, c, out, col, tile) {
+    let n = nrm(crs(sub(b, a), sub(c, a)));
+    if (dot3(n, out) < 0) { [b, c] = [c, b]; n = [-n[0], -n[1], -n[2]]; }
+    const e1 = nrm(sub(b, a)), e2 = crs(n, e1), pu = (p) => [dot3(sub(p, a), e1) / tile + a[0] * 0.1, dot3(sub(p, a), e2) / tile + a[2] / tile];
+    m.tri(a, b, c, n, [pu(a), pu(b), pu(c)], col);
+  }
   rects.forEach((r, hi) => {
-    const w = walls[hi], seed = w.g * 0.37 + hi * 1.13, H = (k) => hash(seed + k * 7.1);
+    const { H, g0, gTop, kind, storeys, eave } = plan[hi];
     const u = r.u, v = [-u[1], u[0]];
-    const g0 = Math.min(...w.p.map(([x, y]) => hAt(x, y))), gTop = Math.max(...w.p.map(([x, y]) => hAt(x, y)));
-    const base = g0 - 0.3, eave = gTop + Math.max(3.6, r.h), floor1 = gTop + Math.min(2.9, (eave - gTop) * 0.5);
-    // the kind of house
-    const kind = H(1) < 0.42 ? "jetty" : H(1) < 0.68 ? "frame" : H(1) < 0.88 ? "stone" : "cottage";
-    const roofK = kind === "cottage" && H(2) < 0.6 ? "thatch" : H(3) < 0.62 ? "clay" : "slate";
+    const base = g0 - 0.3, floor1 = gTop + 0.35 + GF;
+    const floors = []; for (let f = 1; f < storeys; f++) floors.push([floor1 + UF * (f - 1), f === storeys - 1 ? eave : floor1 + UF * f, f]);
+    const roofK = kind === "cottage" && H(2) < 0.7 ? "thatch" : H(3) < 0.66 ? "clay" : "slate";
     const tint = [0.86 + 0.22 * H(4), 0.84 + 0.2 * H(5), 0.8 + 0.18 * H(6), H(7)];   // a = dirt / age
     const limeTint = [[0.86, 0.82, 0.74], [0.8, 0.78, 0.74], [0.88, 0.8, 0.68], [0.76, 0.76, 0.74], [0.9, 0.86, 0.78]][Math.floor(H(8) * 5)];
     const pt = [limeTint[0] * tint[0], limeTint[1] * tint[1], limeTint[2] * tint[2], tint[3]];
@@ -96,8 +138,15 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad }) {
     const ot = [0.8 + 0.25 * H(9), 0.75 + 0.2 * H(9), 0.7 + 0.2 * H(9), tint[3]];
     // street side: the long side (along u) nearer a road
     const sideP = [r.c[0] + v[0] * (r.b + 3), r.c[1] + v[1] * (r.b + 3)], sideN = [r.c[0] - v[0] * (r.b + 3), r.c[1] - v[1] * (r.b + 3)];
-    const front = onRoad(...sideP, 4) && !onRoad(...sideN, 4) ? 1 : onRoad(...sideN, 4) && !onRoad(...sideP, 4) ? -1 : H(10) < 0.5 ? 1 : -1;
-    const jet = kind === "jetty" ? 0.45 : 0;
+    let front = onRoad(...sideP, 4) && !onRoad(...sideN, 4) ? 1 : onRoad(...sideN, 4) && !onRoad(...sideP, 4) ? -1 : H(10) < 0.5 ? 1 : -1;
+    // the street side: whichever free side is nearest a road (a gable end on deep plots)
+    const sidePt = (sd, d) => sd === 0 ? [r.c[0] + u[0] * (r.a + d), r.c[1] + u[1] * (r.a + d)] : sd === 1 ? [r.c[0] - u[0] * (r.a + d), r.c[1] - u[1] * (r.a + d)] : sd === 2 ? [r.c[0] + v[0] * (r.b + d), r.c[1] + v[1] * (r.b + d)] : [r.c[0] - v[0] * (r.b + d), r.c[1] - v[1] * (r.b + d)];
+    let frontSide = -1;
+    for (const d of [2, 4, 7, 11, 16]) { for (const sd of [0, 1, 2, 3]) if (frontSide < 0 && touches(hi, sd) < 0 && onRoad(...sidePt(sd, d), 0.5)) frontSide = sd; if (frontSide >= 0) break; }
+    if (frontSide < 0) frontSide = [0, 1, 2, 3].find((sd) => touches(hi, sd) < 0) ?? 2;
+    const gableFront = frontSide < 2;
+    if (!gableFront) front = frontSide === 2 ? 1 : -1;
+    const jet = kind === "jetty" && !gableFront ? 0.45 : 0;
     const L = (s, t) => [r.c[0] + u[0] * s + v[0] * t, r.c[1] + u[1] * s + v[1] * t];
 
     // ---- a wall face from (s0,t0) to (s1,t1) in house coordinates, z from z0 to z1, with openings ----
@@ -163,21 +212,27 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad }) {
 
     const lowMat = kind === "frame" || kind === "cottage" ? M.plaster : M.stone, lowCol = lowMat === M.stone ? st : pt, lowTile = lowMat === M.stone ? 3.5 : 2.0;
     const upMat = kind === "stone" ? M.stone : M.plaster, upCol = upMat === M.stone ? st : pt, upTile = upMat === M.stone ? 3.5 : 2.0;
-    const two = eave - gTop > 4.2 && kind !== "cottage";
+    const two = storeys > 1;
     const zMid = two ? floor1 : eave;
+    const nbr = [0, 1, 2, 3].map((sd) => touches(hi, sd));
     // plinth: a stone course standing a little proud
     const corners = [[-r.a, -r.b], [r.a, -r.b], [r.a, r.b], [-r.a, r.b]];
     for (let k = 0; k < 4; k++) {
       const [s0, t0] = corners[k], [s1, t1] = corners[(k + 1) % 4];
       const side = k === 0 ? 3 : k === 1 ? 0 : k === 2 ? 2 : 1;   // -v, +u, +v, -u
-      const party = touches(hi, side);
-      const isFront = (side === 2 && front === 1) || (side === 3 && front === -1);
+      const party = nbr[side] >= 0;
+      const isFront = side === frontSide;
       const out = 0.06, sgn = (x) => x * (1 + out / Math.max(r.a, r.b));
+      if (party) {
+        // a party wall: only the part standing above the lower neighbour shows
+        const ne = plan[nbr[side]].eave;
+        if (ne < eave - 0.2) face(upMat, upCol, s0, t0, s1, t1, ne - 0.3, eave, [], upTile, ot);
+        continue;
+      }
       face(M.stone, st, sgn(s0), sgn(t0), sgn(s1), sgn(t1), base, gTop + 0.45, [], 3.5, ot);
-      if (party) continue;
       const len = Math.hypot(s1 - s0, t1 - t0);
       face(lowMat, lowCol, s0, t0, s1, t1, gTop + 0.45, zMid, openingsFor(len, gTop, zMid, "ground", isFront, hi * 13 + k), lowTile, ot);
-      if (two) {
+      for (const [floor1, eave, fi] of floors) {
         // a jettied floor oversails the street side
         const j = jet && isFront ? jet : 0, js = j ? (side === 2 ? 1 : -1) : 0;
         const tt0 = t0 + js * j * (Math.abs(t0) > 0.1 ? 1 : 0), tt1 = t1 + js * j * (Math.abs(t1) > 0.1 ? 1 : 0);
@@ -221,7 +276,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad }) {
           }
         }
         // jetty: joist ends under the oversail, and its soffit
-        if (j) {
+        if (j && fi === 1) {
           const nj = Math.max(3, Math.round(f.len / 0.45));
           for (let q = 0; q <= nj; q++) M.oak.box(...[f.A[0] + f.ex[0] * (f.len * q / nj) - f.n[0] * j * 0.5, f.A[1] + f.ex[1] * (f.len * q / nj) - f.n[1] * j * 0.5, floor1 - 0.08], 0.06, j * 0.5 + 0.04, 0.08, f.ex, [f.n[0], f.n[1]], 1.2, ot);
           const S0 = L(s0, t0), S1 = L(s1, t1), Q1 = L(s1, T1), Q0 = L(s0, T0);
@@ -229,20 +284,60 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad }) {
         }
       }
     }
+    // ---- a small gabled roof running across the main roof (cross-gable or dormer) ----
+    // centred at cs along the ridge, from t = tf (front) back to tb, half width hw, eave ze
+    function gable(cs, tf, tb, hw, ze, p2, rm2, rc, wm, wc, wt, zBase, sg, roofAt, fc, cross, dormer) {
+      const ov2 = 0.25, zr = ze + hw * p2, te = tf + sg * ov2 * 0.6;
+      const P3 = (s, t, z) => { const q = L(s, t); return [q[0], q[1], z]; };
+      // roof slopes
+      for (const e of [-1, 1]) {
+        const s0 = cs + e * (hw + ov2), z0 = ze - ov2 * p2;
+        const a = P3(cs, te, zr), b = P3(cs, tb, zr), c = P3(s0, tb, z0), d = P3(s0, te, z0);
+        qa(rm2, a, b, c, d, [v[0] * 0 + u[0] * e, u[1] * e, 1], rc, 2.5);
+      }
+      // the gable face and the wall under it
+      const g1 = P3(cs - hw, tf, ze), g2 = P3(cs + hw, tf, ze), g3 = P3(cs, tf, zr - 0.04);
+      ta(wm, g1, g2, g3, [v[0] * sg, v[1] * sg, 0], wc, wt);
+      if (zBase < ze - 0.05) qa(wm, P3(cs - hw, tf, zBase), P3(cs + hw, tf, zBase), P3(cs + hw, tf, ze), P3(cs - hw, tf, ze), [v[0] * sg, v[1] * sg, 0], wc, wt);
+      // barge boards
+      for (const e of [-1, 1]) { const a = P3(cs, te, zr + 0.02), b = P3(cs + e * (hw + ov2), te, ze - ov2 * p2 + 0.02);
+        qa(M.oak, a, b, [b[0], b[1], b[2] - 0.16], [a[0], a[1], a[2] - 0.16], [v[0] * sg, v[1] * sg, 0], fc, 1.2); }
+      if (dormer) {
+        // cheeks down to the main slope, and a window
+        for (const e of [-1, 1]) { const s = cs + e * hw, tq = tf - sg * (ze - zBase) / pitch;
+          ta(wm, P3(s, tf, zBase), P3(s, tf, ze), P3(s, tq, ze), [u[0] * e, u[1] * e, 0], wc, wt); }
+        const wz0 = zBase + 0.15, wz1 = ze - 0.08, ww = hw * 0.72, tg = tf - sg * 0.12;
+        qa(M.glass, P3(cs - ww, tg, wz0), P3(cs + ww, tg, wz0), P3(cs + ww, tg, wz1), P3(cs - ww, tg, wz1), [v[0] * sg, v[1] * sg, 0], [1, 1, 1, 1], 1);
+        for (const x of [-ww - 0.05, ww + 0.05]) { const q = L(cs + x, tf); M.oak.box(q[0], q[1], (wz0 + wz1) / 2, 0.05, 0.06, (wz1 - wz0) / 2 + 0.05, u, v, 1.2, fc); }
+      }
+      if (cross) {
+        // windows in the gable: one large, a small one above
+        const wz0 = ze - 2.4 + 0.75, wz1 = wz0 + 1.15, ww = Math.min(0.5, hw * 0.3), tg = tf + sg * 0.02;
+        qa(M.glass, P3(cs - ww, tg, ze + 0.4), P3(cs + ww, tg, ze + 0.4), P3(cs + ww, tg, ze + 1.3), P3(cs - ww, tg, ze + 1.3), [v[0] * sg, v[1] * sg, 0], [1, 1, 1, 1], 1);
+        const q = L(cs, tf + sg * 0.05); M.oak.box(q[0], q[1], ze + 0.06, hw, 0.07, 0.09, u, v, 1.2, fc);
+      }
+      // ridge
+      const rp = L(cs, (te + tb) / 2); const rl = Math.abs(te - tb) / 2;
+      if (rm2 !== M.thatch) rm2.box(rp[0], rp[1], zr + 0.03, 0.12, rl, 0.06, u, v, 0.5, [rc[0] * 0.85, rc[1] * 0.8, rc[2] * 0.8, rc[3]]);
+    }
+
     // ---- roof: two thick slopes with eaves and verges overhanging, ridge tiles on top ----
     const jetMax = jet && two ? jet : 0;
     const bF = r.b + (front === 1 ? jetMax : 0), bB = r.b + (front === -1 ? jetMax : 0);
-    const pitch = THREE.MathUtils.clamp(r.r / Math.max(r.b, 1), 0.75, 1.25) * (roofK === "thatch" ? 1.15 : 1);
+    const pitch = Math.tan(THREE.MathUtils.degToRad(45 + 10 * H(42) + (roofK === "thatch" ? 4 : 0)));
     const ridgeZ = eave + Math.min(bF, bB) * pitch;
-    const ov = roofK === "thatch" ? 0.55 : 0.38, vg = roofK === "thatch" ? 0.4 : 0.28, th = roofK === "thatch" ? 0.35 : 0.13;
+    const ov = roofK === "thatch" ? 0.55 : 0.38, th = roofK === "thatch" ? 0.35 : 0.13;
+    // verges overhang only at free gable ends; between houses the roofs butt
+    const vgE = [nbr[1] >= 0 ? 0.02 : roofK === "thatch" ? 0.4 : 0.28, nbr[0] >= 0 ? 0.02 : roofK === "thatch" ? 0.4 : 0.28];   // at -a, +a
+    const vg = Math.max(...vgE), sA = -r.a - vgE[0], sB = r.a + vgE[1], sMid = (sA + sB) / 2, sHalf = (sB - sA) / 2;
     const rm = M[roofK], rt = roofK === "clay" ? [0.82 + 0.2 * H(20), 0.78 + 0.16 * H(21), 0.72 + 0.14 * H(21), tint[3]] : roofK === "slate" ? [0.4 + 0.1 * H(22), 0.4 + 0.08 * H(22), 0.42 + 0.07 * H(23), tint[3]] : [0.66, 0.58, 0.47, tint[3]];
     const tileS = roofK === "clay" ? 2.5 : roofK === "slate" ? 3.0 : 2.5;
     const sag = 0.06 + 0.1 * H(24);   // old ridges sag a little in the middle
     for (const sd of [1, -1]) {
-      const bb = sd === 1 ? bF : bB, run = bb + ov, drop = run * pitch;
+      const bb = sd === 1 ? bF : bB, run = bb + (nbr[sd === 1 ? 2 : 3] >= 0 ? 0.03 : ov), drop = run * pitch;
       const ns = 8;
       for (let k = 0; k < ns; k++) {
-        const sa = -r.a - vg + ((2 * (r.a + vg)) * k) / ns, sb = -r.a - vg + ((2 * (r.a + vg)) * (k + 1)) / ns;
+        const sa = sA + ((sB - sA) * k) / ns, sb = sA + ((sB - sA) * (k + 1)) / ns;
         const sgA = sag * Math.sin(Math.PI * (k / ns)), sgB = sag * Math.sin(Math.PI * ((k + 1) / ns));
         const rA = L(sa, 0), rB = L(sb, 0), eA = L(sa, sd * run), eB = L(sb, sd * run);
         const zr = ridgeZ, ze = ridgeZ - drop;
@@ -265,7 +360,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad }) {
       }
       // verges: the slope's end faces
       for (const e of [-1, 1]) {
-        const s = e * (r.a + vg), R0 = L(s, 0), E0 = L(s, sd * run), zr = ridgeZ, ze = ridgeZ - drop, d = th / Math.cos(Math.atan(pitch));
+        const s = e < 0 ? sA : sB, R0 = L(s, 0), E0 = L(s, sd * run), zr = ridgeZ, ze = ridgeZ - drop, d = th / Math.cos(Math.atan(pitch));
         const n = [u[0] * e, u[1] * e, 0];
         const a = [R0[0], R0[1], zr], b = [E0[0], E0[1], ze], c = [E0[0], E0[1], ze - d], dd = [R0[0], R0[1], zr - d];
         if (e * sd > 0) M.oak.quad(dd, c, b, a, n, [[0, 0], [run, 0], [run, 0.2], [0, 0.2]], ot); else M.oak.quad(a, b, c, dd, n, [[0, 0], [run, 0], [run, 0.2], [0, 0.2]], ot);
@@ -279,29 +374,111 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad }) {
       const pa = [A[0], A[1], eave], pb = [B[0], B[1], eave], pc = [C[0], C[1], ridgeZ - 0.05];
       const uvs = [[0, eave / gt], [(bF + bB) / gt, eave / gt], [bB / gt, (ridgeZ) / gt]];
       if (e === 1) gm.tri(pa, pb, pc, n, uvs, gc); else gm.tri(pb, pa, pc, n, [uvs[1], uvs[0], uvs[2]], gc);
+      // a gable that shows: tie beam, framing, a loft window or two
+      if (nbr[e === 1 ? 0 : 1] < 0) {
+        const o = 0.05, ex = [-v[0] * e, -v[1] * e], pr = (t, z) => { const q = L(s + e * o, t); return [q[0], q[1], z]; };
+        const rise = ridgeZ - eave, wide = bF + bB;
+        if (gm === M.plaster || H(60) < 0.5) {
+          M.oak.box(...pr((bF - bB) / 2, eave + 0.08), wide / 2, 0.06, 0.1, [v[0], v[1]], [u[0], u[1]], 1.2, ot);
+          M.oak.box(...pr(0, eave + rise * 0.42), 0.07, 0.05, rise * 0.42, [v[0], v[1]], [u[0], u[1]], 1.2, ot);
+          if (rise > 2.6) M.oak.box(...pr(0, eave + rise * 0.45), wide * 0.27, 0.05, 0.07, [v[0], v[1]], [u[0], u[1]], 1.2, ot);
+        }
+        const nw = rise > 3.2 && wide > 5.5 ? 2 : 1;
+        for (let k = 0; k < nw; k++) {
+          const t = nw === 1 ? (H(61) - 0.5) * 0.6 : (k ? 1 : -1) * wide * 0.17, z0 = eave + 0.45, z1 = z0 + Math.min(1.1, rise * 0.4), ww = 0.36;
+          const g = (tt, z) => { const q = L(s + e * 0.01, tt); return [q[0], q[1], z]; };
+          M.glass.quad(...(e === 1 ? [g(t - ww, z0), g(t + ww, z0), g(t + ww, z1), g(t - ww, z1)] : [g(t + ww, z0), g(t - ww, z0), g(t - ww, z1), g(t + ww, z1)]), n, [[0, 0], [1, 0], [1, 1], [0, 1]], [1, 1, 1, 1]);
+          for (const x of [-ww - 0.05, ww + 0.05]) M.oak.box(...pr(t + x, (z0 + z1) / 2), 0.05, 0.05, (z1 - z0) / 2 + 0.06, [v[0], v[1]], [u[0], u[1]], 1.2, ot);
+          M.oak.box(...pr(t, z1 + 0.04), ww + 0.1, 0.05, 0.05, [v[0], v[1]], [u[0], u[1]], 1.2, ot);
+          M.stone.box(...pr(t, z0 - 0.04), ww + 0.12, 0.08, 0.04, [v[0], v[1]], [u[0], u[1]], 1.0, [0.95, 0.92, 0.88, 1]);
+        }
+      }
       // walls between plinth and eave at the gable ends, where the jetty widened the upper floor
     }
     // ridge: a row of half-round tiles
     if (roofK !== "thatch") {
-      const nr = Math.max(4, Math.round((2 * (r.a + vg)) / 0.4));
+      const nr = Math.max(4, Math.round((2 * sHalf) / 0.4));
       for (let k = 0; k < nr; k++) {
-        const s = -r.a - vg + (2 * (r.a + vg) * (k + 0.5)) / nr, sg = sag * Math.sin(Math.PI * ((k + 0.5) / nr));
+        const s = sA + (2 * sHalf * (k + 0.5)) / nr, sg = sag * Math.sin(Math.PI * ((k + 0.5) / nr));
         const P = L(s, 0);
-        M[roofK === "clay" ? "clay" : "slate"].box(P[0], P[1], ridgeZ - sg + 0.04, (r.a + vg) / nr + 0.01, 0.14, 0.07, u, v, 0.5, [rt[0] * 0.85, rt[1] * 0.8, rt[2] * 0.8, rt[3]]);
+        M[roofK === "clay" ? "clay" : "slate"].box(P[0], P[1], ridgeZ - sg + 0.04, sHalf / nr + 0.01, 0.14, 0.07, u, v, 0.5, [rt[0] * 0.85, rt[1] * 0.8, rt[2] * 0.8, rt[3]]);
+      }
+      // the eave course: a row of tile ends standing up along the eaves, so the tiling has
+      // real relief where the eye catches the edge
+      if (roofK === "clay") for (const sd of [1, -1]) {
+        if (nbr[sd === 1 ? 2 : 3] >= 0) continue;
+        const bb = sd === 1 ? bF : bB, run = bb + ov, ze = ridgeZ - run * pitch;
+        const ne = Math.max(3, Math.round((2 * sHalf) / 0.26));
+        for (let k = 0; k < ne; k++) {
+          const s = sA + (2 * sHalf * (k + 0.5)) / ne, P = L(s, sd * (run - 0.06));
+          M.clay.box(P[0], P[1], ze + 0.035 + (hash(s * 3.1 + hi) - 0.5) * 0.02, sHalf / ne * 0.82, 0.07, 0.04, u, v, 0.4, [rt[0] * (0.8 + 0.25 * hash(s + hi * 2.1)), rt[1] * 0.85, rt[2] * 0.85, rt[3]]);
+        }
       }
     } else {
-      const P = L(0, 0);
-      M.thatch.box(P[0], P[1], ridgeZ + 0.08, r.a + vg, 0.35, 0.16, u, v, 1.2, [0.7, 0.62, 0.5, tint[3]]);
+      const P = L(sMid, 0);
+      M.thatch.box(P[0], P[1], ridgeZ + 0.08, sHalf, 0.35, 0.16, u, v, 1.2, [0.7, 0.62, 0.5, tint[3]]);
+    }
+    // a front cross-gable or dormers on the street slope
+    const fsd = front, fb = fsd === 1 ? bF : bB;
+    const roofAt = (t) => ridgeZ - Math.abs(t) * pitch;
+    if (kind !== "cottage" && !gableFront && H(50) < 0.3 && r.a > 2.3) {
+      const hw = Math.min(r.a * 0.62, 2.4), cs = (H(51) - 0.5) * Math.max(0, r.a - hw - 0.4) * 2, p2 = pitch * 1.05;
+      gable(cs, fsd * fb, 0, hw, eave, p2, rm, rt, upMat, upCol, upTile, eave, fsd, roofAt, ot, true);
+    } else if (!gableFront && (roofK !== "thatch" || H(52) < 0.5)) {
+      const nd = r.a > 3.4 && H(53) < 0.5 ? 2 : r.a > 2.2 && H(54) < 0.75 ? 1 : 0;
+      for (let d = 0; d < nd; d++) {
+        const cs = nd === 1 ? (H(55) - 0.5) * r.a * 0.6 : (d ? 1 : -1) * r.a * 0.45, tq = fb * 0.42, zb = roofAt(tq);
+        gable(cs, fsd * tq, fsd * (tq - 1.6), 0.55, zb + 1.05, 1.1, rm, rt, M.plaster, pt, 2.0, zb, fsd, roofAt, ot, false, true);
+      }
     }
     // chimney: a stone stack through the ridge or up a gable
-    if (H(30) < 0.7) {
-      const e = H(31) < 0.5 ? -1 : 1, s = e * (r.a - 0.6 - H(32) * 1.5), P = L(s, (H(33) - 0.5) * 0.6);
+    const atParty = nbr[0] >= 0 ? 1 : nbr[1] >= 0 ? -1 : 0;
+    if (atParty || H(30) < 0.7) {
+      // stacks stand on the party walls, where the hearths back onto each other
+      const e = atParty || (H(31) < 0.5 ? -1 : 1), s = atParty ? e * (r.a - 0.3) : e * (r.a - 0.6 - H(32) * 1.5), P = L(s, (H(33) - 0.5) * 0.6);
+      chimneys.push([P[0], P[1], ridgeZ + 1.9]);
       const ch = ridgeZ + 0.9 + H(34) * 0.8;
       const zb = ridgeZ - 1.6, hz = (ch - zb) / 2;
       M.stone.box(P[0], P[1], zb + hz, 0.42, 0.32, hz, u, v, 3.5, [st[0] * 0.95, st[1] * 0.92, st[2] * 0.9, 0.8 + tint[3] * 0.2]);
       M.stone.box(P[0], P[1], ch + 0.06, 0.5, 0.4, 0.06, u, v, 3.5, [0.7, 0.68, 0.66, 1]);
       for (let k = 0; k < 1 + Math.floor(H(35) * 2); k++) M.clay.box(P[0] + u[0] * (k - 0.5) * 0.3, P[1] + u[1] * (k - 0.5) * 0.3, ch + 0.25, 0.09, 0.09, 0.17, u, v, 0.5, [0.75, 0.5, 0.4, 1]);
     }
+  });
+
+  // ---- the town beyond the corner: each map house as a plain block with a steep gabled roof,
+  // a row of dark windows; seen only through haze, it shares the near houses' draw calls ----
+  far.forEach((w, fi) => {
+    let r = rectOf(w, roofOf.get(w.g)); if (r.b > r.a) r = { ...r, u: [-r.u[1], r.u[0]], a: r.b, b: r.a };
+    const H = (k) => hash(w.g * 0.31 + fi * 2.7 + k * 7.1), u = r.u, v = [-u[1], u[0]];
+    const L = (s, t, z) => [r.c[0] + u[0] * s + v[0] * t, r.c[1] + u[1] * s + v[1] * t, z];
+    const gs = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => hAt(...L(i * r.a, j * r.b, 0).slice(0, 2)));
+    const g0 = Math.min(...gs) - 0.3, gT = Math.max(...gs), eave = gT + 3.0 + 2.4 * (H(1) < 0.35 ? 2 : 1) + (H(2) - 0.5) * 0.6;
+    const pitch = Math.tan((47 + 8 * H(3)) * Math.PI / 180), ridge = eave + r.b * pitch;
+    const wm = H(4) < 0.3 ? M.stone : M.plaster, wc = wm === M.stone ? [0.9, 0.88, 0.84, H(5)] : [[0.86, 0.82, 0.74], [0.8, 0.78, 0.74], [0.9, 0.84, 0.72]][Math.floor(H(6) * 3)].concat(H(5));
+    const rk = H(7) < 0.65 ? M.clay : M.slate, rc = rk === M.clay ? [0.8 + 0.2 * H(8), 0.76 + 0.16 * H(8), 0.7, H(9)] : [0.42, 0.42, 0.44, H(9)];
+    const tl = wm === M.stone ? 3.5 : 2.0;
+    const C = [L(-r.a, -r.b, 0), L(r.a, -r.b, 0), L(r.a, r.b, 0), L(-r.a, r.b, 0)];
+    for (let k = 0; k < 4; k++) {
+      const A = C[k], B = C[(k + 1) % 4], len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      const n = [(B[1] - A[1]) / len, -(B[0] - A[0]) / len, 0];
+      wm.quad([A[0], A[1], g0], [B[0], B[1], g0], [B[0], B[1], eave], [A[0], A[1], eave], n, [[0, g0 / tl], [len / tl, g0 / tl], [len / tl, eave / tl], [0, eave / tl]], wc);
+      // a row of windows on each floor
+      const nw = Math.floor(len / 2.4);
+      for (let f = 0; f < Math.floor((eave - gT) / 2.5); f++) for (let i = 0; i < nw; i++) {
+        if (H(20 + k * 9 + i + f * 31) < 0.25) continue;
+        const x = (i + 0.5) * len / nw, z0 = gT + 1.0 + f * 2.5, ex = [(B[0] - A[0]) / len, (B[1] - A[1]) / len], o = 0.03;
+        const P = (dx, z) => [A[0] + ex[0] * (x + dx) + n[0] * o, A[1] + ex[1] * (x + dx) + n[1] * o, z];
+        M.glass.quad(P(-0.4, z0), P(0.4, z0), P(0.4, z0 + 1.1), P(-0.4, z0 + 1.1), n, [[0, 0], [1, 0], [1, 1], [0, 1]], [1, 1, 1, 1]);
+      }
+    }
+    for (const sd of [1, -1]) {
+      const run = r.b + 0.35, ze = ridge - run * pitch, nn = nrm([v[0] * sd * pitch, v[1] * sd * pitch, 1]);
+      const a = L(-r.a - 0.25, 0, ridge), b = L(r.a + 0.25, 0, ridge), c = L(r.a + 0.25, sd * run, ze), d = L(-r.a - 0.25, sd * run, ze);
+      const sl = Math.hypot(run, run * pitch) / 2.5, ln = (2 * r.a + 0.5) / 2.5;
+      if (sd === 1) rk.quad(d, c, b, a, nn, [[0, 0], [ln, 0], [ln, sl], [0, sl]], rc); else rk.quad(a, b, c, d, nn, [[0, sl], [ln, sl], [ln, 0], [0, 0]], rc);
+    }
+    for (const e of [-1, 1]) ta(wm, L(e * r.a, -r.b, eave), L(e * r.a, r.b, eave), L(e * r.a, 0, ridge), [u[0] * e, u[1] * e, 0], wc, tl);
+    if (H(10) < 0.6) { const P = L((H(11) - 0.5) * r.a * 1.4, 0, 0); M.stone.box(P[0], P[1], ridge, 0.4, 0.3, 1.1, u, v, 3.5, [0.85, 0.82, 0.8, 1]); }
   });
 
   // ---- materials ----
@@ -363,5 +540,5 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad }) {
     tris += m.i.length / 3;
     group.add(mesh);
   }
-  return { group, update: () => false, stats: () => ({ houseTris: tris }), rects, doors };
+  return { group, update: () => false, stats: () => ({ houseTris: tris, houseUnits: rects.length }), rects, doors, chimneys, glass: mats.glass };
 }
