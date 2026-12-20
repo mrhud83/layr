@@ -219,7 +219,7 @@ function farGround({ R, farR, hAt, farLines, grass, path, phone }) {
   const g = cv.getContext("2d"); g.fillStyle = "#000"; g.fillRect(0, 0, N, N);
   g.lineCap = g.lineJoin = "round"; g.filter = `blur(${Math.max(1, px * 1.5)}px)`;
   for (const l of farLines) {
-    g.strokeStyle = l.k === "trail" ? "rgba(150,0,0,1)" : "rgba(255,0,0,1)"; g.lineWidth = Math.max(1, (l.k === "trail" ? 1.0 : l.w * 1.1) * px);
+    g.strokeStyle = l.k === "trail" ? "rgba(90,0,0,1)" : "rgba(210,0,0,1)"; g.lineWidth = Math.max(1, (l.k === "trail" ? 0.8 : l.w * 0.8) * px);
     g.beginPath(); l.p.forEach(([x, y], i) => { const a = (x + farR) * px, b = (farR - y) * px; if (i) g.lineTo(a, b); else g.moveTo(a, b); }); g.stroke();
   }
   const tm = new THREE.CanvasTexture(cv); tm.colorSpace = THREE.NoColorSpace; tm.anisotropy = 4;
@@ -245,7 +245,7 @@ function farGround({ R, farR, hAt, farLines, grass, path, phone }) {
       gc = mix(gc, gc * vec3(1.15, 1.0, 0.7), smoothstep(0.6, 0.8, fn(vW2 / 60.0 + 4.0)) * 0.6);   // hay meadows
       vec2 muv = (vW2 + uFarR) / (2.0 * uFarR); float road = 0.0;
       if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) road = texture2D(tFarM, muv).r;
-      vec3 pc = texture2D(tPathC2, vW2 / 1.9).rgb * vec3(0.95, 0.88, 0.78);
+      vec3 pc = texture2D(tPathC2, vW2 / 1.9).rgb * vec3(0.72, 0.64, 0.52);
       diffuseColor.rgb = mix(gc, pc, smoothstep(0.25, 0.7, road + (fn(vW2 / 2.0) - 0.5) * 0.3));`);
   };
   mat.customProgramCacheKey = () => "corner-far-ground";

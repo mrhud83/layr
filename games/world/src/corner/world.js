@@ -41,7 +41,7 @@ function firstView(scene) {
     const px = ax + vx * t, py = ay + vy * t;
     target = [px * 0.6 + (vx / L) * 6, py * 0.6 + (vy / L) * 6];
   }
-  return { target, heading: heading + 86, pitch: 25, dist: 46 };
+  return { target, heading: heading + 128, pitch: 25, dist: 44 };
 }
 
 export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeArt, mode, renderer }) {
@@ -90,7 +90,7 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
   let props = { stats: () => ({}) }, plants = { stats: () => ({}), update: null };
   if (mode !== "trees") {
     const [art, propArt, plantArt] = await Promise.all([loadHouseArt(base), loadProps(base), loadPlants(base)]);
-    houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, far: farWalls });
+    houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse, far: farWalls });
     group.add(houses.group);
     const blocked = (x, y, r) => onHouse(x, y, r + 0.15) || onRoad(x, y, r + 0.3) || spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < r + 0.6);
     props = buildProps({ art: propArt, doors: houses.doors, hAt, blocked });

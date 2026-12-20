@@ -56,7 +56,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   // the sun: low, from ahead and to the left of the first view, so shadows run toward the eye
   // and leaves glow against it. The photographed sky is turned so its sun sits there too.
   const view0 = world.view;
-  let sunAz = THREE.MathUtils.degToRad(view0.heading + +(q.get("sunaz") || -66));
+  let sunAz = THREE.MathUtils.degToRad(view0.heading + +(q.get("sunaz") || -125));
   const sunDir = new THREE.Vector3();
   const hdrSunU = 0.612;   // where the photographed sun is across the picture
   const hdrAz = (hdrSunU - 0.5) * Math.PI * 2;   // its angle in three's equirect mapping
