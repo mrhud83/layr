@@ -681,11 +681,15 @@ export function buildTown(scene0, opts = {}) {
   const trimMat = weathered(new THREE.MeshStandardMaterial({ map: tex(trimCanvas(art)), vertexColors: true, roughness: 0.9 }), noiseTex, { key: "trim", U });
   const stoneMat = weathered(new THREE.MeshStandardMaterial({ map: srgbTex("stone"), vertexColors: true, roughness: 0.95 }), noiseTex, { key: "stone", U, noTile: true });
   const glowMat = patch(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), U, { head: "uniform float uNight;", color_fragment: "diffuseColor.rgb = mix(vec3(0.03, 0.026, 0.022), diffuseColor.rgb * 2.2, uNight) + diffuseColor.rgb * 0.06;" }, "glow");
-  const KEYS = ["timber", "stone", "plank", "clay", "slate", "trim", "masonry", "glow", "detail"];
-  const matOf = (k) => (k in wallMat ? wallMat[k] : k in roofMat ? roofMat[k] : k === "trim" || k === "detail" ? trimMat : k === "glow" ? glowMat : stoneMat);
+  // "near" and "nearS" hold relief seen only close up (window and door reveals, timber framing
+  // standing proud, quoin returns, plinth tops, soffits, ridge tiles, chimney pots): split into
+  // small cells when realized and drawn only within a few tens of metres of the eye.
+  const KEYS = ["timber", "stone", "plank", "clay", "slate", "trim", "masonry", "glow", "detail", "near", "nearS"];
+  const NEARK = new Set(["near", "nearS"]);
+  const matOf = (k) => (k in wallMat ? wallMat[k] : k in roofMat ? roofMat[k] : k === "trim" || k === "detail" || k === "near" ? trimMat : k === "glow" ? glowMat : stoneMat);
 
   // ---- the register of objects ----
-  const CH = 128, chunks = new Map(), objects = [], byId = new Map();
+  const CH = 128, NCH = 24, chunks = new Map(), objects = [], byId = new Map();
   // Lit windows: every glow quad is also laid into the trim mesh in dark glass, so by day the
   // separate glow meshes need not be drawn at all (they are shown only when night comes on).
   const DARKWIN = [0.035, 0.03, 0.026];
@@ -740,24 +744,72 @@ export function buildTown(scene0, opts = {}) {
         const nx = ((by - ay) / len) * sign, ny = (-(bx - ax) / len) * sign;
         const u0 = along / WALL_W, u1 = (along + len) / WALL_W;
         out.quad(P(ax, ay, h0), P(bx, by, h0), P(bx, by, h1), P(ax, ay, h1), [nx, 0, -ny], [u0, vOf(h0)], [u1, vOf(h0)], [u1, vOf(h1)], [u0, vOf(h1)], c0, c0, c1, c1);
+        if (kind === "timber") frameProud(ax, ay, (bx - ax) / len, (by - ay) / len, nx, ny, len, along, h0, h1);
         if (plinth) {
           // A plinth of rough stone, down to wherever the ground is, so nothing floats on a slope.
           const e = kind === "stone" ? 0.02 : 0.07, top = kind === "stone" ? 0.25 : 0.6;
           T.masonry.quad(P(ax + nx * e, ay + ny * e, drop), P(bx + nx * e, by + ny * e, drop), P(bx + nx * e, by + ny * e, top), P(ax + nx * e, ay + ny * e, top), [nx, 0, -ny], [along / 2, drop / 2], [(along + len) / 2, drop / 2], [(along + len) / 2, top / 2], [along / 2, top / 2], lin(0x6a6054), lin(0x6a6054), lin(0xa09484), lin(0xa09484));
+          // Its weathered top: a ledge, then a chamfered stone course bedded into the wall.
+          { const ee = kind === "stone" ? 0.08 : 0.1, tc = lin(0x8a8070);
+            T.nearS.quad(P(ax, ay, top), P(bx, by, top), P(bx + nx * ee, by + ny * ee, top), P(ax + nx * ee, ay + ny * ee, top), [0, 1, 0], [along / 2, 0], [(along + len) / 2, 0], [(along + len) / 2, 0.05], [along / 2, 0.05], tc);
+            T.nearS.quad(P(ax + nx * ee, ay + ny * ee, drop + 0.3), P(bx + nx * ee, by + ny * ee, drop + 0.3), P(bx + nx * ee, by + ny * ee, top), P(ax + nx * ee, ay + ny * ee, top), [nx, 0, -ny], [along / 2, drop / 2], [(along + len) / 2, drop / 2], [(along + len) / 2, top / 2], [along / 2, top / 2], lin(0x5e554a), lin(0x5e554a), lin(0x9a8e7e), lin(0x9a8e7e)); }
         }
         along += len;
       }
     };
+    // Close up, the oak frame painted on a timber wall stands proud of the plaster: posts and
+    // rails where the picture has them (none across the painted door), a post at each corner.
+    const S = Math.max(STOREY, eave + 0.1), FC = [0.42, 0.36, 0.3];
+    function frameProud(ax, ay, dx, dy, nx, ny, len, along, h0, h1) {
+      const at = (sv, ov, hv) => P(ax + dx * sv + nx * ov, ay + dy * sv + ny * ov, hv), U = [dx, 0, -dy], N = [nx, 0, -ny], D = T.near;
+      // (Stopped short of the band's top: where a slope comes down low over a wall, a post
+      // standing to the very top would poke through the roof.)
+      const lo = Math.max(h0, 0.62), o1 = 0.045;
+      h1 -= 0.35;
+      const hOf = (py) => (1 - py / 512) * S;
+      const k0 = Math.floor(along / WALL_W), k1 = Math.floor((along + len) / WALL_W);
+      for (let k = k0; k <= k1; k++) {
+        for (const [px, w] of [[0, 0.2], [128, 0.125], [256, 0.125], [384, 0.125]]) {
+          const sc = (k + px / 512) * WALL_W - along;
+          if (sc - w / 2 < 0.2 || sc + w / 2 > len - 0.2) continue;
+          const b0 = px === 256 ? Math.max(lo, hOf(362)) : lo;   // the middle post stops above the painted door
+          if (b0 < h1 - 0.1) proud(D, at, sc - w / 2, sc + w / 2, b0, h1, 0, o1, FC, U, N, 1 | 2 | 4);
+        }
+        for (const [py, th, lower] of [[424, 0.12, true], [256, 0.3, false], [168, 0.11, false], [5, 0.13, false]]) {
+          const hc = hOf(py);
+          if (hc - th / 2 < lo || hc + th / 2 > h1 - 0.02) continue;
+          for (const [a, b] of [[0, 128], [128, 256], [256, 384], [384, 512]]) {
+            if (lower && a >= 128 && b <= 384) continue;
+            const s0 = Math.max(0.2, (k + a / 512) * WALL_W - along + (a ? 0.0625 : 0.1)), s1 = Math.min(len - 0.2, (k + b / 512) * WALL_W - along - (b === 512 ? 0.1 : 0.0625));
+            if (s1 - s0 > 0.05) proud(D, at, s0, s1, hc - th / 2, hc + th / 2, 0, o1 * 0.9, FC, U, N, 1 | 8 | 16);
+          }
+        }
+      }
+      // Corner posts.
+      proud(D, at, 0, 0.2, lo, h1, 0, o1 * 1.2, FC, U, N, 1 | 2); proud(D, at, len - 0.2, len, lo, h1, 0, o1 * 1.2, FC, U, N, 1 | 4);
+    }
     const foot = mul3(tint, 0.5), mid = mul3(tint, 0.97), top = mul3(tint, 0.78);
     if (J) {
       band(ring, 0, 1.0, foot, mid, true); band(ring, 1.0, J, mid, mul3(tint, 0.8));
-      band(up, J, eave, mul3(tint, 0.95), top);
+      // The jettied storey stops short of the eave and its top slopes back in to the wall line,
+      // so it stays under the roof (it used to rise through the slope as a line of wall top).
+      const KICK = 0.9;
+      band(up, J, eave - KICK, mul3(tint, 0.95), top);
+      for (let i = 0; i < n; i++) {
+        const a = ring[i], b = ring[i + 1], A = up[i], B = up[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (len < 0.1) continue;
+        const nx = ((b[1] - a[1]) / len) * sign, ny = (-(b[0] - a[0]) / len) * sign;
+        out.quad(P(A[0], A[1], eave - KICK), P(B[0], B[1], eave - KICK), P(b[0], b[1], eave), P(a[0], a[1], eave), [nx * 0.9, 0.42, -ny * 0.9], [0, vOf(eave - KICK)], [len / WALL_W, vOf(eave - KICK)], [len / WALL_W, vOf(eave)], [0, vOf(eave)], top);
+      }
       for (let i = 0; i < n; i++) {
         const a = ring[i], b = ring[i + 1], A = up[i], B = up[i + 1], len = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (len < 0.1) continue;
         const nx = ((b[1] - a[1]) / len) * sign, ny = (-(b[0] - a[0]) / len) * sign;
         T.trim.quad(P(a[0], a[1], J), P(b[0], b[1], J), P(B[0], B[1], J), P(A[0], A[1], J), [0, -1, 0], [0, 0], [len / 1.5, 0], [len / 1.5, 0.2], [0, 0.2], lin(0x2a2018));
         T.trim.quad(P(A[0] + nx * 0.03, A[1] + ny * 0.03, J - 0.02), P(B[0] + nx * 0.03, B[1] + ny * 0.03, J - 0.02), P(B[0] + nx * 0.03, B[1] + ny * 0.03, J + 0.3), P(A[0] + nx * 0.03, A[1] + ny * 0.03, J + 0.3), [nx, 0, -ny], [0, 0], [len / 1.5, 0], [len / 1.5, 0.15], [0, 0.15], lin(0x4a3828));
+        // The joist ends that carry the jetty, one every half metre.
+        { const dx = (b[0] - a[0]) / len, dy = (b[1] - a[1]) / len, at = (sv, ov, hv) => P(a[0] + dx * sv + nx * ov, a[1] + dy * sv + ny * ov, hv);
+          for (let sj = 0.35; sj < len - 0.3; sj += 0.5) proud(T.near, at, sj - 0.06, sj + 0.06, J - 0.17, J - 0.01, 0, 0.44, [0.36, 0.3, 0.24], [dx, 0, -dy], [nx, 0, -ny], 1 | 2 | 4 | 16); }
       }
     } else { band(ring, 0, 1.0, foot, mid, true); band(ring, 1.0, eave, mid, top); }
     if (o.quoins) quoins(ring, eave, sign);
@@ -791,6 +843,12 @@ export function buildTown(scene0, opts = {}) {
               const w = hw + 0.25, z = top + 0.12, o1 = 0.65;
               D.quad(at(-w, 0.02, z + 0.35), at(w, 0.02, z + 0.35), at(w, o1, z), at(-w, o1, z), [nx * 0.5, 0.86, -ny * 0.5], [0, 0], [1, 0], [1, 0.3], [0, 0.3], lin(0x6a3a28));
               for (const e of [-1, 1]) D.tri(at(e * w, 0.02, z + 0.35), at(e * w, o1, z), at(e * w, 0.02, z - 0.3), [dx * e, 0, -dy * e], [0, 0], [0.2, 0], [0, 0.2], lin(0x3a2a1e));
+              // Close up: an oak door frame standing out of the wall (so the door sits back in
+              // its opening), a lintel, and a worn step in front.
+              { const U = [dx, 0, -dy], fc = [0.4, 0.33, 0.26], lc = kind === "stone" ? lin(0xb4a890) : fc, Dn = kind === "stone" ? T.nearS : T.near;
+                proud(T.near, at, -hw - 0.13, -hw, 0.6, top, 0, 0.12, fc, U, nrm, 1 | 2 | 4); proud(T.near, at, hw, hw + 0.13, 0.6, top, 0, 0.12, fc, U, nrm, 1 | 2 | 4);
+                proud(Dn, at, -hw - 0.2, hw + 0.2, top, top + 0.2, 0, 0.13, lc, U, nrm, 31);
+                proud(T.nearS, at, -hw - 0.15, hw + 0.15, 0, 0.2, 0.05, 0.45, lin(0x9a9080), U, nrm, 1 | 2 | 4 | 8); }
               continue;
             }
             // A sill and a lintel: dressed stone on stone walls, a timber rail on timber.
@@ -801,6 +859,14 @@ export function buildTown(scene0, opts = {}) {
               D.quad(at(-w, o, bot - 0.16), at(w, o, bot - 0.16), at(w, o, bot - 0.02), at(-w, o, bot - 0.02), nrm, [0, 0], [0.2, 0], [0.2, 0.05], [0, 0.05], mul3(sc, 0.75));
               if (stoneW) D.quad(at(-w - 0.06, 0.05, top + 0.02), at(w + 0.06, 0.05, top + 0.02), at(w + 0.06, 0.05, top + 0.2), at(-w - 0.06, 0.05, top + 0.2), nrm, [0, 0], [0.2, 0], [0.2, 0.05], [0, 0.05], mul3(sc, 0.95));
             }
+            // Close up: the opening's reveals. Jambs and head stand out of the wall face, so the
+            // painted window reads as set back in a thick wall, with the sill's top catching light.
+            { const stoneW = kind === "stone", U = [dx, 0, -dy], p = stoneW ? 0.15 : 0.09, f = stoneW ? 0.11 : 0.08;
+              const rc = stoneW ? lin(0xb0a48e) : [0.42, 0.35, 0.28], Dn = stoneW ? T.nearS : T.near;
+              proud(Dn, at, -hw - f, -hw, bot - 0.02, top, 0, p, rc, U, nrm, 1 | 2 | 4);
+              proud(Dn, at, hw, hw + f, bot - 0.02, top, 0, p, rc, U, nrm, 1 | 2 | 4);
+              proud(Dn, at, -hw - f, hw + f, top, top + f, 0, p, rc, U, nrm, 1 | 2 | 4 | 8 | 16);
+              proud(T.nearS, at, -hw - 0.14, hw + 0.14, bot - 0.16, bot - 0.02, 0, 0.13, stoneW ? lin(0xa09480) : lin(0x8a7e6c), U, nrm, 8 | 2 | 4); }
             if (op.arch) continue;
             // Shutters, open: hinged at the window's sides, swung out from the wall.
             if (sd < 0.8) {
@@ -830,6 +896,17 @@ export function buildTown(scene0, opts = {}) {
       }
     }
   }
+  /// A slab standing proud of a wall, for the close-up relief: front, ends, top and bottom.
+  /// at(s, out, h) is a point on the wall's frame (s along, out from the face); U and N are the
+  /// along and outward normals.
+  function proud(D, at, s0, s1, h0, h1, o0, o1, col, U, N, faces = 31) {
+    const c2 = mul3(col, 0.82), uv = (a, b) => [a * 0.5, b * 0.5];
+    if (faces & 1) D.quad(at(s0, o1, h0), at(s1, o1, h0), at(s1, o1, h1), at(s0, o1, h1), N, uv(s0, h0), uv(s1, h0), uv(s1, h1), uv(s0, h1), col);
+    if (faces & 2) D.quad(at(s0, o0, h0), at(s0, o1, h0), at(s0, o1, h1), at(s0, o0, h1), [-U[0], 0, -U[2]], uv(0, h0), uv(0.1, h0), uv(0.1, h1), uv(0, h1), c2);
+    if (faces & 4) D.quad(at(s1, o1, h0), at(s1, o0, h0), at(s1, o0, h1), at(s1, o1, h1), U, uv(0, h0), uv(0.1, h0), uv(0.1, h1), uv(0, h1), c2);
+    if (faces & 8) D.quad(at(s0, o1, h1), at(s1, o1, h1), at(s1, o0, h1), at(s0, o0, h1), [0, 1, 0], uv(s0, 0), uv(s1, 0), uv(s1, 0.1), uv(s0, 0.1), mul3(col, 1.08));
+    if (faces & 16) D.quad(at(s0, o0, h0), at(s1, o0, h0), at(s1, o1, h0), at(s0, o1, h0), [0, -1, 0], uv(s0, 0), uv(s1, 0), uv(s1, 0.1), uv(s0, 0.1), mul3(col, 0.5));
+  }
   function quoins(ring, eave, sign) {
     const n = ring.length - 1;
     for (let i = 0; i < n; i++) {
@@ -843,6 +920,9 @@ export function buildTown(scene0, opts = {}) {
           const L = (k % 2 ? 0.32 : 0.6) * (0.9 + hash(i + h) * 0.2), x0 = c[0] + nx * 0.035, y0 = c[1] + ny * 0.035;
           const col = mul3(lin(0xe2d6c0), 0.85 + hash(h * 7 + i) * 0.25);
           T.masonry.quad(P(x0, y0, h), P(x0 + ux * L, y0 + uy * L, h), P(x0 + ux * L, y0 + uy * L, h + 0.3), P(x0, y0, h + 0.3), [nx, 0, -ny], [0, h / 2], [L / 2, h / 2], [L / 2, (h + 0.3) / 2], [0, (h + 0.3) / 2], col);
+          // Close up the dressed stone stands proud of the rubble, with its return and beds.
+          const atq = (sv, ov, hv) => P(c[0] + ux * sv + nx * ov, c[1] + uy * sv + ny * ov, hv);
+          proud(T.nearS, atq, 0, L, h + 0.01, h + 0.29, 0, 0.07, col, [ux, 0, -uy], [nx, 0, -ny], 1 | 4 | 8 | 16);
         }
       }
     }
@@ -869,6 +949,25 @@ export function buildTown(scene0, opts = {}) {
           [s0 / lap, 0], [s1 / lap, 0], [r1 / lap, slope / lap], [r0 / lap, slope / lap], lo, lo, hi, hi);
       }
       T.trim.quad(at(-A, side * B, E), at(A, side * B, E), at(A, side * B, E - 0.22), at(-A, side * B, E - 0.22), [vx * side, 0, -vy * side], [0, 0], [(2 * A) / 1.5, 0], [(2 * A) / 1.5, 0.15], [0, 0.15], lin(0x4a3a2c));
+      // Close up: the underside of the overhang (boards and rafter feet), so the roof has
+      // thickness and throws its shadow line on the wall below.
+      if (B - o.b > 0.12) {
+        const nd = [vx * side * 0.25, -0.97, -vy * side * 0.25];
+        for (let k = 0; k < N; k++) {
+          const f0 = k / N, f1 = (k + 1) / N, s0 = -A + 2 * A * f0, s1 = -A + 2 * A * f1, d0 = eaveH(f0) - 0.2, d1 = eaveH(f1) - 0.2;
+          T.near.quad(at(s0, side * (o.b - 0.05), o.eave - 0.2), at(s1, side * (o.b - 0.05), o.eave - 0.2), at(s1, side * B, d1), at(s0, side * B, d0), nd, [0, 0], [1, 0], [1, 0.3], [0, 0.3], [0.2, 0.16, 0.13]);
+        }
+        const tAt = (s2, t, h) => at(s2, side * t, h), Uu = [ux, 0, -uy], Nn = [0, -1, 0];
+        for (let sr = -A + 0.3; sr < A - 0.25; sr += 0.6) {
+          const ff = (sr + A) / (2 * A), eh = eaveH(ff) - 0.2;
+          // (A rafter foot: a short sloping block under the boards.)
+          // (Kept under the boards everywhere, sagging ridge or not.)
+          const wt = o.eave - 0.22 - sag * 0.4;
+          T.near.quad(tAt(sr - 0.05, o.b, wt - 0.1), tAt(sr + 0.05, o.b, wt - 0.1), tAt(sr + 0.05, B - 0.05, eh - 0.12), tAt(sr - 0.05, B - 0.05, eh - 0.12), Nn, [0, 0], [0.1, 0], [0.1, 0.3], [0, 0.3], [0.24, 0.19, 0.15]);
+          for (const e of [-1, 1]) T.near.quad(tAt(sr + e * 0.05, o.b, wt - 0.1), tAt(sr + e * 0.05, B - 0.05, eh - 0.12), tAt(sr + e * 0.05, B - 0.05, eh - 0.02), tAt(sr + e * 0.05, o.b, wt), [ux * e, 0, -uy * e], [0, 0], [0.1, 0], [0.1, 0.3], [0, 0.3], [0.3, 0.24, 0.19]);
+        }
+        void Uu;
+      }
     }
     if (o.tint[0] > 5) {
       // Thatch is thick: a rounded roll of straw along each eave, and a ridge roll on top, so the
@@ -923,6 +1022,20 @@ export function buildTown(scene0, opts = {}) {
         const f0 = k / N, f1 = (k + 1) / N, r0 = ((-A + 2 * A * f0) * ridgeA) / A, r1 = ((-A + 2 * A * f1) * ridgeA) / A;
         for (const side of [1, -1]) out.quad(at(r0, 0, ridgeH(f0) + 0.12), at(r1, 0, ridgeH(f1) + 0.12), at(r1, side * 0.22, ridgeH(f1) - 0.06), at(r0, side * 0.22, ridgeH(f0) - 0.06), null, [0, 0.1], [(r1 - r0) / lap, 0.1], [(r1 - r0) / lap, 0.18], [0, 0.18], cap);
       }
+      // Close up: the ridge laid in separate half-round tiles, each lapping the next.
+      if (o.tint[0] < 5) {
+        const rc = o.mat === "clay" ? [0.3, 0.12, 0.065] : [0.11, 0.105, 0.1], prof = [[-0.2, -0.04], [-0.15, 0.08], [0, 0.15], [0.15, 0.08], [0.2, -0.04]];
+        for (let r0 = -ridgeA; r0 < ridgeA - 0.05; r0 += 0.42) {
+          const r1 = Math.min(ridgeA, r0 + 0.44), fA = (r0 + A) / (2 * A), fB = (r1 + A) / (2 * A), sh = 0.85 + 0.3 * hash(r0 * 3.1 + seed);
+          const hA = ridgeH(fA) + 0.1, hB = ridgeH(fB) + 0.08, c = mul3(rc, sh);
+          for (let j = 0; j < prof.length - 1; j++) {
+            const [t0, z0] = prof[j], [t1, z1] = prof[j + 1], dt = t1 - t0, dz = z1 - z0, ln = Math.hypot(dt, dz), nt = -dz / ln, nh = dt / ln;
+            T.nearS.quad(at(r0, t0 * 1.08, hA + z0 * 1.08), at(r1, t0, hB + z0), at(r1, t1, hB + z1), at(r0, t1 * 1.08, hA + z1 * 1.08), [vx * nt, nh, -vy * nt], [r0, 0], [r1, 0], [r1, 0.2], [r0, 0.2], c);
+          }
+          // The lapped end shows as a dark crescent.
+          for (let j = 0; j < prof.length - 1; j++) { const [t0, z0] = prof[j], [t1, z1] = prof[j + 1]; T.nearS.tri(at(r0, t0 * 1.08, hA + z0 * 1.08), at(r0, t1 * 1.08, hA + z1 * 1.08), at(r0, 0, hA - 0.05), [-ux, 0, uy], [0, 0], [0.1, 0], [0.05, 0.1], mul3(c, 0.4)); }
+        }
+      }
     }
     const hAtR = (t) => R - ((R - o.eave) * t) / o.b;
     for (const d of o.dormers || []) {
@@ -942,6 +1055,17 @@ export function buildTown(scene0, opts = {}) {
       const x = cx + ux * ch.s + vx * t, y = cy + uy * ch.s + vy * t;
       T.masonry.box(x, y, h0, h1, wd, wd * 0.8, Math.atan2(uy, ux), lin(0xb4a896), lin(0x3a3430), 1.6);
       T.masonry.box(x, y, h1, h1 + 0.14, wd + 0.08, wd * 0.8 + 0.08, Math.atan2(uy, ux), lin(0x8a8070), lin(0x26221e), 1.6);
+      // Close up: clay pots on the stack, one to three, of different heights.
+      { const np = 1 + Math.floor(hash(x * 1.3 + y * 0.7) * (ch.big ? 3 : 2)), pc = [lin(0x8a4a32), lin(0x7a4434), lin(0x9a5a3a)][Math.floor(hash(x + y) * 3)];
+        for (let q = 0; q < np; q++) {
+          const ox = np === 1 ? 0 : (q / (np - 1) - 0.5) * wd * 1.1, px = x + ux * ox, py = y + uy * ox, ph = 0.3 + hash(q * 7.7 + x) * 0.35, pr = 0.1 + hash(q * 3.3 + y) * 0.04, z0 = h1 + 0.14;
+          for (let i = 0; i < 6; i++) {
+            const a0 = (i / 6) * Math.PI * 2, a1 = ((i + 1) / 6) * Math.PI * 2, am = (a0 + a1) / 2;
+            const pp = (a, z, rr) => P(px + Math.cos(a) * rr, py + Math.sin(a) * rr, z);
+            T.near.quad(pp(a0, z0, pr * 1.15), pp(a1, z0, pr * 1.15), pp(a1, z0 + ph, pr), pp(a0, z0 + ph, pr), [Math.cos(am), 0.1, -Math.sin(am)], [0, 0], [0.1, 0], [0.1, 0.3], [0, 0.3], pc, pc, mul3(pc, 0.7), mul3(pc, 0.7));
+            T.near.tri(pp(a0, z0 + ph, pr), pp(a1, z0 + ph, pr), P(px, py, z0 + ph - 0.05), [0, 1, 0], [0, 0], [0.1, 0], [0.05, 0.1], [0.02, 0.018, 0.016]);
+          }
+        } }
       smoke.push({ x, y, z: h1 + 0.2 + LIFT, owner: cur?.id, dark: !!ch.big });
     }
   }
@@ -1677,7 +1801,7 @@ export function buildTown(scene0, opts = {}) {
       cur = null;
     }
     LIFT = 0;
-    for (const k of KEYS) if (set[k].count) { const m = set[k].mesh(matOf(k)); if (k === "glow") m.castShadow = false; root.add(m); }
+    for (const k of KEYS) if (set[k].count && !NEARK.has(k)) { const m = set[k].mesh(matOf(k)); if (k === "glow") m.castShadow = false; root.add(m); }
     return { gates, towers };
   })();
 
@@ -1845,26 +1969,42 @@ export function buildTown(scene0, opts = {}) {
     const ms = {};
     for (const k of KEYS) {
       const t = set[k];
-      if (!t.count) continue;
+      if (!t.count || NEARK.has(k)) continue;
       const m = t.mesh(matOf(k));
       if (k === "glow") { m.castShadow = false; glowMeshes.push(m); m.visible = U.uNight.value > 0.02; }
       m.userData.ranges = [];
       group.add(m); pickables.push(m); ms[k] = m;
       if (k === "detail") { m.castShadow = true; m.geometry.computeBoundingSphere(); const c = m.geometry.boundingSphere.center; m.userData.centre = [c.x, c.y, c.z]; detailMeshes.push(m); }
     }
+    // Near relief: each object's stretch is copied into the small cell its centre falls in.
+    const cells = new Map();
     for (const o of objects) {
       if (o.T !== set) continue;
       o.ranges = [];
       KEYS.forEach((k, j) => {
         const c = o.end[j] - o.start[j];
-        if (c > 0) { const R = { mesh: ms[k], start: o.start[j], count: c }; o.ranges.push(R); ms[k].userData.ranges.push([R.start, R.start + c, o]); }
+        if (c <= 0) return;
+        if (NEARK.has(k)) { const key = `${k}:${Math.floor(o.x / NCH)}:${Math.floor(o.y / NCH)}`; if (!cells.has(key)) cells.set(key, { k, parts: [] }); cells.get(key).parts.push([o, o.start[j], c]); return; }
+        const R = { mesh: ms[k], start: o.start[j], count: c }; o.ranges.push(R); ms[k].userData.ranges.push([R.start, R.start + c, o]);
       });
-      delete o.T; delete o.start; delete o.end;
     }
+    for (const { k, parts } of cells.values()) {
+      const t = set[k], n = parts.reduce((a, p) => a + p[2], 0), P3 = new Float32Array(n * 3), N3 = new Float32Array(n * 3), U2 = new Float32Array(n * 2), C3 = new Float32Array(n * 3);
+      let at = 0;
+      for (const [, st, c] of parts) { P3.set(t.pos.slice(st * 3, (st + c) * 3), at * 3); N3.set(t.nor.slice(st * 3, (st + c) * 3), at * 3); U2.set(t.uv.slice(st * 2, (st + c) * 2), at * 2); C3.set(t.col.slice(st * 3, (st + c) * 3), at * 3); at += c; }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(P3, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N3, 3)); g.setAttribute("uv", new THREE.BufferAttribute(U2, 2)); g.setAttribute("color", new THREE.BufferAttribute(C3, 3));
+      const m = new THREE.Mesh(g, matOf(k)); m.castShadow = m.receiveShadow = true; m.visible = false;
+      g.computeBoundingSphere(); const ce = g.boundingSphere.center; m.userData.centre = [ce.x, ce.y, ce.z]; m.userData.rad = g.boundingSphere.radius; m.userData.ranges = [];
+      at = 0;
+      for (const [o, , c] of parts) { const R = { mesh: m, start: at, count: c }; o.ranges.push(R); m.userData.ranges.push([at, at + c, o]); at += c; }
+      group.add(m); pickables.push(m); nearMeshes.push(m);
+    }
+    for (const o of objects) if (o.T === set) { delete o.T; delete o.start; delete o.end; }
     for (const k of KEYS) set[k] = null;
     return ms;
   }
-  const detailMeshes = [], glowMeshes = [];
+  const detailMeshes = [], glowMeshes = [], nearMeshes = [];
   for (const set of chunks.values()) realize(set, buildingGroup);
   stats.buildings += stats.infill + (stats.sheds || 0);
 
@@ -2085,7 +2225,11 @@ export function buildTown(scene0, opts = {}) {
       const lit = U.uNight.value > 0.02;
       for (const m of glowMeshes) m.visible = lit;
       for (const m of detailMeshes) { const c = m.userData.centre; m.visible = Math.hypot(camera.position.x - c[0], camera.position.y - c[1], camera.position.z - c[2]) < far + CH * 0.71; }
-      return fitShadow(camera, force);
+      // Close-up relief: only cells within a few tens of metres (none from the opening height).
+      let nearChanged = false;
+      const NEAR = phone ? 34 : 48;
+      for (const m of nearMeshes) { const c = m.userData.centre, v = Math.hypot(camera.position.x - c[0], camera.position.y - c[1], camera.position.z - c[2]) < NEAR + m.userData.rad; if (v !== m.visible) { m.visible = v; nearChanged = true; } }
+      return fitShadow(camera, force || nearChanged);
     },
     setSun(dir) { sunDir.copy(dir); fit = null; },
     materials: [trees.material],

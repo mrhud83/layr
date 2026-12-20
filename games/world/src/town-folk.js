@@ -53,31 +53,31 @@ export function figureGeometry() {
   }
   // Body: hips to chest to shoulders, a belt, the neck.
   prism(6, 0, 0, 0.86, 0.175, 1.3, 0.2, 0, 0, 0, { d: 0.68 });
-  prism(6, 0, 0, 1.3, 0.2, 1.47, 0.12, 0, 0, 0, { d: 0.68, cap1: true });
+  prism(6, 0, 0, 1.3, 0.2, 1.47, 0.12, 0, 0, 0, { d: 0.68 });
   prism(6, 0, 0, 0.9, 0.183, 0.95, 0.183, 0, 4, 0, { d: 0.7 });
   // Head, hair or a cap, and a hood with its shoulder cape.
   prism(5, 0, 0.01, 1.47, 0.07, 1.56, 0.095, 1, 2, 0, { d: 0.95 });
-  prism(5, 0, 0.01, 1.56, 0.095, 1.7, 0.07, 1, 2, 0, { d: 0.95, cap1: true });
+  prism(5, 0, 0.01, 1.56, 0.095, 1.7, 0.07, 1, 2, 0, { d: 0.95 });   // (hair or a hood always covers the crown)
   prism(5, 0, -0.012, 1.6, 0.104, 1.725, 0.05, 1, 3, 6, { d: 0.98, cap1: true });
   prism(6, 0, -0.03, 1.52, 0.125, 1.8, 0.02, 1, 1, 3, { d: 1, lean: -0.15 });
   prism(6, 0, 0, 1.33, 0.25, 1.52, 0.12, 1, 1, 3, { d: 0.8 });
   // Arms: sleeve and hand.
   for (const [s, part] of [[-1, 4], [1, 5]]) {
     prism(4, s * 0.235, 0, 0.92, 0.048, 1.45, 0.06, part, 0, 0);
-    prism(4, s * 0.235, 0, 0.84, 0.035, 0.92, 0.042, part, 2, 0, { cap0: true });
+    prism(4, s * 0.235, 0, 0.84, 0.035, 0.92, 0.042, part, 2, 0);
   }
   // Below the belt: a long skirt or gown to the ankle, or a tunic's hem to the knee.
-  prism(7, 0, 0, 0.04, 0.29, 0.92, 0.19, 7, 0, 1, { d: 0.8, cap0: true });
-  prism(7, 0, 0, 0.56, 0.235, 0.92, 0.19, 7, 0, 2, { d: 0.78, cap0: true });
+  prism(7, 0, 0, 0.04, 0.29, 0.92, 0.19, 7, 0, 1, { d: 0.8 });
+  prism(7, 0, 0, 0.56, 0.235, 0.92, 0.19, 7, 0, 2, { d: 0.78 });
   // A cloak hung from the shoulders down the back; an apron in front.
   prism(5, 0, -0.01, 0.4, 0.3, 1.47, 0.205, 0, 1, 4, { d: 0.75, a0: Math.PI * 0.95, a1: Math.PI * 2.05 });
   tri([-0.15, 0.5, 0.18], [0.15, 0.5, 0.18], [0.14, 1.2, 0.15], [0, 0, 1], 0, 5, 5);
   tri([-0.15, 0.5, 0.18], [0.14, 1.2, 0.15], [-0.14, 1.2, 0.15], [0, 0, 1], 0, 5, 5);
   // Carried things, in the right hand (or on the back).
-  prism(6, 0.26, 0.02, 0.6, 0.11, 0.83, 0.15, 5, 6, 11, { cap0: true });                 // basket
-  prism(6, 0.26, 0.0, 0.58, 0.095, 0.8, 0.11, 5, 7, 12, { cap0: true });                 // bucket
-  prism(6, 0, -0.25, 0.84, 0.12, 1.08, 0.16, 0, 8, 13, { d: 0.62, cap0: true });            // sack on the back,
-  prism(6, 0, -0.25, 1.08, 0.16, 1.36, 0.07, 0, 8, 13, { d: 0.62, cap1: true });            // tied at the neck
+  prism(6, 0.26, 0.02, 0.6, 0.11, 0.83, 0.15, 5, 6, 11);                                  // basket
+  prism(6, 0.26, 0.0, 0.58, 0.095, 0.8, 0.11, 5, 7, 12);                                  // bucket
+  prism(5, 0, -0.25, 0.84, 0.12, 1.08, 0.16, 0, 8, 13, { d: 0.62 });                       // sack on the back,
+  prism(5, 0, -0.25, 1.08, 0.16, 1.36, 0.07, 0, 8, 13, { d: 0.62, cap1: true });            // tied at the neck
   prism(3, 0.25, 0.1, 0.02, 0.022, 1.8, 0.02, 5, 7, 14);                                   // staff
   prism(3, 0.25, 0.05, 0.88, 0.02, 1.0, 0.02, 5, 7, 15);                                  // tool: grip above the hand
   { const n = [0, 0, 1]; for (const [y0, z0, y1, z1] of [[0.88, 0.05, 0.08, 0.72]]) { const w = 0.022; tri([0.25 - w, y0, z0], [0.25 + w, y0, z0], [0.25 + w, y1, z1], n, 5, 7, 15); tri([0.25 - w, y0, z0], [0.25 + w, y1, z1], [0.25 - w, y1, z1], n, 5, 7, 15); tri([0.25, y0, z0 - w], [0.25, y0, z0 + w], [0.25, y1, z1 + w], [1, 0, 0], 5, 7, 15); tri([0.25, y0, z0 - w], [0.25, y1, z1 + w], [0.25, y1, z1 - w], [1, 0, 0], 5, 7, 15); } }
