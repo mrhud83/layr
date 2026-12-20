@@ -141,7 +141,7 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
   }
 
   // ---- chimney smoke: soft puffs rising, swelling, curling and drifting with the wind ----
-  const stacks = chimneys.filter((c, i) => hash(i * 2.1 + c[0]) < 0.55 && Math.hypot(c[0], c[1]) < R + 20).slice(0, 48);
+  const stacks = chimneys.filter((c, i) => hash(i * 2.1 + c[0]) < 0.32 && Math.hypot(c[0], c[1]) < R + 20).slice(0, 48);
   const PER = 16, NS = stacks.length * PER;
   const quad = new THREE.PlaneGeometry(1, 1);
   const sg = new THREE.InstancedBufferGeometry(); sg.index = quad.index; sg.setAttribute("position", quad.attributes.position); sg.setAttribute("uv", quad.attributes.uv);
@@ -158,7 +158,7 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
         p.y += age * (5.5 + 2.0 / w) ;
         p.xz += uWindDir * age * age * 7.0 * w;
         p.x += sin(age * 6.0 + aBase.w * 40.0 + uTime * 0.3) * age * 0.9; p.z += cos(age * 5.0 + aBase.w * 33.0) * age * 0.9;
-        float size = 0.45 + age * (2.4 + 0.8 * w);
+        float size = 0.3 + age * (1.2 + 0.5 * w);   // a thin wisp, not a cloud
         vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
         float rot = aBase.w * 30.0 + age * 1.5; vec2 c = vec2(cos(rot), sin(rot)); vec2 o = mat2(c.x, -c.y, c.y, c.x) * position.xy;
         p += (right * o.x + up * o.y) * size; vWp = p; vUv = uv;
@@ -168,7 +168,7 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
       void main(){ vec2 d = vUv - 0.5; float r = length(d) * 2.0;
         float puff = (n(vUv * 4.0 + vSeed * 17.0) * 0.6 + n(vUv * 9.0 - vSeed * 9.0) * 0.4);
-        float a = smoothstep(1.0, 0.25, r + (puff - 0.5) * 0.7) * smoothstep(0.0, 0.08, vAge) * (1.0 - smoothstep(0.35, 1.0, vAge)) * 0.17;
+        float a = smoothstep(1.0, 0.25, r + (puff - 0.5) * 0.7) * smoothstep(0.0, 0.08, vAge) * (1.0 - smoothstep(0.35, 1.0, vAge)) * 0.1 * smoothstep(4.0, 12.0, distance(vWp, cameraPosition));   // none in the eye's face
         vec3 cam = normalize(vWp - cameraPosition);
         float toward = pow(max(dot(cam, uSunW), 0.0), 4.0);
         vec3 shade = vec3(0.36, 0.37, 0.41), lit = uSunCol * 0.16 * (0.6 + 0.4 * (1.0 - d.y));

@@ -216,7 +216,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         vec3 grassC = gG.c * vec3(0.78, 0.86, 0.6) * (0.75 + 0.3 * n2(vW / 5.0));   // dark rough grass
         grassC = mix(vec3(dot(grassC, vec3(0.3, 0.59, 0.11))), grassC, 0.68) * vec3(1.05, 1.0, 0.88);   // olive and khaki, not lawn green
         // ...with patches of fresh bright green where the ground is damp and nobody walks
-        grassC = mix(grassC, gG.c * vec3(0.78, 1.18, 0.5) * 1.15, smoothstep(0.55, 0.78, n2(vW / 3.2 + 90.0) * 0.7 + n2(vW / 0.9) * 0.3) * 0.75);
+        grassC = mix(grassC, gG.c * vec3(0.74, 1.0, 0.5), smoothstep(0.55, 0.78, n2(vW / 3.2 + 90.0) * 0.7 + n2(vW / 0.9) * 0.3) * 0.45);
         vec3 col = dust * hw3.x + soil * hw3.y + grassC * hw3.z;
         col = mix(col, grassC * 0.9, crown * 0.12 * smoothstep(0.5, 0.8, n2(vW * 1.3)));
         // the frontage: pale dry earth churned with dark wet mud, cart tracks and footprints in it
@@ -230,7 +230,7 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
         float tk = abs(fract(q1.y / 1.45 + n2(vW / 4.0) * 0.7) - 0.5);
         float track = (1.0 - smoothstep(0.02, 0.14, tk)) * smoothstep(0.45, 0.7, n2(vW / 6.0 + 9.0)) * smoothstep(0.3, 0.6, n2(vW * 1.1 + 4.0));
         float fp = smoothstep(0.8, 0.86, n2(vW * 5.3 + 17.0)) * smoothstep(0.55, 0.75, n2(vW / 1.5));
-        yc *= 1.0 - 0.16 * track - 0.2 * fp;
+        yc *= 1.0 - 0.07 * track - 0.2 * fp;
         col = mix(col, yc * mix(1.0, 0.82, yard), max(yard, road ? lane * (0.55 + 0.3 * smoothstep(0.4, 0.7, n2(vW / 6.0 + 2.0))) : 0.0));   // roads churned the same way
         hR += yard * (-0.025 * track - 0.015 * fp + 0.03 * (churn - 0.5));
         // straw and dung on the road
@@ -318,10 +318,10 @@ export async function buildGround({ base, R, hAt, lines, walls, trees, phone, fl
           vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
           vec3 gr = sign(det) * (dhx * r1 + dhy * r2) * (1.0 - pool); normal = normalize(abs(det) * normal - gr * 1.0); }`)
       .replace("#include <aomap_fragment>", `
-        reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO, 1.1, max(pool, wet * 0.2)) * (1.0 + pool * 3.6 * (0.45 + 0.9 * n2(vW * 0.9 + 3.0)) * smoothstep(0.0, 0.03, depth - 0.062 + 0.018 * uWet) + wet * 0.8) * mix(vec3(1.0), vec3(1.1, 0.95, 0.74), pool);   // silty water: a strong sheen of sky, readable from the air
+        reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix(gAO, 1.1, max(pool, wet * 0.2)) * (1.0 + pool * 3.6 * (0.45 + 0.9 * n2(vW * 0.9 + 3.0)) * smoothstep(0.0, 0.03, depth - 0.062 + 0.018 * uWet) + wet * 0.8) * mix(vec3(1.0), vec3(1.15, 0.9, 0.64), pool);   // silty water: a strong sheen of sky, readable from the air
         // computed light: the sky this spot sees, and the warm light walls and ground throw onto it
         { vec4 bk = bakeAt(vec3(vW.x, 0.0, -vW.y)); float vis = bk.r;
-          reflectedLight.indirectDiffuse *= vis * vis * 0.85 + 0.15;
+          reflectedLight.indirectDiffuse *= vis * vis * 0.72 + 0.28;
           reflectedLight.indirectSpecular *= mix(0.3, 1.0, vis);
           reflectedLight.directDiffuse *= mix(0.72, 1.0, vis);
           reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * bk.g; }`)
@@ -378,7 +378,7 @@ function farGround({ R, farR, hAt, farLines, grass, path, phone }) {
       vec2 muv = (vW2 + uFarR) / (2.0 * uFarR); float road = 0.0;
       if (muv.x > 0.0 && muv.x < 1.0 && muv.y > 0.0 && muv.y < 1.0) road = texture2D(tFarM, muv).r;
       vec3 pc = texture2D(tPathC2, vW2 / 1.9).rgb * vec3(0.72, 0.64, 0.52);
-      diffuseColor.rgb = mix(gc, pc, smoothstep(0.25, 0.7, road + (fn(vW2 / 2.0) - 0.5) * 0.3));`);
+      diffuseColor.rgb = mix(gc, pc, smoothstep(0.25, 0.7, road + (fn(vW2 / 2.0) - 0.5) * 0.3)) * 0.84;`);
   };
   mat.customProgramCacheKey = () => "corner-far-ground";
   const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true; mesh.name = "far-ground";

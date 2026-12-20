@@ -112,6 +112,9 @@ export class Post {
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
         void main(){
           vec3 c = texture2D(tScene, vUv).rgb;
+          // a lens's crispness: the fine detail lifted against its neighbours, held small so no halos
+          { vec3 nb = (texture2D(tScene, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tScene, vUv - vec2(uPx.x, 0.0)).rgb + texture2D(tScene, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tScene, vUv - vec2(0.0, uPx.y)).rgb) * 0.25;
+            c = max(c + clamp(c - nb, -0.06 - 0.1 * c, 0.06 + 0.1 * c) * 0.6, 0.0); }
           float ao = texture2D(tAO, vUv).r;
           float lum = dot(c, vec3(0.3, 0.59, 0.11));
           c *= mix(1.0, ao, uAO * (1.0 - 0.5 * smoothstep(0.6, 2.0, lum)));

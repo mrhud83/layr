@@ -56,16 +56,17 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
       .replace("#include <common>", `#include <common>
         attribute vec4 color; attribute vec4 tangent;
         uniform float uTime, uWind; uniform vec3 uCrownC, uCrownR;
-        varying float vShade; varying vec3 vT; varying vec3 vB; varying vec3 vCrownN; varying float vHue;
+        varying float vShade; varying vec3 vT; varying vec3 vB; varying vec3 vCrownN; varying float vHue; varying vec3 vLobeW;
         float lobeN(vec3 p){ return sin(p.x * 1.3 + sin(p.y * 1.7)) * sin(p.y * 1.1 + sin(p.z * 1.5)) * sin(p.z * 1.2 + sin(p.x * 1.9)); }`)
       .replace("#include <beginnormal_vertex>", `
         // the crown as big lumpy lobes: normals bent out of each lobe, the gaps between them in shade
-        vec3 lobeP = position * 0.62 + vec3(1.7, 0.3, 2.9);
+        // (worked out per pixel in the fragment shader, in world metres, so big cards get them too)
         #ifdef USE_INSTANCING
-        lobeP += vec3(instanceMatrix[3].x * 0.13, 0.0, instanceMatrix[3].z * 0.17);
+        vLobeW = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz * 0.38 + vec3(1.7, 0.3, 2.9);
+        #else
+        vLobeW = (modelMatrix * vec4(position, 1.0)).xyz * 0.38 + vec3(1.7, 0.3, 2.9);
         #endif
-        float lobe = lobeN(lobeP), lobeX = lobeN(lobeP + vec3(0.9, 0.0, 0.0)) - lobe, lobeZ = lobeN(lobeP + vec3(0.0, 0.0, 0.9)) - lobe, lobeY = lobeN(lobeP + vec3(0.0, 0.9, 0.0)) - lobe;
-        vec3 crownN = normalize((position - uCrownC) / uCrownR - vec3(lobeX, lobeY, lobeZ) * 0.9);
+        vec3 crownN = normalize((position - uCrownC) / uCrownR);
         vec3 objectNormal = normalize(crownN * 0.85 + normal * 0.15);
         #ifdef USE_TANGENT
         vec3 objectTangent = tangent.xyz;
@@ -80,7 +81,7 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
         float sw = color.g * uWind;
         transformed += vec3(sin(uTime * 1.1 + ph), 0.35 * sin(uTime * 2.3 + ph * 1.7), cos(uTime * 0.9 + ph * 1.3)) * (0.06 * sw);
         transformed += normal * sin(uTime * 4.1 + ph * 3.0) * 0.025 * sw;
-        vShade = color.r * mix(0.45, 1.08, smoothstep(-0.55, 0.45, lobe)); vHue = 0.5;
+        vShade = color.r; vHue = 0.5;
         #ifdef USE_INSTANCING
         vHue = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
         #endif
@@ -96,11 +97,17 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>
         uniform sampler2D tLeafN; uniform vec3 uSunV, uSunCol, uTint;
-        varying float vShade; varying vec3 vT; varying vec3 vB; varying vec3 vCrownN; varying float vHue;`)
+        varying float vShade; varying vec3 vT; varying vec3 vB; varying vec3 vCrownN; varying float vHue; varying vec3 vLobeW;
+        float lobeN(vec3 p){ return sin(p.x * 1.3 + sin(p.y * 1.7)) * sin(p.y * 1.1 + sin(p.z * 1.5)) * sin(p.z * 1.2 + sin(p.x * 1.9)); }`)
       .replace("#include <normal_fragment_begin>", `
         float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;
         vec3 ln = texture2D(tLeafN, vMapUv).xyz * 2.0 - 1.0;
-        vec3 normal = normalize(normalize(vCrownN) + (vT * ln.x + vB * ln.y) * faceDirection * 0.55);
+        // big lumpy lobes: the normal bent out of each lobe, the gaps between them in shade
+        float lobe = lobeN(vLobeW);
+        vec3 lobeG = vec3(lobeN(vLobeW + vec3(0.6, 0.0, 0.0)), lobeN(vLobeW + vec3(0.0, 0.6, 0.0)), lobeN(vLobeW + vec3(0.0, 0.0, 0.6))) - lobe;
+        vec3 crownV = normalize(normalize(vCrownN) - mat3(viewMatrix) * lobeG * 1.3);
+        float lobeK = mix(0.4, 1.1, smoothstep(-0.5, 0.45, lobe));
+        vec3 normal = normalize(crownV + (vT * ln.x + vB * ln.y) * faceDirection * 0.55);
         vec3 nonPerturbedNormal = normal;`)
       .replace("#include <normal_fragment_maps>", "")
       .replace("#include <map_fragment>", `vec4 sampledDiffuseColor = texture(map, vMapUv, -0.7); diffuseColor *= sampledDiffuseColor; diffuseColor.rgb *= uTint;
@@ -108,7 +115,7 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
         { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, 0.7);
           diffuseColor.rgb *= mix(vec3(0.7, 0.82, 0.58), vec3(0.9, 0.9, 0.6), vHue); }`)
       .replace("#include <aomap_fragment>", `
-        float sh = clamp(vShade, 0.0, 1.0);
+        float sh = clamp(vShade * lobeK, 0.0, 1.0);
         reflectedLight.indirectDiffuse *= mix(0.12, 1.0, sh * sh);
         reflectedLight.directDiffuse *= mix(0.25, 1.0, sh);
         reflectedLight.indirectSpecular *= sh * 0.5;
@@ -119,7 +126,7 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
         reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.9, 0.5) * uSunCol * through * sh * sh * 0.22;
         reflectedLight.directDiffuse *= 1.0 + vec3(0.2, 0.17, 0.03) * through;
         // warm rim on the sun side of each lobe, where low light grazes the outer leaves
-        { float rim = pow(1.0 - abs(dot(normalize(vCrownN), V)), 2.0) * max(dot(normalize(vCrownN), uSunV), 0.0);
+        { float rim = pow(1.0 - abs(dot(crownV, V)), 2.0) * max(dot(crownV, uSunV), 0.0);
           reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.78, 0.42) * uSunCol * rim * sh * 0.5; }`);
   };
   m.customProgramCacheKey = () => "leaf" + tint.join(",");
@@ -134,9 +141,10 @@ function barkMaterial(map, nmap) {
 // Each kind is photographed from N x N directions over the upper half sphere into an atlas
 // (colour with the inner shade baked in, and the lit direction of each pixel). A far tree is one
 // camera-facing quad that blends the three nearest frames.
-const IMP_N = 7, IMP_F = 96;
+const IMP_N = 7; let IMP_F = 128;
 const hemiDecode = (u, v) => { const ex = u * 2 - 1, ey = v * 2 - 1, px = (ex + ey) / 2, pz = (ex - ey) / 2; return new THREE.Vector3(px, Math.max(0, 1 - Math.abs(px) - Math.abs(pz)), pz).normalize(); };
-function bakeImpostors(renderer, assets, kinds) {
+function bakeImpostors(renderer, assets, kinds, phone) {
+  IMP_F = phone ? 96 : 128;
   const S = IMP_N * IMP_F, W = S * kinds.length;
   const opt = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true };
   const rtA = new THREE.WebGLRenderTarget(W, S, { ...opt, colorSpace: THREE.SRGBColorSpace }), rtN = new THREE.WebGLRenderTarget(W, S, opt);
@@ -147,7 +155,7 @@ function bakeImpostors(renderer, assets, kinds) {
     float lobeN(vec3 p){ return sin(p.x * 1.3 + sin(p.y * 1.7)) * sin(p.y * 1.1 + sin(p.z * 1.5)) * sin(p.z * 1.2 + sin(p.x * 1.9)); }
     void main(){ vUv = uv; vec3 lp = position * 0.62 + vec3(1.7, 0.3, 2.9); float lobe = lobeN(lp);
       vec3 lg = vec3(lobeN(lp + vec3(0.9, 0.0, 0.0)), lobeN(lp + vec3(0.0, 0.9, 0.0)), lobeN(lp + vec3(0.0, 0.0, 0.9))) - lobe;
-      vShade = uLeaf > 0.5 ? color.r * mix(0.45, 1.08, smoothstep(-0.55, 0.45, lobe)) : 1.0; vec3 cn = normalize((position - uC) / uR - lg * 0.9); vN = uLeaf > 0.5 ? normalize(cn * 0.85 + normal * 0.15) : normal;
+      vShade = uLeaf > 0.5 ? color.r * mix(0.3, 1.1, smoothstep(-0.55, 0.45, lobe)) : 1.0; vec3 cn = normalize((position - uC) / uR - lg * 1.6); vN = uLeaf > 0.5 ? normalize(cn * 0.85 + normal * 0.15) : normal;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
   const mk = (mode, map, leaf, c, tint = [1, 1, 1]) => new THREE.ShaderMaterial({
     uniforms: { map: { value: map }, uC: { value: new THREE.Vector3(...c.c) }, uR: { value: new THREE.Vector3(...c.r) }, uLeaf: { value: leaf ? 1 : 0 }, uTint: { value: new THREE.Vector3(...tint) } },
@@ -191,7 +199,7 @@ function impostorMaterial(imp, ki, U, depth) {
   if (!depth) mat.alphaToCoverage = true;
   mat.customProgramCacheKey = () => (depth ? "cimp-d" : "cimp");
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uni, { uTime: U.uTime });
+    Object.assign(s.uniforms, uni, { uTime: U.uTime, uSunV: U.uSunV, uSunCol: U.uSunCol });
     s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>
       uniform vec4 uBox; varying vec2 vQ; varying vec4 vF01; varying vec2 vF2; varying vec3 vWt; varying mat3 vBasis; ${IMP_GLSL}`)
       .replace("#include <begin_vertex>", `
@@ -208,7 +216,7 @@ function impostorMaterial(imp, ki, U, depth) {
       vBasis = mat3(normalize(IM[0].xyz), normalize(IM[1].xyz), normalize(IM[2].xyz));`)
       .replace("#include <beginnormal_vertex>", "vec3 objectNormal = vec3(0.0, 1.0, 0.0);");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-      uniform sampler2D tImpA, tImpN; uniform float uKi, uKn;
+      uniform sampler2D tImpA, tImpN; uniform float uKi, uKn; uniform vec3 uSunV, uSunCol;
       varying vec2 vQ; varying vec4 vF01; varying vec2 vF2; varying vec3 vWt; varying mat3 vBasis;
       vec2 impUV(vec2 f){ return vec2((uKi * ${IMP_N}.0 + f.x + clamp(vQ.x, 0.01, 0.99)) / (uKn * ${IMP_N}.0), (f.y + clamp(vQ.y, 0.01, 0.99)) / ${IMP_N}.0); }
       vec4 impA, impN;`);
@@ -219,7 +227,12 @@ function impostorMaterial(imp, ki, U, depth) {
         impN = texture2D(tImpN, impUV(vF01.xy)) * vWt.x + texture2D(tImpN, impUV(vF01.zw)) * vWt.y + texture2D(tImpN, impUV(vF2)) * vWt.z;
         diffuseColor.rgb = impA.rgb / max(impA.a, 1e-3); diffuseColor.a = smoothstep(0.12, 0.5, impA.a);`)
       .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
-        { vec3 nl = normalize(impN.xyz * 2.0 - 1.0); normal = normalize((viewMatrix * vec4(vBasis * nl, 0.0)).xyz); nonPerturbedNormal = normal; }`);
+        { vec3 nl = normalize(impN.xyz * 2.0 - 1.0); normal = normalize((viewMatrix * vec4(vBasis * nl, 0.0)).xyz); nonPerturbedNormal = normal; }`)
+      .replace("#include <aomap_fragment>", `#include <aomap_fragment>
+        // the same modelling as the near crowns: shade side deeper, a warm rim where the sun grazes
+        { float ndl = dot(normal, uSunV), nv = abs(dot(normal, normalize(vViewPosition)));
+          reflectedLight.indirectDiffuse *= mix(0.5, 1.0, smoothstep(-0.3, 0.6, ndl));
+          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.78, 0.42) * uSunCol * pow(1.0 - nv, 2.0) * max(ndl, 0.0) * 0.5; }`);
   };
   return mat;
 }
@@ -233,7 +246,7 @@ export function buildTrees(assets, list, U, { phone = false, renderer } = {}) {
   const byKind = {};
   for (const t of list) (byKind[t.kind] ||= []).push(t);
   const kinds = Object.keys(byKind).filter((k) => assets[k]);
-  const imp = renderer ? bakeImpostors(renderer, assets, kinds) : null;
+  const imp = renderer ? bakeImpostors(renderer, assets, kinds, phone) : null;
   const quad = new THREE.PlaneGeometry(1, 1);
   const sets = [];
   for (const [ki, kind] of kinds.entries()) {

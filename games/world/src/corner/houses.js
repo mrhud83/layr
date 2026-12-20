@@ -364,7 +364,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     // verges overhang only at free gable ends; between houses the roofs butt
     const vgE = [nbr[1] >= 0 ? 0.02 : roofK === "thatch" ? 0.4 : 0.28, nbr[0] >= 0 ? 0.02 : roofK === "thatch" ? 0.4 : 0.28];   // at -a, +a
     const vg = Math.max(...vgE), sA = -r.a - vgE[0], sB = r.a + vgE[1], sMid = (sA + sB) / 2, sHalf = (sB - sA) / 2;
-    const rOld = H(24), rDk = 0.72 + 0.36 * H(25), rm = M[roofK], rt = roofK === "clay" ? [(0.84 + 0.16 * H(20)) * rDk, (0.52 + 0.1 * H(21) + 0.07 * rOld) * rDk, (0.38 + 0.07 * H(21) + 0.07 * rOld) * rDk, Math.min(1, tint[3] * 0.6 + rOld * 0.6)] : roofK === "slate" ? [0.46 + 0.1 * H(22), 0.44 + 0.08 * H(22), 0.42 + 0.06 * H(23), tint[3]] : [0.44, 0.38, 0.29, tint[3]];   // old dark thatch
+    const rOld = H(24), rDk = 0.72 + 0.36 * H(25), rm = M[roofK], rt = roofK === "clay" ? [(0.78 + 0.16 * H(20)) * rDk, (0.52 + 0.1 * H(21) + 0.07 * rOld) * rDk, (0.38 + 0.07 * H(21) + 0.07 * rOld) * rDk, Math.min(1, tint[3] * 0.6 + rOld * 0.6)] : roofK === "slate" ? [0.46 + 0.1 * H(22), 0.44 + 0.08 * H(22), 0.42 + 0.06 * H(23), tint[3]] : [0.44, 0.38, 0.29, tint[3]];   // old dark thatch
     const tileS = roofK === "clay" ? 4.0 : roofK === "slate" ? 6.0 : 2.5;   // so a clay tile is ~25 cm across, a slate ~23 cm
     const sag = 0.06 + 0.1 * H(24);   // old ridges sag a little in the middle
     occBoxes.push({ c: r.c, u: r.u, a: r.a + 0.2, b: Math.max(bF, bB) + 0.3, eave, ridge: ridgeZ, alb: roofK === "clay" ? 0.3 : roofK === "slate" ? 0.18 : 0.25 });
@@ -631,7 +631,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const rows = 3 + Math.floor(hash(k) * 4), z0 = hAt(...P);
     for (let row = 0; row < rows; row++) for (let i = 0; i < Math.round(len / 0.17) - row; i++) {
       const a = -len / 2 + (i + 0.5 + row * 0.5) * 0.17, Q = [P[0] + e[0] * a, P[1] + e[1] * a];
-      M.oak.box(Q[0], Q[1], z0 + 0.08 + row * 0.15, 0.075, 0.38 + hash(k + i + row * 7) * 0.08, 0.075, e, n, 0.6, [0.52 + 0.2 * hash(i * 3 + row), 0.42 + 0.12 * hash(i + k), 0.3, 0.9]);
+      M.oak.box(Q[0], Q[1], z0 + 0.08 + row * 0.15, 0.075, 0.38 + hash(k + i + row * 7) * 0.08, 0.075, e, n, 0.6, [0.78 + 0.2 * hash(i * 3 + row), 0.62 + 0.14 * hash(i + k), 0.44, 0.6]);
     }
   }
   function trestle(P, e, n, k) {
@@ -1116,7 +1116,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           // roofs the sky over them; light thrown back from the ground and walls round about
           { vec4 bk = bakeAt(vWp + vWn * 1.2); float hb = vWp.y - vBase;
             float vis = vWn.y > 0.45 ? bk.r : mix(bk.r, 1.0, smoothstep(0.5, 8.0, hb));
-            reflectedLight.indirectDiffuse *= vis * vis * 0.85 + 0.15;
+            reflectedLight.indirectDiffuse *= vis * vis * 0.72 + 0.28;
             reflectedLight.indirectSpecular *= mix(0.3, 1.0, vis);
             reflectedLight.directDiffuse *= mix(0.75, 1.0, vis);
             reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * (bk.g + 0.25 * (1.0 - smoothstep(0.0, 5.0, hb)) * (1.0 - step(0.45, vWn.y))); }`)
