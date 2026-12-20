@@ -6,13 +6,16 @@
 // the crown, where little sky reaches.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { growBroadleaf } from "./grow.js";
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
 /// The kinds, their real heights (metres, as baked) and what they are used for.
 export const KINDS = {
   olive: { h: 5, use: "garden", tint: [0.78, 0.98, 0.62] },   // gnarled old orchard tree, leaves pushed from grey-green to an apple's green
-  birch: { h: 4.6, use: "broadleaf", tint: [0.92, 1.0, 0.8] }, // broadleaf (lime/maple habit): young ones as they are, old ones scaled up as shade trees
+  birch: { h: 4.6, use: "broadleaf", tint: [0.92, 1.0, 0.8] }, // young broadleaf (lime/maple habit), as scanned
+  broad: { h: 10, use: "shade", tint: [0.8, 0.86, 0.66], grown: 11 },   // grown shade trees on a limb skeleton, dressed in the scanned broadleaf's leaf clusters
+  broad2: { h: 10, use: "shade", tint: [0.74, 0.84, 0.6], grown: 23 },
 };
 
 function loadTex(url, srgb = true) {
@@ -24,7 +27,7 @@ function loadTex(url, srgb = true) {
 
 export async function loadTrees(base, names = Object.keys(KINDS)) {
   const loader = new GLTFLoader(), out = {};
-  await Promise.all(names.map(async (n) => {
+  await Promise.all(names.filter((n) => !KINDS[n].grown).map(async (n) => {
     const [gltf, crown, leaf, leafN, trunk, trunkN, branch, branchN] = await Promise.all([
       loader.loadAsync(`${base}${n}.glb`), fetch(`${base}${n}-crown.json`).then((r) => r.json()),
       loadTex(`${base}${n}-leaf.webp`), loadTex(`${base}${n}-leaf-n.webp`, false),
@@ -36,6 +39,7 @@ export async function loadTrees(base, names = Object.keys(KINDS)) {
     gltf.scene.traverse((o) => { if (o.isMesh) { o.geometry.applyMatrix4(o.matrixWorld); (meshes[o.parent === gltf.scene ? o.name : o.parent.name] ||= []).push(o); } });
     out[n] = { meshes, crown, tex: { leaf, leafN, trunk, trunkN, branch, branchN } };
   }));
+  for (const n of names) if (KINDS[n].grown && out.birch) out[n] = { ...growBroadleaf(KINDS[n].grown), tex: out.birch.tex };
   return out;
 }
 
@@ -52,7 +56,7 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
       .replace("#include <common>", `#include <common>
         attribute vec4 color; attribute vec4 tangent;
         uniform float uTime, uWind; uniform vec3 uCrownC, uCrownR;
-        varying float vShade; varying vec3 vT; varying vec3 vB; varying vec3 vCrownN;`)
+        varying float vShade; varying vec3 vT; varying vec3 vB; varying vec3 vCrownN; varying float vHue;`)
       .replace("#include <beginnormal_vertex>", `
         vec3 crownN = normalize((position - uCrownC) / uCrownR);
         vec3 objectNormal = normalize(crownN * 0.85 + normal * 0.15);
@@ -69,21 +73,27 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
         float sw = color.g * uWind;
         transformed += vec3(sin(uTime * 1.1 + ph), 0.35 * sin(uTime * 2.3 + ph * 1.7), cos(uTime * 0.9 + ph * 1.3)) * (0.06 * sw);
         transformed += normal * sin(uTime * 4.1 + ph * 3.0) * 0.025 * sw;
-        vShade = color.r;
+        vShade = color.r; vHue = 0.5;
+        #ifdef USE_INSTANCING
+        vHue = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+        #endif
         vT = normalize(normalMatrix * tangent.xyz); vB = normalize(normalMatrix * cross(normal, tangent.xyz));`)
       .replace("#include <defaultnormal_vertex>", `#include <defaultnormal_vertex>
         vCrownN = transformedNormal;`);
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>
         uniform sampler2D tLeafN; uniform vec3 uSunV, uSunCol, uTint;
-        varying float vShade; varying vec3 vT; varying vec3 vB; varying vec3 vCrownN;`)
+        varying float vShade; varying vec3 vT; varying vec3 vB; varying vec3 vCrownN; varying float vHue;`)
       .replace("#include <normal_fragment_begin>", `
         float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;
         vec3 ln = texture2D(tLeafN, vMapUv).xyz * 2.0 - 1.0;
         vec3 normal = normalize(normalize(vCrownN) + (vT * ln.x + vB * ln.y) * faceDirection * 0.55);
         vec3 nonPerturbedNormal = normal;`)
       .replace("#include <normal_fragment_maps>", "")
-      .replace("#include <map_fragment>", "vec4 sampledDiffuseColor = texture(map, vMapUv, -0.7); diffuseColor *= sampledDiffuseColor; diffuseColor.rgb *= uTint;")
+      .replace("#include <map_fragment>", `vec4 sampledDiffuseColor = texture(map, vMapUv, -0.7); diffuseColor *= sampledDiffuseColor; diffuseColor.rgb *= uTint;
+        // natural greens: a little grey in them, each tree its own shade of olive
+        { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, 0.78);
+          diffuseColor.rgb *= mix(vec3(0.9, 0.95, 0.85), vec3(1.08, 1.02, 0.85), vHue); }`)
       .replace("#include <aomap_fragment>", `
         float sh = clamp(vShade, 0.0, 1.0);
         reflectedLight.indirectDiffuse *= mix(0.28, 1.0, sh);
@@ -93,7 +103,8 @@ function leafMaterial(t, crown, U, tint = [1, 1, 1]) {
         vec3 V = normalize(vViewPosition);
         float back = pow(max(dot(V, -uSunV) * -1.0 + 0.0, 0.0), 1.0);
         float through = pow(clamp(dot(-V, -uSunV) * 0.5 + 0.5, 0.0, 1.0), 6.0) * 0.9 + max(dot(normal, -uSunV), 0.0) * 0.25;
-        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.95, 0.55) * uSunCol * through * mix(0.25, 1.0, sh) * 0.55;`);
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.9, 0.5) * uSunCol * through * sh * sh * 0.22;
+        reflectedLight.directDiffuse *= 1.0 + vec3(0.35, 0.3, 0.05) * through;`);
   };
   m.customProgramCacheKey = () => "leaf" + tint.join(",");
   return m;

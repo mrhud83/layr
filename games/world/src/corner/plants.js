@@ -27,7 +27,7 @@ export async function loadPlants(base) {
   return out;
 }
 
-function plantMaterial(t, U, { sway = 1, flatNormal = false } = {}) {
+function plantMaterial(t, U, { sway = 1, flatNormal = false, fade = null } = {}) {
   const m = new THREE.MeshStandardMaterial({ map: t.c, normalMap: flatNormal ? null : t.n, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.8, metalness: 0 });
   m.alphaToCoverage = true;
   m.onBeforeCompile = (s) => {
@@ -41,14 +41,20 @@ function plantMaterial(t, U, { sway = 1, flatNormal = false } = {}) {
       { float hgt = max(position.y, 0.0); vec3 wp = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; float ph = wp.x * 0.37 + wp.z * 0.23;
         float k = hgt * hgt * ${(0.5 * sway).toFixed(3)} * uWind;
         transformed.x += (sin(uTime * 1.7 + ph) * 0.6 + sin(uTime * 3.9 + ph * 2.0) * 0.25) * k;
-        transformed.z += cos(uTime * 1.3 + ph * 1.3) * 0.4 * k; }`);
+        transformed.z += cos(uTime * 1.3 + ph * 1.3) * 0.4 * k;${fade ? `
+        float fd = distance(wp, cameraPosition); transformed.y *= 1.0 - smoothstep(${fade[0].toFixed(1)}, ${fade[1].toFixed(1)}, fd); transformed.xz *= 1.0 + 0.4 * smoothstep(${fade[0].toFixed(1)}, ${fade[1].toFixed(1)}, fd);` : ""} }`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uSunV, uSunCol;")
       .replace("#include <normal_fragment_begin>", flatNormal ? "#include <normal_fragment_begin>\n normal = normalize(vNormal); nonPerturbedNormal = normal;" : "#include <normal_fragment_begin>")
+      .replace("#include <map_fragment>", `#include <map_fragment>
+      // olive and khaki like the ground they grow from, not lawn green
+      { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, 0.62) * vec3(1.02, 0.96, 0.72); }`)
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>
+      // light through the blades, only where the sun reaches them (scaled by the lit light, so
+      // a plant in shade stays dark)
       { vec3 V = normalize(vViewPosition); float through = pow(clamp(dot(V, uSunV) * 0.5 + 0.5, 0.0, 1.0), 5.0);
-        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.95, 0.6) * uSunCol * through * 0.35; }`);
+        reflectedLight.directDiffuse *= 1.0 + vec3(0.5, 0.45, 0.2) * through; reflectedLight.indirectDiffuse *= 0.8; }`);
   };
-  m.customProgramCacheKey = () => "plant-" + (flatNormal ? "tuft" : "mesh") + sway;
+  m.customProgramCacheKey = () => "plant-" + (flatNormal ? "tuft" : "mesh") + sway + (fade ? fade.join() : "");
   return m;
 }
 
@@ -57,8 +63,10 @@ export function buildPlants({ art, spots, hAt, U }) {
   const group = new THREE.Group(); group.name = "plants";
   let tris = 0, count = 0; const sets = [];
   const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  // grass tufts: three crossed cards
-  const tl = spots.tuft || [];
+  // grass: three crossed cards. Tufts stand in the verges and along walls; the sward is a dense
+  // carpet of low clumps near the eye only, shrinking away into the ground's own grass colour.
+  for (const [kind, maxD, fade] of [["tuft", 55, 0], ["sward", 60, 1]]) {
+  const tl = spots[kind] || [];
   if (tl.length) {
     const g = new THREE.BufferGeometry(), P = [], UV = [], I = [];
     for (let k = 0; k < 3; k++) {
@@ -71,12 +79,13 @@ export function buildPlants({ art, spots, hAt, U }) {
     const rect = new Float32Array(tl.length * 4);
     tl.forEach((p, i) => { const c = CLUMPS[Math.floor(hash(p.x * 1.7 + p.y * 3.1) * CLUMPS.length)]; rect.set(c, i * 4); });
     ig.setAttribute("aRect", new THREE.InstancedBufferAttribute(rect.slice(), 4));
-    const mat = plantMaterial(art.tuft.tex, U, { sway: 1.6, flatNormal: true });
+    const mat = plantMaterial(art.tuft.tex, U, { sway: 1.6, flatNormal: true, fade: fade ? [maxD * 0.55, maxD * 0.95] : null });
     const im = new THREE.InstancedMesh(ig, mat, tl.length);
     const mats4 = tl.map((p, i) => { e.set(0, p.rot, 0); q.setFromEuler(e); return new THREE.Matrix4().compose(new THREE.Vector3(p.x, hAt(p.x, p.y) - 0.03, -p.y), q, new THREE.Vector3(p.s * (0.9 + 0.3 * hash(i)), p.s, p.s)); });
-    im.receiveShadow = true; im.frustumCulled = false; im.name = "tufts"; im.count = 0;
+    im.receiveShadow = true; im.frustumCulled = false; im.name = kind; im.count = 0;
     group.add(im); count += tl.length;
-    sets.push({ im, list: tl, mats4, maxD: 55, r: 0.4, per: 6, rects: rect });
+    sets.push({ im, list: tl, mats4, maxD, r: 0.4, per: 6, rects: rect });
+  }
   }
   for (const k of Object.keys(MODELS)) {
     const list = spots[k] || []; if (!list.length || !art[k]) continue;
@@ -115,13 +124,14 @@ export function buildPlants({ art, spots, hAt, U }) {
 
 /// Where things grow, from the map: wall feet, road verges, open yards; never on a road, a
 /// path, in a house or a doorway, or under a prop.
-export function plantSpots({ R, walls, lines, doors, onHouse, hAt, blockedProp }) {
-  const out = { tuft: [], nettle: [], weed: [], shrub: [], bush: [] };
+export function plantSpots({ R, walls, lines, doors, onHouse, hAt, blockedProp, mud = () => false, focus = [0, 0] }) {
+  const out = { tuft: [], sward: [], nettle: [], weed: [], shrub: [], bush: [] };
   const segD = (px, py, ax, ay, bx, by) => { const vx = bx - ax, vy = by - ay, L = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / L)); return Math.hypot(px - ax - vx * t, py - ay - vy * t); };
   const laneD = (x, y) => { let d = 1e9; for (const l of lines) { const hw = l.k === "trail" ? 0.55 : l.w * 0.6; for (let i = 1; i < l.p.length; i++) d = Math.min(d, segD(x, y, ...l.p[i - 1], ...l.p[i]) - hw); } return d; };
   const nearDoor = (x, y) => doors.some((d) => Math.hypot(d.x - x, d.y - y) < 1.4);
   const ok = (x, y, pad) => Math.hypot(x, y) < R && !onHouse(x, y, pad) && !nearDoor(x, y) && laneD(x, y) > 0.15 && !(blockedProp && blockedProp(x, y));
-  const add = (k, x, y, s, i) => out[k].push({ x, y, s, rot: hash(i * 1.37 + x) * 6.283 });
+  // on the trodden mud only weeds hug the wall feet; no grass grows where feet and wheels go
+  const add = (k, x, y, s, i, wallFoot = false) => { if (mud(x, y) && !(wallFoot && k !== "tuft" && k !== "sward")) return; out[k].push({ x, y, s, rot: hash(i * 1.37 + x) * 6.283 }); };
   let i = 0;
   // along the wall feet
   for (const w of walls) {
@@ -133,7 +143,7 @@ export function plantSpots({ R, walls, lines, doors, onHouse, hAt, blockedProp }
         let x = ax + (bx - ax) * s / L + nx * o, y = ay + (by - ay) * s / L + ny * o;
         if (onHouse(x, y)) { x -= 2 * nx * o; y -= 2 * ny * o; }
         if (!ok(x, y, 0.12)) continue;
-        if (h < 0.06) add("nettle", x, y, 0.8 + hash(i) * 0.5, i); else if (h < 0.11) add("weed", x, y, 0.8 + hash(i) * 0.5, i); else if (h < 0.75) add("tuft", x, y, 0.7 + hash(i * 3.3) * 0.6, i);
+        if (h < 0.06) add("nettle", x, y, 0.8 + hash(i) * 0.5, i, true); else if (h < 0.11) add("weed", x, y, 0.8 + hash(i) * 0.5, i, true); else if (h < 0.75) add("tuft", x, y, 0.7 + hash(i * 3.3) * 0.6, i, true);
       }
     }
   }
@@ -161,6 +171,15 @@ export function plantSpots({ R, walls, lines, doors, onHouse, hAt, blockedProp }
     if (n < 0.4 || hash(i * 5.7) > (n - 0.4) * 3.0) continue;
     if (!ok(px, py, 0.5) || laneD(px, py) < 0.8) continue;
     add("tuft", px, py, 0.7 + n * 0.8, i);
+  }
+  // the sward: low clumps close-set over the grass round the first view
+  const SW = 0.55, SR = 70;
+  for (let y = focus[1] - SR; y < focus[1] + SR; y += SW) for (let x = focus[0] - SR; x < focus[0] + SR; x += SW) {
+    i++; const px = x + (hash(i * 1.7) - 0.5) * SW * 1.4, py = y + (hash(i * 3.1) - 0.5) * SW * 1.4;
+    if (Math.hypot(px - focus[0], py - focus[1]) > SR) continue;
+    const n = vn(px / 4, py / 4);
+    if (hash(i * 7.3) > 0.45 + n * 0.6 || !ok(px, py, 0.25) || laneD(px, py) < 0.3) continue;
+    add("sward", px, py, 0.45 + n * 0.5 + hash(i * 2.2) * 0.25, i);
   }
   for (let y = -R; y < R; y += 7) for (let x = -R; x < R; x += 7) {
     i++; const px = x + (hash(i * 1.1) - 0.5) * 5, py = y + (hash(i * 2.3) - 0.5) * 5;

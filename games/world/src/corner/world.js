@@ -68,8 +68,9 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
       if (onHouse(x, y, 1.5) || onRoad(x, y, 1.2)) continue;
       const hv = hash(x * 0.71 + y * 1.37);
       if (!garden && hv > 0.55) continue;            // deep woods thinned, as in the town
-      const tall = h > 7.2, kind = tall ? "birch" : hv < 0.45 ? "olive" : "birch";
-      spots.push({ x, y, h: tall ? h * 1.05 : h * 0.95, kind });
+      // shade trees grown on a limb skeleton; small garden trees are orchard trees or young broadleaves
+      const tall = h > 5.5, kind = tall ? (hv < 0.28 ? "broad2" : "broad") : hv < 0.45 ? "olive" : "birch";
+      spots.push({ x, y, h: tall ? Math.max(8, h * 1.3) : h * 0.95, kind });
     }
   }
   const nearSpots = spots.length;
@@ -78,25 +79,29 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
     if (r <= R + 25 || r > FAR) continue;
     const hv = hash(x * 0.71 + y * 1.37);
     if (!garden && hv > 0.5) continue;
-    spots.push({ x, y, h: h > 7.2 ? h * 1.05 : h * 0.95, kind: h > 7.2 || hv >= 0.45 ? "birch" : "olive", far: true });
+    spots.push({ x, y, h: h > 5.5 ? Math.max(8, h * 1.3) : h * 0.95, kind: h > 5.5 ? (hv < 0.28 ? "broad2" : "broad") : hv >= 0.45 ? "birch" : "olive", far: true });
   }
   for (const s of spots) s.z = hAt(s.x, s.y);
   const trees = buildTrees(treeArt, spots, U, { phone, renderer });
   group.add(trees.group);
 
   // ---- ground and houses ----
-  const groundPart = await buildGround({ base, R: R + 40, hAt, lines, walls, trees: spots.slice(0, nearSpots), phone, flat: mode === "trees", farLines, farR: mode === "trees" ? 0 : FAR + 40 });
-  group.add(groundPart.group);
-  let houses = { group: new THREE.Group(), update: () => false, ridge: () => -1e9, stats: () => ({}) };
+  let houses = { group: new THREE.Group(), update: () => false, ridge: () => -1e9, stats: () => ({}), fronts: [] };
   let props = { stats: () => ({}) }, plants = { stats: () => ({}), update: null }, life = null;
+  let art, propArt, plantArt;
   if (mode !== "trees") {
-    const [art, propArt, plantArt] = await Promise.all([loadHouseArt(base), loadProps(base), loadPlants(base)]);
+    [art, propArt, plantArt] = await Promise.all([loadHouseArt(base), loadProps(base), loadPlants(base)]);
     houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse, far: farWalls });
+  }
+  const groundPart = await buildGround({ base, R: R + 40, hAt, lines, walls, trees: spots.slice(0, nearSpots), phone, flat: mode === "trees", farLines, farR: mode === "trees" ? 0 : FAR + 40, fronts: houses.fronts || [] });
+  group.add(groundPart.group);
+  if (mode !== "trees") {
     group.add(houses.group);
     const blocked = (x, y, r) => onHouse(x, y, r + 0.15) || onRoad(x, y, r + 0.3) || spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < r + 0.6);
-    props = buildProps({ art: propArt, doors: houses.doors, hAt, blocked });
+    props = buildProps({ art: propArt, doors: houses.doors, hAt, blocked, extra: houses.propSpots || [] });
     group.add(props.group);
-    const ps = plantSpots({ R: R + 10, walls, lines, doors: houses.doors, onHouse, hAt, blockedProp: (x, y) => spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < 0.5) });
+    const inFront = houses.inFront;
+    const ps = plantSpots({ R: R + 10, walls, lines, doors: houses.doors, onHouse, hAt, mud: inFront, focus: firstView(scene).target, blockedProp: (x, y) => spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < 0.5) });
     plants = buildPlants({ art: plantArt, spots: ps, hAt, U });
     group.add(plants.group);
     life = buildLife({ chimneys: houses.chimneys, hAt, U, glass: houses.glass, R, center: firstView(scene).target });
@@ -126,6 +131,7 @@ export async function buildCorner({ scene, R, hAt, U, phone, base, trees: treeAr
     let ch = trees.update(camera, force);
     ch = houses.update(camera, force) || ch;
     if (plants.update) plants.update(camera, force);
+    if (props.update) props.update(camera, force);
     return ch;
   }
   return {
