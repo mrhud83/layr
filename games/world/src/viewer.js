@@ -336,6 +336,42 @@ async function main() {
   }
 
   // ---- editing ----
+  // Drawing: roads, rivers, lakes and walls are drawn with one finger; the tool stays armed.
+  let drawKind = null;
+  const drawLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffe0a0, depthTest: false, transparent: true, opacity: 0.9 }));
+  drawLine.renderOrder = 12; drawLine.frustumCulled = false; drawLine.visible = false;
+  three.add(drawLine);
+  const DRAW_COL = { road: 0xd8b070, river: 0x70b8e0, lake: 0x70b8e0, wall: 0xe8e0d0 };
+  function armDraw(k) {
+    drawKind = k; document.body.classList.toggle("drawing", !!k);
+    say(k ? `Draw a ${k} with one finger (two fingers move the view). Tap Done when finished.` : "");
+    showDock();
+  }
+  function previewDraw(pts) {
+    drawLine.visible = pts.length > 1;
+    drawLine.material.color.setHex(DRAW_COL[drawKind] || 0xffffff);
+    const a = []; for (const [x, y] of pts) a.push(x, town.hAt(x, y) + 0.6, -y);
+    if (drawKind === "lake" && pts.length > 2) a.push(a[0], a[1], a[2]);
+    drawLine.geometry.dispose(); drawLine.geometry = new THREE.BufferGeometry(); drawLine.geometry.setAttribute("position", new THREE.Float32BufferAttribute(a, 3));
+  }
+  function commitDraw(pts) {
+    drawLine.visible = false;
+    if (pts.length < 2) return;
+    if (drawKind === "lake") { let A = 0; for (let i = 0; i < pts.length; i++) { const p = pts[i], q2 = pts[(i + 1) % pts.length]; A += p[0] * q2[1] - q2[0] * p[1]; } if (pts.length < 3 || Math.abs(A) < 60) return; }
+    const d = { k: drawKind, p: pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]) };
+    if (drawKind === "road") d.w = 5; if (drawKind === "river") d.w = 6;
+    (edits.drawn ||= []).push(d); save();
+    say("Building");
+    const k0 = juice.act();
+    setTimeout(() => {
+      rebuild();
+      // Dust where it went in: along the line, and a thump at each step.
+      const step = Math.max(1, Math.floor(pts.length / 10));
+      pts.forEach(([x, y], i) => { if (i % step === 0) setTimeout(() => juice.puff(x, y, town.hAt(x, y), drawKind === "wall" ? 3 : 2, 6), i * 18); });
+      juice.sound(drawKind === "wall" ? "place" : "thud", k0); juice.haptic("place");
+      say(drawKind ? `Drawn. Draw another ${drawKind}, or tap Done.` : "");
+    }, 30);
+  }
   let editing = false, chosen = null;   // chosen: { o } town object or game piece, or { line }
   const isCtf = (o) => o && o.type === "ctf";
   const centreOf = (o) => (isCtf(o) ? [o.x, o.y] : [o.x + (o.edit?.dx || 0), o.y + (o.edit?.dy || 0)]);
@@ -392,6 +428,7 @@ async function main() {
     if (!editing) { dock.classList.remove("on"); return; }
     dock.classList.add("on");
     const label = document.createElement("span");
+    if (drawKind) { label.textContent = `Drawing: ${drawKind}`; dock.append(label, button("Undo", () => doUndo(), "undo-draw"), button("Done", () => armDraw(null), "done-draw")); return; }
     if (!chosen) { label.textContent = "Tap anything to choose it."; dock.append(label); return; }
     if (chosen.line) {
       const l = chosen.line, i = l.i, e = edits.roads[i] || {};
@@ -442,12 +479,20 @@ async function main() {
   /// Put the edits back to a kept state and rebuild from it.
   function restore(text) {
     const next = JSON.parse(text);
+    // Only game pieces changed: rebuild just those, at once; otherwise the town is grown again.
+    const townPart = (e) => JSON.stringify({ roads: e.roads || {}, objects: e.objects || {}, added: e.added || [], boundary: e.boundary || null, drawn: e.drawn || [] });
+    const light = townPart(next) === townPart(edits);
     for (const k of Object.keys(edits)) delete edits[k];
     Object.assign(edits, next);
     edits.roads ||= {}; edits.objects ||= {}; edits.added ||= [];
     lastSnap = text;
     try { localStorage.setItem(KEY, text); } catch { /* carry on */ }
     choose(null);
+    if (light) {
+      three.remove(ctf.group); ctf = buildCTF(town, { saved: edits.ctf || null, phone }); three.add(ctf.group);
+      renderer.shadowMap.needsUpdate = true;
+      return;
+    }
     build();
     const st = sky.state;
     sky = makeSky({ renderer, three, town, look, azimuth: sunAzimuth }); sky.set(st, true);
@@ -484,6 +529,7 @@ async function main() {
     setTimeout(() => { rebuild(); choose(null); say(""); }, 30);
   }
   function addThing(kind) {
+    if (kind.startsWith("draw:")) { setEditing(true); choose(null); armDraw(kind.slice(5)); return null; }
     const at = groundAt(innerWidth / 2, innerHeight / 2) || [now.x, now.y];
     if (CTF_KINDS[kind]) {
       const n = ctf.add({ kind, team: CTF_KINDS[kind].team ? "red" : null, x: at[0], y: at[1], rot: 0, s: 1, size: kind === "jail" ? 5 : undefined });
@@ -499,7 +545,7 @@ async function main() {
   function setEditing(on) {
     editing = on; document.body.classList.toggle("editing", on);
     if (editBtn) editBtn.classList.toggle("on", on);
-    if (!on) chosen = null;
+    if (!on) { chosen = null; drawKind = null; document.body.classList.remove("drawing"); }
     showDock();
   }
 
@@ -526,6 +572,7 @@ async function main() {
     if (pointers.size > 1) { act = { kind: "pinch" }; return; }
     const px = e.clientX, py = e.clientY;
     act = { kind: "pan", sx: px, sy: py, still: true };
+    if (drawKind) { const g = groundAt(px, py); if (g) { act = { kind: "draw", pts: [g], sx: px, sy: py, still: false }; return; } }
     // A piece already up in the air: a tap puts it back, a drag carries it.
     if (held) { act = { kind: "carry", sx: px, sy: py, still: true }; return; }
     if (editing && chosen?.o) {
@@ -551,6 +598,11 @@ async function main() {
       p.x = e.clientX; p.y = e.clientY;
       if (act.still && Math.hypot(e.clientX - act.sx, e.clientY - act.sy) < 8) return;
       act.still = false;
+      if (act.kind === "draw") {
+        const g = groundAt(e.clientX, e.clientY), l = act.pts[act.pts.length - 1];
+        if (g && Math.hypot(g[0] - l[0], g[1] - l[1]) > 2.5) { act.pts.push(g); previewDraw(act.pts); }
+        return;
+      }
       if (act.kind === "hold" || act.kind === "carry") {
         if (held) { held.mode = "carry"; held.drop = groundAt(e.clientX, e.clientY) || held.drop; held.vx = dx / 0.016; held.vy = dy / 0.016; dimWant = 0.12; }
         return;
@@ -591,7 +643,9 @@ async function main() {
     if (!pointers.delete(e.pointerId)) return;
     last = null;
     const a = act; act = pointers.size ? { kind: "pinch" } : null;
+    if (a?.kind === "pinch") drawLine.visible = false;
     if (!a || a.kind === "pinch") return;
+    if (a.kind === "draw") { commitDraw(a.pts); return; }
     if (a.kind === "hold") { if (!a.still && held) putDown(held.drop); return; }   // a tap leaves it up to look at
     if (a.kind === "carry") { if (held) putDown(a.still ? null : held.drop); return; }
     if (a.kind === "move" || a.kind === "grip") { if (!isCtf(chosen?.o)) settleTown(); showDock(); return; }
@@ -656,6 +710,7 @@ async function main() {
   if (trayPanel) {
     const groups = [
       ["Collections", Object.entries(CTF_KINDS).filter(([, k]) => k.group === "collection").map(([id, k]) => [id, k.name])],
+      ["Draw", [["draw:road", "road"], ["draw:wall", "wall"], ["draw:river", "river"], ["draw:lake", "lake or pond"]]],
       ["Jail", [["jail", "Jail"]]],
       ["Game pieces", Object.entries(CTF_KINDS).filter(([, k]) => k.group === "item").map(([id, k]) => [id, k.name])],
       ["Buildings", BUILDING_TYPES.map((t) => [t, t])],
@@ -691,7 +746,7 @@ async function main() {
   // For the headless checks and for whatever drives the game: draw on demand, report what a
   // frame costs, and the handles to time, weather, the play area and the pieces.
   window.__town = {
-    ready: true, home: homeMode, undo: doUndo, redo: doRedo, canUndo: () => undo.length > 0, exportWorld, importWorld, homeMarker(on) { if (!homeMark) return false; if (on !== undefined) { edits.homeMarker = !!on; save(); placeHomeMarker(); } return homeMark.visible; },
+    ready: true, home: homeMode, drawShape(kind, pts) { const k0 = drawKind; drawKind = kind; commitDraw(pts); drawKind = k0; return (edits.drawn || []).length; }, armDraw, undo: doUndo, redo: doRedo, canUndo: () => undo.length > 0, exportWorld, importWorld, homeMarker(on) { if (!homeMark) return false; if (on !== undefined) { edits.homeMarker = !!on; save(); placeHomeMarker(); } return homeMark.visible; },
     get buildMs() { return buildMs; }, bakeMs, tier: TIER.name, landmark, view: view0, key: KEY,
     draw() { draw(); return true; },
     stats() {

@@ -13,12 +13,12 @@ const smokeVS = `attribute float seed; attribute float dark; uniform float uTime
     p.xz += uWindDir * (t * t * 14.0 * uWind) + vec2(sin(seed * 40.0 + uTime * 0.7), cos(seed * 31.0 + uTime * 0.5)) * t * 2.5;
     vec4 mv = viewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = uScale * (1.2 + t * 5.5) / -mv.z;
+    gl_PointSize = min(uScale * (1.6 + t * 9.0) / -mv.z, 220.0);
     vA = (1.0 - t) * smoothstep(0.0, 0.08, t); vDark = dark;
   }`;
 const smokeFS = `uniform vec3 uColor; uniform float uNight; varying float vA; varying float vDark;
   void main() { vec2 d = gl_PointCoord - 0.5; float r = dot(d, d) * 4.0; if (r > 1.0) discard;
-    float a = (1.0 - r) * (1.0 - r) * vA * 0.15;
+    float a = (1.0 - r) * (1.0 - r) * vA * 0.075;
     gl_FragColor = vec4(mix(uColor, uColor * 0.35, vDark) * (1.0 - uNight * 0.75), a); }`;
 
 const glowVS = `attribute vec3 tint; attribute float size; uniform float uScale, uNight, uTime; varying vec3 vC; varying float vA;
@@ -35,12 +35,12 @@ export function buildLife(town, { phone }) {
 
   // Smoke: a column of puffs over every chimney, the forge darker.
   const smoke = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
-    uniforms: { ...shared, uColor: { value: new THREE.Color(0xcfc6ba) } }, vertexShader: smokeVS, fragmentShader: smokeFS,
+    uniforms: { ...shared, uColor: { value: new THREE.Color(0xb2aea8) } }, vertexShader: smokeVS, fragmentShader: smokeFS,
     transparent: true, depthWrite: false,
   }));
   smoke.frustumCulled = false;
   function setSmoke() {
-    const list = town.smokeNow().slice(0, phone ? 120 : 400), per = phone ? 10 : 16, P = [], S = [], D = [];
+    const list = town.smokeNow().filter((s, i) => s.dark || (i * 0.618) % 1 < 0.45).slice(0, phone ? 60 : 180), per = phone ? 10 : 16, P = [], S = [], D = [];
     for (const s of list) for (let i = 0; i < per; i++) { P.push(s.x, s.z + 0.5, -s.y); S.push(i / per + Math.random() * 0.02); D.push(s.dark ? 1 : 0); }
     const g = smoke.geometry;
     g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));

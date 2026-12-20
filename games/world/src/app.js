@@ -19,7 +19,7 @@ import { buildTown, loadTownArt, LIGHT } from "./town.js";
 import { Look } from "./look.js";
 import { loadArea, CREDIT } from "./tiles.js";
 import { makeScene } from "./prep.js";
-import { geocode, heights } from "./place.js";
+import { geocode, heights, GEOCODER_CREDIT } from "./place.js";
 
 const HALF = 400;                 // how far the built world reaches from its centre, metres
 const REBUILD_AT = 230;           // walk this far from the centre and the world is rebuilt round you
@@ -104,7 +104,7 @@ function fail(why) { if (!failed) { failed = true; say({ t: "failed", why: Strin
 // in the app beside this script (games/world/art). Any that fail to load are simply left out
 // and that surface is painted by code instead.
 const ART = ["ash", "mud", "cracked", "asphalt", "stained", "rust"];
-let art = null, townArt = null;
+let art = null, townArt = null, usedSearch = false;
 function loadArt() {
   const out = {};
   return Promise.all(ART.map((name) => new Promise((done) => {
@@ -170,7 +170,7 @@ async function build(at) {
     if (bloom) bloom.strength = world.theme.bloom;
     renderer.shadowMap.needsUpdate = true;
     wake = performance.now() + 1500;
-    say({ t: "ready", fetch: Math.round(t1 - t0), build: Math.round(performance.now() - t1), houses: scene.walls.length, trees: scene.trees.length, tier: tierName, credit: CREDIT });
+    say({ t: "ready", fetch: Math.round(t1 - t0), build: Math.round(performance.now() - t1), houses: scene.walls.length, trees: scene.trees.length, tier: tierName, credit: `${CREDIT} · Heights: Mapzen / USGS${usedSearch ? ` · ${GEOCODER_CREDIT}` : ""}` });
   } catch (e) {
     // A world already standing stays; only the first failure sends the app back to its own map.
     if (!world) fail(e && e.message ? e.message : e);
@@ -419,6 +419,7 @@ window.LayrWorld = {
     return p;
   },
   async goToAddress(text) {
+    usedSearch = true;
     const p = await geocode(text);
     return p ? this.goTo(p) : null;
   },

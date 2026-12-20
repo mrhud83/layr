@@ -41,6 +41,22 @@ await page.waitForFunction(() => window.__town && (window.__town.ready || window
 await page.waitForTimeout(500);
 await page.screenshot({ path: out, type: "jpeg", quality: 90 });
 const info = await page.evaluate(() => (window.__town.failed ? { failed: window.__town.failed } : window.__town.stats()));
+// Use it: add a weapon rack from the tray, undo it, then try a search (blocked here, so the
+// page must say searching needs the online version, and keep working).
+const checks = {};
+if (!info.failed) {
+  const n0 = (await page.evaluate(() => window.__town.pieces())).length;
+  await page.click("#traybtn"); await page.click('[data-add="weaponRack"]'); await page.waitForTimeout(400);
+  checks.trayAdds = (await page.evaluate(() => window.__town.pieces())).length === n0 + 1;
+  await page.waitForTimeout(400); await page.click("#undo"); await page.waitForTimeout(600);
+  checks.undo = (await page.evaluate(() => window.__town.pieces())).length === n0;
+  await page.click("#placebtn"); await page.fill("#placeq", "Bath, England"); await page.press("#placeq", "Enter");
+  await page.waitForFunction(() => /online version|Nothing found/.test(document.getElementById("placemsg").textContent), null, { timeout: 20000 }).catch(() => {});
+  checks.searchOffline = await page.evaluate(() => document.getElementById("placemsg").textContent);
+  checks.stillAlive = await page.evaluate(() => window.__town.draw());
+  outside.splice(0, outside.length, ...outside.filter((u) => !u.startsWith("https://nominatim.openstreetmap.org/")));   // the search is meant to try
+}
+info.checks = checks;
 console.log(JSON.stringify({ seconds: (Date.now() - t) / 1000, downloadedMB: +(bytes / 1048576).toFixed(2), outside, errors: errors.filter((e) => !/GL Driver|GPU stall/.test(e)), ...info }));
 await browser.close();
 server.close();

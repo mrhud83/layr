@@ -98,7 +98,7 @@ async function run(label, { width, height, touch }) {
   const bs = await T((id) => window.__town.screenOf(id), keep.id);
   await tap(bs[0], bs[1]);
   const again = await T(() => window.__town.chosen());
-  if (again?.id === keep.id) { await page.locator('[data-act="delete"]').click(); await page.waitForTimeout(1200); }
+  if (again?.id === keep.id) { await page.locator('[data-act="delete"]').click(); await page.waitForFunction((id) => window.__town.edits().objects[id]?.del === true, keep.id, { timeout: 20000 }).catch(() => {}); }
   check(`${label}: delete removes a building`, again?.id === keep.id && (await T(() => window.__town.edits())).objects[keep.id]?.del === true, JSON.stringify(again));
   // Undo brings the building back, redo takes it away again; a world copied out and pasted back
   // in comes back the same.
@@ -112,6 +112,24 @@ async function run(label, { width, height, touch }) {
   const cleared = (await T(() => window.__town.edits())).objects[keep.id]?.del !== true;
   await T((w) => window.__town.importWorld(w), world);
   check(`${label}: a world copied out and pasted back is the same`, cleared && (await T(() => window.__town.edits())).objects[keep.id]?.del === true && world.length < 200000, `${world.length} characters`);
+  // Draw: a road by finger or mouse in draw mode, then a wall, a river and a lake; each joins
+  // the world, the river gets bridges where roads cross, and undo takes the last one away.
+  await T(() => window.__town.armDraw("road"));
+  const n0 = ((await T(() => window.__town.edits())).drawn || []).length;
+  await drag([width * 0.3, height * 0.55], [width * 0.7, height * 0.5], 12);
+  await page.waitForFunction((n) => (window.__town.edits().drawn || []).length === n + 1, n0, { timeout: 60000 }).catch(() => {});
+  check(`${label}: drawing makes a road`, ((await T(() => window.__town.edits())).drawn || []).length === n0 + 1);
+  await T(() => window.__town.armDraw(null));
+  const v0 = await T(() => window.__town.view);
+  const nearV = (dx, dy) => [v0.target[0] + dx, v0.target[1] + dy];
+  await T((p) => { window.__town.drawShape("wall", p.wall); window.__town.drawShape("river", p.river); window.__town.drawShape("lake", p.lake); }, { wall: [nearV(-40, 20), nearV(0, 30), nearV(40, 20)], river: [nearV(-200, -10), nearV(0, -20), nearV(200, -5)], lake: [nearV(60, 60), nearV(90, 55), nearV(95, 85), nearV(65, 90)] });
+  await page.waitForFunction((n) => (window.__town.edits().drawn || []).length === n + 4, n0, { timeout: 60000 }).catch(() => {});
+  await page.waitForTimeout(3000);
+  const st = await T(() => window.__town.stats());
+  check(`${label}: wall, river and lake drawn; bridges where roads cross`, ((await T(() => window.__town.edits())).drawn || []).length === n0 + 4 && (st.types.wall || 0) >= 1 && st.bridges >= 1, `walls ${st.types.wall}, bridges ${st.bridges}`);
+  await page.waitForTimeout(800);
+  await T(() => window.__town.undo());
+  check(`${label}: undo takes the last drawing away`, ((await T(() => window.__town.edits())).drawn || []).length < n0 + 4);
   // Pick up a piece: press it (it comes up to look at), drag it (carried), let go (put down).
   await T(() => window.__town.edit(false));
   const piece = (await T(() => window.__town.pieces())).find((p) => p.kind === "sword") || (await T(() => window.__town.pieces()))[0];

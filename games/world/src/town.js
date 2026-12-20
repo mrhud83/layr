@@ -503,15 +503,24 @@ export function edgeDist(poly, x, y) {
 // ---- the town ----------------------------------------------------------------------------------
 /// Road edits ({ line index: { w, k: "water", del } }) laid over a scene, before anything is built.
 /// Every line keeps its index in the original scene as `i`.
-export function withRoadEdits(scene, roads = {}) {
-  const lines = [], waterLines = (scene.waterLines || []).map((l) => ({ ...l }));
-  scene.lines.forEach((l, i) => {
+/// Things the visitor drew (drawn: [{ k: "road" | "river" | "lake" | "wall", p: [[x, y], ...], w }])
+/// join the scene the same way: roads and rivers as lines, lakes as water. Walls are built later.
+export function withRoadEdits(scene, roads = {}, drawn = []) {
+  const lines = [], waterLines = (scene.waterLines || []).map((l) => ({ ...l })), water = [...(scene.water || [])];
+  const one = (l, i) => {
     const e = roads[i];
     if (e?.del) return;
     if (e?.k === "water") { waterLines.push({ p: l.p, w: Math.max(2.5, (e.w ?? l.w) * 0.7), i }); return; }
     lines.push({ ...l, w: e?.w ?? l.w, i });
+  };
+  scene.lines.forEach(one);
+  drawn.forEach((d, j) => {
+    if (!d?.p || d.p.length < 2) return;
+    if (d.k === "road") one({ k: "road", w: d.w || 5, p: d.p, drawn: j }, `d${j}`);
+    else if (d.k === "river") waterLines.push({ p: d.p, w: d.w || 6, i: `d${j}`, drawn: j });
+    else if (d.k === "lake" && d.p.length > 2) water.push([[...d.p, d.p[0]]]);
   });
-  return { ...scene, lines, waterLines };
+  return { ...scene, lines, waterLines, water };
 }
 
 /// The kinds of building, as the Objects tray offers them. Real footprints are given one of
@@ -528,7 +537,7 @@ export const BUILDING_TYPES = ["cottage", "townhouse", "hall", "manor", "tavern"
 export function buildTown(scene0, opts = {}) {
   const art = opts.art || {}, phone = opts.tier === "phone", high = !phone;
   const edits = opts.edits || {};
-  const scene = withRoadEdits(scene0, edits.roads);
+  const scene = withRoadEdits(scene0, edits.roads, edits.drawn);
   const half = scene.half, root = new THREE.Group(), r = rng(21);
   const area = playArea(scene, opts.boundary);
   const land = terrain(scene, { exaggerate: opts.exaggerate ?? 1, area }), hAt = land.at;
@@ -936,6 +945,15 @@ export function buildTown(scene0, opts = {}) {
   // ---- roads and water claim their ground ----
   for (const l of scene.lines) occ.stroke(l.p, l.k === "trail" ? l.w / 2 + 0.3 : l.w / 2 + 0.8);
   for (const l of scene.waterLines || []) occ.stroke(l.p, l.w / 2 + 1.2);
+  // A drawn wall clears its own way: nothing stands on it, and houses in its path make room.
+  const drawnWalls = (edits.drawn || []).filter((d) => d?.k === "wall" && d.p?.length > 1);
+  for (const d of drawnWalls) occ.stroke(d.p, 2.6);
+  const drawnCuts = (edits.drawn || []).filter((d) => d?.p?.length > 1);
+  const underWall = (ring) => drawnCuts.some((d) => {
+    const m = d.k === "wall" ? 2.2 : d.k === "lake" ? 0 : (d.w || 5) / 2 + 0.6;
+    if (d.k === "lake") return ring.some(([x, y]) => insideRing([...d.p, d.p[0]], x, y));
+    return ring.some(([x, y]) => d.p.some((p, i) => i && segDist(x, y, ...d.p[i - 1], ...p) < m)) || d.p.some(([x, y]) => insideRing(ring, x, y));
+  });
   for (const p of [...scene.water, ...scene.pools]) occ.fill(p);
 
   // ---- the church first, so nothing is built in its yard ----
@@ -974,9 +992,9 @@ export function buildTown(scene0, opts = {}) {
   }
   const BANNER = [lin(0x9a2a20), lin(0x2a3f8a), lin(0xb08a30), lin(0x2a6a3a)];
   /// A run of curtain wall along pts (closed), H high, TH thick, crenellated on the outer side.
-  function curtain(pts, H, TH, sign) {
+  function curtain(pts, H, TH, sign, closed = true) {
     const n = pts.length, col = STONE;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
       const [ax, ay] = pts[i], [bx, by] = pts[(i + 1) % n], L = Math.hypot(bx - ax, by - ay);
       if (L < 0.5) continue;
       const mx = (ax + bx) / 2, my = (ay + by) / 2, ang = Math.atan2(by - ay, bx - ax), nx = ((by - ay) / L) * sign, ny = (-(bx - ax) / L) * sign;
@@ -1080,6 +1098,7 @@ export function buildTown(scene0, opts = {}) {
   scene.walls.forEach((w, wi) => {
     const ring = w.p, group = Math.floor(w.g / 64);
     if (group === landmark || !keep[wi]) return;
+    if (drawnCuts.length && underWall(ring)) return;
     {
       const A0 = Math.abs(ringArea(ring));
       const nearHome = opts.home && Math.hypot(ring[0][0] - opts.home[0], ring[0][1] - opts.home[1]) < 70;   // keep the visitor's own street as it is
@@ -1269,6 +1288,81 @@ export function buildTown(scene0, opts = {}) {
   }
 
   // ---- the curtain wall round the play area ----
+  // ---- bridges: wherever a road crosses running water, a timber bridge (stone on main roads) ----
+  {
+    const cross = (a, b, c, d) => {
+      const r = [b[0] - a[0], b[1] - a[1]], q = [d[0] - c[0], d[1] - c[1]], den = r[0] * q[1] - r[1] * q[0];
+      if (Math.abs(den) < 1e-9) return null;
+      const t = ((c[0] - a[0]) * q[1] - (c[1] - a[1]) * q[0]) / den, u = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den;
+      return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + r[0] * t, a[1] + r[1] * t] : null;
+    };
+    let nb = 0;
+    const made = [];
+    for (const l of scene.lines) for (let i = 1; i < l.p.length; i++) for (const wl of scene.waterLines || []) for (let j = 1; j < wl.p.length; j++) {
+      const x = cross(l.p[i - 1], l.p[i], wl.p[j - 1], wl.p[j]);
+      if (!x || !inside(x[0], x[1], 4) || made.some((m) => Math.hypot(m[0] - x[0], m[1] - x[1]) < 8)) continue;
+      made.push(x);
+      const ux = l.p[i][0] - l.p[i - 1][0], uy = l.p[i][1] - l.p[i - 1][1], L0 = Math.hypot(ux, uy) || 1, dx = ux / L0, dy = uy / L0;
+      const span = wl.w + 5, hw = l.w / 2 + 0.4, ang = Math.atan2(dy, dx), stone = l.k === "main";
+      const e0 = hAt(x[0] - dx * span / 2, x[1] - dy * span / 2), e1 = hAt(x[0] + dx * span / 2, x[1] + dy * span / 2);
+      const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([s2, t]) => [x[0] + dx * s2 * span / 2 - dy * t * hw, x[1] + dy * s2 * span / 2 + dx * t * hw]);
+      begin(`br${nb++}`, "bridge", x[0], x[1], span / 2 + 2, ring);
+      const top = Math.max(e0, e1) - cur.z + 0.45;
+      const out = stone ? T.masonry : T.trim, col = stone ? STONE : lin(0x8a6a4a);
+      out.box(x[0], x[1], top - (stone ? 1.4 : 0.35), top, span / 2, hw, ang, col, mul3(col, 0.9), stone ? 3 : 1.2);
+      for (const sd of [-1, 1]) {
+        const px = x[0] - dy * sd * (hw - 0.15), py = x[1] + dx * sd * (hw - 0.15);
+        if (stone) out.box(px, py, top, top + 0.9, span / 2, 0.22, ang, col, mul3(col, 0.85), 3);
+        else {
+          T.trim.box(px, py, top + 0.85, top + 0.95, span / 2, 0.06, ang, lin(0x5a4430));
+          for (let s2 = -span / 2; s2 <= span / 2 + 0.01; s2 += 1.6) T.trim.box(px + dx * s2, py + dy * s2, top - 0.3, top + 0.95, 0.07, 0.07, ang, lin(0x4a3828));
+        }
+      }
+      if (stone) for (const s2 of [-span / 4, span / 4]) T.masonry.box(x[0] + dx * s2, x[1] + dy * s2, Math.min(0, cur.drop) - 1.5, top - 1.4, 0.7, hw - 0.2, ang, mul3(STONE, 0.8), STONE, 3);
+      else for (const s2 of [-span / 3, 0, span / 3]) for (const sd of [-1, 1]) T.trim.box(x[0] + dx * s2 - dy * sd * (hw - 0.5), x[1] + dy * s2 + dx * sd * (hw - 0.5), Math.min(0, cur.drop) - 1.5, top - 0.3, 0.12, 0.12, ang, lin(0x3a2c20));
+      end({ rings: [ring] });
+    }
+    stats.bridges = nb;
+  }
+
+  // ---- walls the visitor drew: they find their own towers and gates ----
+  (edits.drawn || []).forEach((d, j) => {
+    if (d?.k !== "wall" || !d.p || d.p.length < 2) return;
+    // Walk the line in short steps; where a road crosses, leave a gateway flanked by towers.
+    const pts = [], gates = [];
+    for (let i = 1; i < d.p.length; i++) {
+      const [ax, ay] = d.p[i - 1], [bx, by] = d.p[i], L = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(L / 2));
+      for (let k = i === 1 ? 0 : 1; k <= n; k++) pts.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n]);
+    }
+    const onRoad = (x, y) => scene.lines.some((l) => l.p.some((p, i) => i && segDist(x, y, ...l.p[i - 1], ...p) < l.w / 2 + 1.2));
+    let cx = 0, cy = 0; for (const [x, y] of pts) { cx += x; cy += y; } cx /= pts.length; cy /= pts.length;
+    let reach = 0; for (const [x, y] of pts) reach = Math.max(reach, Math.hypot(x - cx, y - cy));
+    begin(`dw${j}`, "wall", cx, cy, reach + 4, pts);
+    const H = d.h || 8, TH = 2.2;
+    let run = [];
+    const flush = () => { if (run.length > 1) curtain(run, H, TH, 1, false); run = []; };
+    let inGate = false;
+    for (const p of pts) {
+      const r = onRoad(...p);
+      if (r && !inGate) { if (run.length) gates.push(run[run.length - 1]); flush(); inGate = true; }
+      if (!r && inGate) { gates.push(p); inGate = false; }
+      if (!r) run.push(p);
+    }
+    flush();
+    // Towers at both ends, at sharp turns and along long runs; the gateways get theirs.
+    const towers = [pts[0], pts[pts.length - 1], ...gates];
+    let since = 0;
+    for (let i = 1; i < pts.length - 1; i++) {
+      since += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      const a = Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0]), b = Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]);
+      let turn = Math.abs(b - a); if (turn > Math.PI) turn = 2 * Math.PI - turn;
+      if ((turn > 0.6 || since > 34) && towers.every((t) => Math.hypot(t[0] - pts[i][0], t[1] - pts[i][1]) > 10)) { towers.push(pts[i]); since = 0; }
+    }
+    towers.forEach(([x, y], k) => roundTower(x, y, 2.8, H + 4, hash(x + y + k) < 0.4 ? { cone: 5, coneTint: [0.5, 0.52, 0.58], slits: [3, 7] } : { slits: [3, 7] }));
+    for (const g of gates) glow(g[0], g[1], 4.5, [1, 0.6, 0.28], 5, "torch");
+    end({ rings: [] });
+  });
+
   const wallInfo = (() => {
     const set = freshT(); T = set; LIFT = 0;
     const n = area.length, WH = 12, TH = 4.4, out = T.masonry, col = STONE;
@@ -1853,9 +1947,62 @@ function troughGeo() {
   return mergeGeometries(parts);
 }
 
+
+// ---- the small things against walls and in yards (local +z points away from the wall) ----
+function boxAt(w, h, d, x, y, z, col, rx = 0, rz = 0) { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); g.translate(x, y, z); return colored(g, col); }
+function ladderGeo() {
+  const parts = [], lean = Math.atan2(0.9, 3.8);
+  for (const x of [-0.22, 0.22]) parts.push(boxAt(0.06, 3.9, 0.06, x, 1.95, 0.5, [0.9, 0.85, 0.75], lean));
+  for (let k = 0; k < 11; k++) { const h = 0.3 + k * 0.33; parts.push(boxAt(0.5, 0.04, 0.04, 0, h, 0.95 - (h / 3.9) * 0.9, [0.8, 0.75, 0.66])); }
+  return mergeGeometries(parts);
+}
+function benchGeo() {
+  return mergeGeometries([boxAt(1.6, 0.07, 0.34, 0, 0.45, 0.35, [1, 0.95, 0.85]), boxAt(0.08, 0.45, 0.3, -0.65, 0.22, 0.35, [0.8, 0.75, 0.68]), boxAt(0.08, 0.45, 0.3, 0.65, 0.22, 0.35, [0.8, 0.75, 0.68])]);
+}
+function ivyGeo(seed) {
+  const q = rng(seed), parts = [];
+  for (let i = 0; i < 26; i++) {
+    const h = Math.pow(q(), 0.7) * 4.2, x = (q() - 0.5) * (2.2 - h * 0.3), s = 0.35 + q() * 0.4;
+    const g = new THREE.PlaneGeometry(s, s); g.rotateZ(q() * 3); g.translate(x, h + 0.2, 0.06 + q() * 0.06);
+    const k = 0.6 + q() * 0.5; parts.push(colored(g, [0.32 * k, 0.42 * k, 0.16 * k]));
+  }
+  return mergeGeometries(parts);
+}
+function coopGeo() {
+  const parts = [boxAt(1.3, 0.8, 1.0, 0, 0.75, 0, [1, 0.92, 0.8]), boxAt(1.5, 0.06, 1.25, 0, 1.25, 0, [0.7, 0.6, 0.5], 0.25), boxAt(0.3, 0.04, 1.0, 0.55, 0.2, 0.75, [0.85, 0.8, 0.7], -0.45)];
+  for (const [x, z] of [[-0.55, -0.4], [0.55, -0.4], [-0.55, 0.4], [0.55, 0.4]]) parts.push(boxAt(0.07, 0.4, 0.07, x, 0.18, z, [0.7, 0.65, 0.58]));
+  return mergeGeometries(parts);
+}
+function vegGeo() {
+  const parts = [];
+  for (let r = 0; r < 5; r++) {
+    parts.push(boxAt(3.4, 0.12, 0.42, 0, 0.06, -1.1 + r * 0.55, [0.42, 0.3, 0.2]));
+    for (let k = 0; k < 8; k++) { const g = new THREE.SphereGeometry(0.17, 5, 3); g.scale(1, 0.7, 1); g.translate(-1.5 + k * 0.43, 0.2, -1.1 + r * 0.55); parts.push(colored(g, r % 2 ? [0.38, 0.55, 0.2] : [0.3, 0.46, 0.22])); }
+  }
+  return mergeGeometries(parts);
+}
+function washGeo() {
+  const parts = [boxAt(0.08, 2.2, 0.08, -2.4, 1.1, 0, [0.7, 0.62, 0.52]), boxAt(0.08, 2.2, 0.08, 2.4, 1.1, 0, [0.7, 0.62, 0.52]), boxAt(4.8, 0.015, 0.015, 0, 2.05, 0, [0.5, 0.48, 0.45])];
+  const cloth = [[1.6, 1.55, 1.45], [1.5, 1.4, 1.2], [1.2, 0.5, 0.4], [1.45, 1.45, 1.5], [0.6, 0.7, 1.1]];
+  for (let k = 0; k < 5; k++) { const w = 0.5 + (k % 3) * 0.2, h = 0.6 + (k % 2) * 0.35; const g = new THREE.PlaneGeometry(w, h); g.translate(-1.8 + k * 0.9, 2.04 - h / 2, 0); parts.push(colored(g, cloth[k])); }
+  return mergeGeometries(parts);
+}
+function signGeo() {
+  return mergeGeometries([boxAt(0.06, 0.06, 1.0, 0, 3.3, 0.5, [0.35, 0.3, 0.26]), boxAt(0.04, 0.5, 0.04, 0, 3.05, 0.95, [0.35, 0.3, 0.26]), boxAt(0.05, 0.55, 0.75, 0, 2.6, 0.75, [1.1, 0.9, 0.6])]);
+}
+function hitchGeo() {
+  return mergeGeometries([boxAt(0.12, 1.1, 0.12, -0.9, 0.55, 0, [0.8, 0.72, 0.62]), boxAt(0.12, 1.1, 0.12, 0.9, 0.55, 0, [0.8, 0.72, 0.62]), boxAt(2.0, 0.09, 0.09, 0, 1.0, 0, [0.9, 0.82, 0.7])]);
+}
+function walkGeo() {
+  const parts = [];
+  for (let k = 0; k < 3; k++) parts.push(boxAt(3.2, 0.06, 0.28, (k - 1) * 0.05, 0.05, (k - 1) * 0.31, [0.95 - k * 0.07, 0.85, 0.72]));
+  parts.push(boxAt(0.2, 0.08, 1.0, -1.3, 0.02, 0, [0.6, 0.55, 0.48]), boxAt(0.2, 0.08, 1.0, 1.3, 0.02, 0, [0.6, 0.55, 0.48]));
+  return mergeGeometries(parts);
+}
+
 /// The props: barrels, crates, carts, woodpiles, fences, sacks, stones, tufts of grass. Each one
 /// that can be picked up is an object (type "prop"), drawn as an instance.
-export const PROP_KINDS = ["barrel", "crate", "cart", "woodpile", "fence", "sack", "rock", "haystack", "trough", "wattle"];
+export const PROP_KINDS = ["barrel", "crate", "cart", "woodpile", "fence", "sack", "rock", "haystack", "trough", "wattle", "ladder", "bench", "coop", "veg", "washing", "hitch", "walkway"];
 function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plots = [], hAt, U, inside, rings }) {
   const woodTex = art.wood ? tex(art.wood) : null;
   const wood = weathered(new THREE.MeshStandardMaterial({ map: woodTex, vertexColors: true, roughness: 0.9 }), noiseTex, { key: "prop", U });
@@ -1876,6 +2023,15 @@ function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plo
     haystack: { geo: haystackGeo(), mat: rock, list: [], pal: [0xc8a868, 0xb89858, 0xa88a50], blot: 1.6 },
     trough: { geo: troughGeo(), mat: wood, list: [], pal: [0x8a7a64, 0x7a6a56], blot: 1.0 },
     pebble: { geo: rockGeo(7), mat: rock, list: [], pal: [0x8a8274, 0x7a7266, 0x9a9282, 0x6a645a], small: true },
+    ladder: { geo: ladderGeo(), mat: wood, list: [], pal: [0x9a7a58, 0x8a6a48], blot: 0.5 },
+    bench: { geo: benchGeo(), mat: wood, list: [], pal: [0x9a7a58, 0x8a6a48, 0xa08060], blot: 0.6 },
+    coop: { geo: coopGeo(), mat: wood, list: [], pal: [0xa08868, 0x8a7458], blot: 0.9 },
+    veg: { geo: vegGeo(), mat: rock, list: [], pal: [0xffffff, 0xf0f0e0], blot: 0 },
+    washing: { geo: washGeo(), mat: rock, list: [], pal: [0xffffff, 0xf4efe6], blot: 0.3 },
+    hitch: { geo: hitchGeo(), mat: wood, list: [], pal: [0x8a7a64, 0x7a6a56], blot: 0.5 },
+    walkway: { geo: walkGeo(), mat: wood, list: [], pal: [0x9a8468, 0x8a7458, 0xa08c70], blot: 0 },
+    ivy: { geo: ivyGeo(3), mat: rock, list: [], pal: [0xffffff, 0xe8f0e0, 0xd8e0c8], small: true, noShadow: true },
+    sign: { geo: signGeo(), mat: wood, list: [], pal: [0xb08040, 0x8a5a3a, 0x6a7a8a, 0x9a3a2a], small: true },
     tuft: { geo: tuftGeo(5), mat: grassMat, list: [], pal: [0x9aa858, 0x8a9a48, 0xb0b060, 0x7a8a40, 0xa09a58], small: true, noShadow: true },
   };
   const free = (x, y, rad = 0.6) => inside(x, y, 6) && !occ.at(x, y) && !occ.at(x + rad, y) && !occ.at(x - rad, y) && !occ.at(x, y + rad) && !occ.at(x, y - rad);
@@ -1919,6 +2075,55 @@ function buildClutter(scene, { occ, houses, r, art, noiseTex, church, phone, plo
         put("wattle", x + ca * s - nx * off, y + sa * s - ny * off, ang + rot + (r() - 0.5) * 0.05);
       }
     });
+  }
+  // Against the walls of every house: a ladder here, a bench by a door, ivy climbing an old
+  // wall, a signboard over the busier streets. Each one faces out from its wall.
+  {
+    const q = rng(77), busy = new Grid(scene.half);
+    for (const l of scene.lines) if (l.k === "main" || l.k === "road") busy.stroke(l.p, l.w / 2 + 6);
+    for (const rg of rings) {
+      const n = rg.length - 1;
+      if (n < 3) continue;
+      let A = 0; for (let i = 0; i < n; i++) A += rg[i][0] * rg[i + 1][1] - rg[i + 1][0] * rg[i][1];
+      if (Math.abs(A / 2) > 700 || Math.abs(A / 2) < 25) continue;
+      const sign = A > 0 ? 1 : -1, ivyHouse = q() < 0.3;
+      for (let i = 0; i < n; i++) {
+        const [ax, ay] = rg[i], [bx, by] = rg[i + 1], L = Math.hypot(bx - ax, by - ay);
+        if (L < 3) continue;
+        const ux = (bx - ax) / L, uy = (by - ay) / L, nx = uy * sign, ny = -ux * sign, ang = Math.atan2(ny, nx) + Math.PI / 2;
+        for (let d = 0.9 + q() * 1.5; d < L - 0.8; d += 2.2 + q() * 2.5) {
+          const x = ax + ux * d + nx * 0.05, y = ay + uy * d + ny * 0.05, ox = x + nx * 0.8, oy = y + ny * 0.8;
+          if (houses.at(ox, oy) || !inside(ox, oy, 4)) continue;
+          const roll = q();
+          if (ivyHouse && roll < 0.4) put("ivy", x, y, ang, 0.8 + q() * 0.6);
+          else if (roll < 0.07) put("ladder", x, y, ang, 1);
+          else if (roll < 0.17) put("bench", x, y, ang, 1);
+          else if (roll < 0.27) put("barrel", x + nx * 0.4, y + ny * 0.4, q() * 6.3, 0.95);
+          else if (roll < 0.36 && busy.at(ox, oy)) put("sign", x, y, ang, 1);
+        }
+      }
+    }
+    // In the yards: hen houses, rows of vegetables, washing on a line; posts to tie a horse and
+    // planks laid over the mud by the busier lanes.
+    for (let i = 0; i < (phone ? 900 : 2200); i++) {
+      const x = (q() - 0.5) * 2 * scene.half, y = (q() - 0.5) * 2 * scene.half;
+      if (!nearHouse.at(x, y) || !free(x, y, 2.2)) continue;
+      const roll = q(), a = q() * 6.3;
+      if (roll < 0.25) put("coop", x, y, a, 0.9 + q() * 0.2);
+      else if (roll < 0.6) put("veg", x, y, a, 0.8 + q() * 0.4);
+      else if (roll < 0.85) put("washing", x, y, a, 0.9 + q() * 0.2);
+      else put("hitch", x, y, a, 1);
+    }
+    for (const l of scene.lines) {
+      if (l.k === "trail") continue;
+      for (let i = 1; i < l.p.length; i++) {
+        const [ax, ay] = l.p[i - 1], [bx, by] = l.p[i], len = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / len, dy = (by - ay) / len;
+        for (let d = q() * 20; d < len; d += 18 + q() * 30) {
+          const side = q() < 0.5 ? 1 : -1, off = l.w / 2 - 0.6, x = ax + dx * d - dy * side * off, y = ay + dy * d + dx * side * off;
+          if (nearHouse.at(x, y) && !houses.at(x, y)) put("walkway", x, y, Math.atan2(dy, dx) + (q() - 0.5) * 0.15, 1);
+        }
+      }
+    }
   }
   // Stones in the mud of every lane; grass hanging on along both verges, in clumps.
   for (const l of scene.lines) {
