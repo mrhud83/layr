@@ -119,6 +119,61 @@ export function buildLife(town, { phone }) {
   motes.frustumCulled = false;
   group.add(motes);
 
+  // Animals in the yards and on the open ground: hens pecking, sheep and pigs grazing, a few
+  // horses tied up. Instanced; each wanders a small loop and bobs its head in the shader.
+  {
+    const kinds = [
+      { n: phone ? 40 : 140, body: [0.32, 0.26, 0.22], head: [0.12, 0.12, 0.12], leg: 0.12, cols: [0xf0e8dc, 0xb07040, 0x3a2a20], roam: 2.0, speed: 1.6 },   // hens
+      { n: phone ? 16 : 60, body: [1.1, 0.7, 0.6], head: [0.3, 0.3, 0.28], leg: 0.45, cols: [0xe8e0d0, 0xd8d0c0, 0x3a3430], roam: 4.5, speed: 0.25 },   // sheep
+      { n: phone ? 8 : 30, body: [1.1, 0.6, 0.55], head: [0.32, 0.3, 0.3], leg: 0.3, cols: [0xd8a090, 0x8a6a5a, 0x3a3030], roam: 3.0, speed: 0.35 },   // pigs
+      { n: phone ? 4 : 16, body: [2.0, 0.85, 0.6], head: [0.55, 0.35, 0.3], leg: 1.0, cols: [0x6a4a30, 0x3a2a20, 0xb89a78], roam: 0.6, speed: 0.15 },   // horses
+    ];
+    const spots = town.objects.filter((o) => o.rings && o.r && o.r < 25 && !o.edit?.del);
+    const q = (() => { let a = 1234567; return () => ((a = (a * 16807) % 2147483647) / 2147483647); })();
+    for (const k of kinds) {
+      const parts = [];
+      const b = new THREE.SphereGeometry(0.5, 8, 6); b.scale(k.body[0], k.body[1], k.body[2]); b.translate(0, k.leg + k.body[1] * 0.45, 0); parts.push(b);
+      const h = new THREE.SphereGeometry(0.5, 6, 5); h.scale(...k.head); h.translate(k.body[0] * 0.5 + k.head[0] * 0.2, k.leg + k.body[1] * 0.75, 0);
+      const hp = h.getAttribute("position"), head = new Float32Array(hp.count).fill(1); h.setAttribute("head", new THREE.BufferAttribute(head, 1)); parts.push(h);
+      for (const [x, z] of [[-0.3, -0.25], [0.3, -0.25], [-0.3, 0.25], [0.3, 0.25]]) { const l = new THREE.CylinderGeometry(0.04 * (k.leg + 0.3), 0.03 * (k.leg + 0.3), k.leg, 4); l.translate(x * k.body[0], k.leg / 2, z * k.body[2]); parts.push(l); }
+      for (const g of parts) { if (!g.getAttribute("head")) g.setAttribute("head", new THREE.BufferAttribute(new Float32Array(g.getAttribute("position").count), 1)); g.deleteAttribute("uv"); }
+      const geo = mergeAll(parts);
+      const mat = new THREE.MeshStandardMaterial({ roughness: 0.95 });
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uTime = U.uTime;
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime; attribute float head; attribute vec4 roam;")
+          .replace("#include <begin_vertex>", `#include <begin_vertex>
+            float t = uTime * roam.w + roam.z * 6.28;
+            float peck = head * max(0.0, sin(t * 3.0 + roam.z * 10.0)) * 0.6;
+            transformed.y -= peck * (transformed.y - 0.0) * 0.3;
+            transformed.x += peck * 0.08;`)
+          .replace("#include <project_vertex>", `vec2 off = vec2(sin(t), cos(t * 0.7)) * roam.x;
+            float ang = atan(cos(t) * roam.x, -sin(t * 0.7) * 0.7 * roam.x);
+            float c = cos(ang), s = sin(ang);
+            transformed.xz = mat2(c, -s, s, c) * transformed.xz;
+            transformed.x += off.x; transformed.z += off.y;
+            #include <project_vertex>`);
+      };
+      mat.customProgramCacheKey = () => "animal";
+      const m = new THREE.InstancedMesh(geo, mat, k.n), roam = new Float32Array(k.n * 4), dummy = new THREE.Object3D(), col = new THREE.Color();
+      let made = 0;
+      for (let i = 0; i < k.n * 4 && made < k.n && spots.length; i++) {
+        const o = spots[Math.floor(q() * spots.length)], a = q() * 6.283, d = (o.r || 5) + 3 + q() * 6;
+        const x = o.x + Math.cos(a) * d, y = o.y + Math.sin(a) * d;
+        if (town.inside && !town.inside(x, y, 6)) continue;
+        if (town.objects.some((p) => p.rings && Math.hypot(p.x - x, p.y - y) < (p.r || 4) * 0.8)) continue;
+        dummy.position.set(x, town.hAt(x, y), -y); dummy.rotation.set(0, q() * 6.28, 0); dummy.scale.setScalar(0.9 + q() * 0.2); dummy.updateMatrix();
+        m.setMatrixAt(made, dummy.matrix); m.setColorAt(made, col.setHex(k.cols[Math.floor(q() * k.cols.length)]));
+        roam.set([k.roam * (0.5 + q()), 0, q(), k.speed * (0.6 + q() * 0.8) / Math.max(0.5, k.roam)], made * 4);
+        made++;
+      }
+      m.count = made;
+      geo.setAttribute("roam", new THREE.InstancedBufferAttribute(roam, 4));
+      m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
+      if (made) group.add(m);
+    }
+  }
+
   return {
     group,
     /// After an edit: smoke and glows follow their houses.
@@ -128,4 +183,15 @@ export function buildLife(town, { phone }) {
       motes.material.uniforms.uCam.value.copy(camera.position);
     },
   };
+}
+
+function mergeAll(list) {
+  const geos = list.map((g) => (g.index ? g.toNonIndexed() : g));
+  const out = new THREE.BufferGeometry();
+  for (const name of ["position", "normal", "head"]) {
+    const size = geos[0].getAttribute(name).itemSize, total = geos.reduce((n, g) => n + g.getAttribute(name).count, 0), arr = new Float32Array(total * size);
+    let o = 0; for (const g of geos) { arr.set(g.getAttribute(name).array, o); o += g.getAttribute(name).array.length; }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, size));
+  }
+  return out;
 }

@@ -57,6 +57,6 @@ if (!info.failed) {
   outside.splice(0, outside.length, ...outside.filter((u) => !u.startsWith("https://nominatim.openstreetmap.org/")));   // the search is meant to try
 }
 info.checks = checks;
-console.log(JSON.stringify({ seconds: (Date.now() - t) / 1000, downloadedMB: +(bytes / 1048576).toFixed(2), outside, errors: errors.filter((e) => !/GL Driver|GPU stall/.test(e)), ...info }));
+console.log(JSON.stringify({ seconds: (Date.now() - t) / 1000, downloadedMB: +(bytes / 1048576).toFixed(2), outside, errors: errors.filter((e) => !/GL Driver|GPU stall|nominatim\.openstreetmap\.org/.test(e)), ...info }));
 await browser.close();
 server.close();
