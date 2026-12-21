@@ -10,7 +10,9 @@ import { VectorTile } from "@mapbox/vector-tile";
 export const SOURCE = "https://tiles.openfreemap.org/planet";
 export const CREDIT = "© OpenStreetMap contributors · OpenMapTiles · OpenFreeMap";
 const Z = 14, R = 6371000, D2R = Math.PI / 180;
-const LAYERS = ["building", "transportation", "water", "waterway", "landcover", "landuse", "park", "poi"];
+// (street names are not on the road lines themselves: they come in their own layer, matched to
+// the lines in prep.js)
+const LAYERS = ["building", "transportation", "transportation_name", "water", "waterway", "landcover", "landuse", "park", "poi"];
 
 const tileX = (lng) => ((lng + 180) / 360) * 2 ** Z;
 const tileY = (lat) => ((1 - Math.log(Math.tan(lat * D2R) + 1 / Math.cos(lat * D2R)) / Math.PI) / 2) * 2 ** Z;
