@@ -8,8 +8,16 @@
 // or a place name is looked up (Nominatim, through place.js) and the territory rebuilt there.
 //
 // The device's position stays on the device: it goes only into the map requests place.js makes
-// (map and height tiles). It is not written to the address, kept, or logged; the live sky is
-// given the place rounded to whole degrees (about 100 km), as packed pages are.
+// (map and height tiles). It is not written to the address or logged; the last place built from
+// it is kept only in this tab's sessionStorage, so a reload in the same tab can open there again
+// if the location is slow (never localStorage, never the URL). The live sky is given the place
+// rounded to whole degrees (about 100 km), as packed pages are.
+//
+// When the location cannot be had, the card over the sample says exactly why in one short line
+// (not allowed / not found / too slow / which step of the map failed) and carries a "Use my
+// location" button: a tap, which iOS Safari treats better for the permission prompt, that asks
+// again with high accuracy and builds there. A map fetch for the location is retried once after
+// 2 s before giving up.
 //
 // Packed offline pages (window.TOWN_OFFLINE) never ask for the location or fetch anything: their
 // field is one line saying that search needs the hosted page.
@@ -17,6 +25,7 @@ import { geocode, makePlace, parseLatLng } from "../place.js";
 import { runCorner } from "./main.js";
 
 const SAMPLE_NAME = "Old Town, Alexandria";
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 const CSS = (U) => `
 @font-face { font-family: "CS Caps"; src: ${U("fonts/cinzel-600.woff2")} format("woff2"); font-weight: 600; font-display: swap; }
@@ -41,6 +50,15 @@ const CSS = (U) => `
   font: 500 16px/1.3 "CS Book", "EB Garamond", Georgia, serif; }
 .yt-card[hidden] { display: none; }
 .yt-card .yt-why { margin: 0 34px 10px 0; color: #d8d0bf; text-shadow: 0 -1px 0 #000; }
+.yt-card .yt-help { margin: -4px 0 10px; font-size: 14.5px; color: #bfb8a8; }
+.yt-card .yt-help:empty { display: none; }
+.yt-use { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 46px; margin: 0 0 12px; padding: 0 14px; border: 0; border-radius: 3px;
+  cursor: pointer; color: #f0d48e; font: 600 12.5px/1 "CS Caps", Georgia, serif; letter-spacing: 0.2em; text-transform: uppercase; -webkit-tap-highlight-color: transparent;
+  background: linear-gradient(180deg, rgba(255,236,205,0.12), rgba(0,0,0,0.25)), ${U("metal.webp")} 0 0 / 192px, #1a1d22;
+  box-shadow: inset 0 0 0 1px rgba(201,169,100,0.55), inset 1px 1px 0 rgba(255,240,215,0.26), inset -1px -1px 0 rgba(0,0,0,0.85), 0 2px 3px rgba(0,0,0,0.6); }
+.yt-use svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }
+.yt-use:active { box-shadow: inset 0 0 0 1px rgba(201,169,100,0.55), inset 1px 2px 4px rgba(0,0,0,0.9); }
+.yt-use:disabled { color: #8d8574; }
 .yt-card .yt-x { position: absolute; right: 4px; top: 4px; width: 40px; height: 40px; border: 0; background: none; color: #c9a964; cursor: pointer;
   font: 600 20px/1 Georgia, serif; -webkit-tap-highlight-color: transparent; }
 .yt-field { display: flex; flex-direction: column; gap: 6px; }
@@ -72,7 +90,8 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 
 /// The device's position, or a reason it could not be had ("denied", "unavailable", "timeout").
 /// Calls late(pos) if the answer comes after the wait was given up (a slow permission prompt).
-function whereAmI(waitMs, late) {
+/// Called from a tap, getCurrentPosition is asked within it (nothing awaited before).
+function whereAmI(waitMs, late = () => {}, opts = { enableHighAccuracy: false, timeout: 20000, maximumAge: 300000 }) {
   return new Promise((done) => {
     if (!navigator.geolocation) return done({ fail: "unavailable" });
     let over = false;
@@ -80,15 +99,25 @@ function whereAmI(waitMs, late) {
     navigator.geolocation.getCurrentPosition(
       (p) => { const pos = { lat: p.coords.latitude, lng: p.coords.longitude }; if (over) return late(pos); over = true; clearTimeout(timer); done({ pos }); },
       (e) => { if (over) return; over = true; clearTimeout(timer); done({ fail: e.code === 1 ? "denied" : e.code === 3 ? "timeout" : "unavailable" }); },
-      { enableHighAccuracy: false, timeout: 20000, maximumAge: 300000 });
+      opts);
   });
 }
 const WHY = {
-  denied: "Location was not allowed.",
-  unavailable: "Your location could not be found.",
-  timeout: "Finding your location took too long.",
-  map: "The map for where you are could not be fetched.",
+  denied: "Location not allowed.",
+  unavailable: "Location not found.",
+  timeout: "Location too slow.",
+  map: "Map fetch failed.",
+  "map:tiles": "Map fetch failed: map tiles.",
+  "map:heights": "Map fetch failed: heights.",
+  "map:building": "Map fetch failed: building.",
 };
+const HELP_DENIED = "To allow it: iPhone Settings › Safari › Location.";
+const PIN = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.2"/><path d="M12 2.5V5.4M12 18.6V21.5M2.5 12H5.4M18.6 12H21.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg>`;
+// the last place built from the device's location, for a reload in this tab only
+const LAST = "territory.here";
+const lastHere = () => { try { const v = JSON.parse(sessionStorage.getItem(LAST) || "null"); return v && isFinite(v.lat) && isFinite(v.lng) ? { lat: +v.lat, lng: +v.lng } : null; } catch { return null; } };
+const keepHere = (p) => { try { sessionStorage.setItem(LAST, JSON.stringify({ lat: p.lat, lng: p.lng })); } catch { /* private mode */ } };
+const geoState = async () => { try { return navigator.permissions && navigator.permissions.query ? (await navigator.permissions.query({ name: "geolocation" })).state : ""; } catch { return ""; } };
 /// The live sky needs only a rough place: whole degrees.
 const rough = (p) => ({ lat: Math.round(p.lat), lng: Math.round(p.lng), name: p.name || "" });
 
@@ -124,36 +153,73 @@ export async function openTerritory({ q, base = "/art/real/", say = () => {}, ph
     return { box, msg: (t) => { msg.textContent = t; } };
   }
   const panelField = field("Place");
-  const card = el("div", "yt-card"), why = el("p", "yt-why"), x = el("button", "yt-x", "\u00d7");
+  const card = el("div", "yt-card"), why = el("p", "yt-why"), help = el("p", "yt-help"), x = el("button", "yt-x", "\u00d7");
   x.type = "button"; x.setAttribute("aria-label", "Close");
+  const use = el("button", "yt-use"); use.type = "button"; use.innerHTML = PIN; use.append(document.createTextNode("Use my location"));
   const cardField = field("");
-  card.append(why, x, cardField.box); card.hidden = true;
+  card.append(why, help, x, use, cardField.box); card.hidden = true;
   x.addEventListener("click", () => { card.hidden = true; });
   document.body.append(card);
-  const showCard = (reason) => {
+  const showCard = async (reason) => {
     if (offline) return;
     why.textContent = `${WHY[reason] || WHY.unavailable} Showing ${SAMPLE_NAME}.`;
-    card.hidden = false;
+    help.textContent = "";
+    card.hidden = false; card.dataset.reason = reason || "";
+    if (reason === "denied" || (await geoState()) === "denied") help.textContent = HELP_DENIED;
   };
+  // the card's button: ask again from the tap, with high accuracy, and build there
+  use.addEventListener("click", async () => {
+    if (state.busy) return;
+    state.busy = true; state.acted = true; use.disabled = true;
+    const asked = whereAmI(16000, () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });   // asked within the tap
+    why.textContent = "Finding where you are…"; help.textContent = "";
+    try {
+      const r = await asked;
+      if (!r.pos) { await showCard(r.fail); return; }
+      const made = await buildHere(r.pos);
+      if (!made.ok) await showCard(made.reason); else card.hidden = true;
+    } finally { state.busy = false; use.disabled = false; }
+  });
 
   // ---- building ----
   async function build(scene, source, place) {
     const s = place ? { ...scene, place: rough(place) } : scene;
     if (current) { current.dispose(); current = null; }
-    current = await runCorner({ scene: s, q, base, say: tell, phoneTier, placeField: panelField.box });
+    // the true origin goes to the you-are-here marker only (in memory, never written anywhere)
+    const origin = scene.place && isFinite(scene.place.lat) && isFinite(scene.place.lng) ? { lat: scene.place.lat, lng: scene.place.lng } : null;
+    const locate = offline || source === "packed" ? "off" : source === "here" ? "ask" : "granted";
+    current = await runCorner({ scene: s, q, base, say: tell, phoneTier, placeField: panelField.box, origin, locate });
     state.source = source;
     loading(null);
   }
+  /// The scene for a place; a failure carries the step it failed at (tiles, heights, building).
   async function fetchPlace(p, label) {
-    const made = await makePlace(p, { stage: (t) => loading(`${label}: ${t.toLowerCase()}`) });
-    return made.scene;
+    let step = "tiles";
+    try {
+      const made = await makePlace(p, { stage: (t) => { step = /height/i.test(t) ? "heights" : /laying|streets/i.test(t) ? "building" : "tiles"; loading(`${label}: ${t.toLowerCase()}`); } });
+      return made.scene;
+    } catch (e) { const err = new Error(`map:${step}`); err.step = step; err.cause = e; throw err; }
   }
-  async function sample(reason) {
+  /// Build the territory where the device is: the map fetched (once more after 2 s if it fails),
+  /// then built. Returns { ok } or { ok: false, reason } (and opens the sample when nothing is up).
+  async function buildHere(pos) {
+    let scene = null, step = "tiles";
+    for (let i = 0; i < 2 && !scene; i++) {
+      if (i) { loading("Fetching the map again"); await wait(2000); }
+      else loading("Fetching the map for where you are");
+      try { scene = await fetchPlace({ ...pos, name: "Where you are" }, "Where you are"); } catch (e) { step = e.step || "tiles"; }
+    }
+    if (!scene) { loading(null); if (!current) await sample(`map:${step}`, true); return { ok: false, reason: `map:${step}` }; }
+    try { await build(scene, "here", pos); } catch { loading(null); if (!current) await sample("map:building", true); return { ok: false, reason: "map:building" }; }
+    keepHere(pos);
+    return { ok: true };
+  }
+  async function sample(reason, quiet = false) {
     loading(`Opening ${SAMPLE_NAME}`);
     const url = window.TOWN_SAMPLE || q.get("sample") || "/data/old-town.json";
     const scene = await (await fetch(url)).json();
     await build(scene, "sample");
-    showCard(reason);
+    if (!quiet) await showCard(reason); else loading(null);
   }
   async function search(text, note, button) {
     text = (text || "").trim();
@@ -176,7 +242,9 @@ export async function openTerritory({ q, base = "/art/real/", say = () => {}, ph
     } finally { state.busy = false; if (button) button.disabled = false; }
   }
 
-  window.__territory = { source: () => state.source, search: (t) => search(t, () => {}), card: () => !card.hidden };
+  window.__territory = { source: () => state.source, search: (t) => search(t, () => {}), card: () => !card.hidden,
+    /// For checks: the card's reason code and its two lines.
+    reason: () => (card.hidden ? null : { code: card.dataset.reason || "", why: why.textContent, help: help.textContent }) };
 
   // ---- where to open ----
   if (window.TOWN_SCENE) return build(window.TOWN_SCENE, "packed");
@@ -194,16 +262,16 @@ export async function openTerritory({ q, base = "/art/real/", say = () => {}, ph
     // the permission came after the wait was given up: go there, unless the visitor has moved on
     if (state.acted || state.busy || state.source !== "sample") return;
     state.busy = true;
-    try { const scene = await fetchPlace({ ...pos, name: "Where you are" }, "Where you are"); card.hidden = true; await build(scene, "here", pos); }
-    catch { loading(null); }
+    try { const r = await buildHere(pos); if (r.ok) card.hidden = true; }
     finally { state.busy = false; }
   });
   if (here.pos) {
-    try {
-      loading("Fetching the map for where you are");
-      const scene = await fetchPlace({ ...here.pos, name: "Where you are" }, "Where you are");
-      return await build(scene, "here", here.pos);
-    } catch { return sample("map"); }
+    const r = await buildHere(here.pos);
+    if (!r.ok) await showCard(r.reason);
+    return;
   }
+  // no location now: a reload in this tab opens where it last built from the location
+  const last = here.fail !== "denied" && lastHere();
+  if (last) { const r = await buildHere(last); if (r.ok) return; await showCard(r.reason); return; }
   return sample(here.fail);
 }

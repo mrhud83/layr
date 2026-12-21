@@ -18,6 +18,7 @@
 // turns the heading. If permission is refused, the API is missing or no readings come, it turns
 // itself off and says so in one line.
 import * as THREE from "three";
+import { askMotion } from "./motion.js";
 
 const EYE = 1.7;
 const D2R = Math.PI / 180;
@@ -369,8 +370,7 @@ export function attachStreet({ canvas, camera, hAt, lanes = null, boxes = () => 
     const DOE = typeof DeviceOrientationEvent !== "undefined" ? DeviceOrientationEvent : null;
     if (!DOE) { line("This device cannot follow the phone's turn here."); sync(); return false; }
     if (typeof DOE.requestPermission === "function") {
-      let r = "denied";
-      try { r = await DOE.requestPermission(); } catch { r = "denied"; }
+      const r = await askMotion();   // shared with the you-are-here marker (motion.js): asked once
       if (r !== "granted") { line("Motion was not allowed, so the view stays on drag."); sync(); return false; }
     }
     S.motion = true; dev.got = false; dev.raw = null; dev.needZero = true; streetQ.copy(camera.quaternion);

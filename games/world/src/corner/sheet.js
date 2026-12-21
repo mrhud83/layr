@@ -8,6 +8,7 @@
 //   - SKY: live (the real local time and weather, when the scene offers it) or set by hand with
 //     an hour slider cut into the metal as a milled groove inlaid with gold;
 //   - LOOK: the scene's looks as small engraved plates, when the scene offers them;
+//   - MAP: the real map laid over the ground (mapover.js), off or on, with how strongly;
 //   - PLACE: the address field (locate.js makes it and passes it in as `place`).
 // Moving round is done on the picture itself (gestures.js), so there are no view buttons.
 //
@@ -155,6 +156,7 @@ const CSS = `
 
 .cs-lk:focus-visible, .cs-seg button:focus-visible { outline: 1px solid #f0d48e; outline-offset: 1px; }
 .cs-place:empty { display: none; }
+.cs-row[hidden], .cs-rule[hidden] { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .cs-sheet, .cs-sheet.on { transform: none; }
@@ -225,6 +227,10 @@ const CLOSE = eng(`<circle cx="12" cy="12" r="10.5" class="e-cut"/>` + cut("M8 8
 const SKY = eng(`${cut("M2 19H22")}<path class="e-cut" d="M4 19A8 8 0 0 1 20 19" stroke-dasharray="0.8 2.2"/>
   <g class="cs-sun">${cut("M0 -2.8A2.8 2.8 0 1 1 0 2.8A2.8 2.8 0 1 1 0 -2.8")}</g>
   <g class="cs-cloud">${cut("M8 16.5H17.5A2.6 2.6 0 0 0 17 11.4A3.6 3.6 0 0 0 10.2 12A2.3 2.3 0 0 0 8 16.5Z")}</g>`);
+// Map roundel: a folded sheet with a road across it.
+const MAPI = eng(cut("M3.5 6.5L9 4.5L15 6.5L20.5 4.5V17.5L15 19.5L9 17.5L3.5 19.5Z") + cut("M9 4.5V17.5M15 6.5V19.5") + `<path class="e-cut" d="M5 15C9 13 12 11.5 19 9" stroke-dasharray="1.2 1.6"/>`);
+const FAINT = eng(cut("M12 5A7 7 0 1 1 12 19A7 7 0 1 1 12 5"));
+const FULL = eng(cut("M12 5A7 7 0 1 1 12 19A7 7 0 1 1 12 5") + `<path d="M12 7.5A4.5 4.5 0 1 1 12 16.5A4.5 4.5 0 1 1 12 7.5Z" fill="currentColor" stroke="#030405" stroke-width="0.6"/>`);
 const LOW = eng(cut("M3 15H21") + cut("M7 15A5 5 0 0 1 17 15"));
 const HIGH = eng(cut("M12 8.5A3.5 3.5 0 1 1 12 15.5A3.5 3.5 0 1 1 12 8.5") + cut("M12 3V5M12 19V21M3 12H5M19 12H21M5.6 5.6L7 7M17 17L18.4 18.4M5.6 18.4L7 17M17 7L18.4 5.6"));
 
@@ -255,7 +261,7 @@ const weatherWord = (w = {}) => {
   }
 };
 
-export function makeSheet({ onSun, sun = 22, place = null }) {
+export function makeSheet({ onSun, sun = 22, place = null, map = null }) {
   addStyles();
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const api = () => (typeof window !== "undefined" ? window.__corner : null);
@@ -356,12 +362,44 @@ export function makeSheet({ onSun, sun = 22, place = null }) {
     }));
   };
 
+  // ---- the real map over the ground (mapover.js), when the scene offers it: off/on and how strong ----
+  const mapRow = el("div", "cs-row"), mapRule = rule();
+  let refreshMap = () => {};
+  if (map) {
+    const mh = el("div", "cs-rowhead"), mr = el("div", "cs-roundel"), mt = el("div", "cs-txt"), mv = el("div", "cs-val");
+    mr.append(svg(MAPI)); mt.append(el("span", "cs-name", "Map"), mv);
+    const mseg = el("div", "cs-seg"), mOff = el("button", "", "Off"), mOn = el("button", "", "On");
+    mOff.setAttribute("aria-label", "Real map off"); mOn.setAttribute("aria-label", "Lay the real map over the ground");
+    mseg.append(mOff, mOn); mh.append(mr, mt, mseg);
+    const mtrack = el("div", "cs-track"), mslide = el("div", "cs-slide"), mgroove = el("div", "cs-groove"); mgroove.append(el("div", "cs-fill"));
+    const mop = el("input", "cs-range"); Object.assign(mop, { type: "range", min: 15, max: 100, step: 5, value: 70 });
+    mop.setAttribute("aria-label", "How strongly the map shows");
+    mslide.append(mgroove, mop);
+    const f0 = svg(FAINT), f1 = svg(FULL); f0.classList.add("cs-end"); f1.classList.add("cs-end");
+    mtrack.append(f0, mslide, f1);
+    mapRow.append(mh, mtrack);
+    refreshMap = () => {
+      const st = map.get();
+      mOn.classList.toggle("on", st.on); mOff.classList.toggle("on", !st.on);
+      mOn.setAttribute("aria-pressed", st.on); mOff.setAttribute("aria-pressed", !st.on);
+      mtrack.hidden = !st.on;
+      if (document.activeElement !== mop) mop.value = Math.round(st.opacity * 100);
+      mslide.style.setProperty("--p", ((+mop.value - 15) / 85).toFixed(4));
+      mop.setAttribute("aria-valuetext", `${mop.value} percent`);
+      mv.replaceChildren(document.createTextNode(st.on ? "Real map " : "Hidden"), el("i", "", st.on ? `${mop.value}%` : ""));
+    };
+    mOn.addEventListener("click", () => { map.set(true); refreshMap(); });
+    mOff.addEventListener("click", () => { map.set(false); refreshMap(); });
+    mop.addEventListener("input", () => { map.set(true, +mop.value / 100); refreshMap(); });
+  }
+  mapRow.hidden = mapRule.hidden = !map;
+
   // ---- the place: the address field, when the page gives one ----
   const placeRow = el("div", "cs-row cs-place");
   if (place) placeRow.append(place);
   const placeRule = rule(); placeRule.hidden = !place;
 
-  plate.append(head, rule(), sky, lookRule, looks, placeRule, placeRow);
+  plate.append(head, rule(), sky, lookRule, looks, mapRule, mapRow, placeRule, placeRow);
   frame.append(plate, crest);
   sheet.append(frame);
   document.body.append(shade, sheet, tab);
@@ -372,7 +410,7 @@ export function makeSheet({ onSun, sun = 22, place = null }) {
     sheet.classList.toggle("on", isOpen); shade.classList.toggle("on", isOpen);
     tab.classList.toggle("off", isOpen);
     clearInterval(poll); poll = 0;
-    if (isOpen) { refreshSky(); refreshLooks(); poll = setInterval(() => { if (mode === "live") refreshSky(); }, 4000); }
+    if (isOpen) { refreshSky(); refreshLooks(); refreshMap(); poll = setInterval(() => { if (mode === "live") refreshSky(); }, 4000); }
     return isOpen;
   }
   tab.addEventListener("pointerdown", () => tab.classList.add("down"));

@@ -23,10 +23,14 @@ import { attachGestures } from "./gestures.js";
 import { attachStreet } from "./street.js";
 import { attachEdit } from "./edit.js";
 import { makeEditUI } from "./edit-ui.js";
+import { attachMarker } from "./marker.js";
+import { makeMapOverlay } from "./mapover.js";
 
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-export async function runCorner({ scene, q, base = "/art/real/", say = () => {}, phoneTier, placeField = null }) {
+// origin: the scene's true origin ({ lat, lng }, kept in memory only) for the you-are-here marker;
+// locate: "ask" (opened from the device's location), "granted" (only if already allowed), "off".
+export async function runCorner({ scene, q, base = "/art/real/", say = () => {}, phoneTier, placeField = null, origin = null, locate = "off" }) {
   let alive = true;   // false once dispose() has run (a new territory replaces this one)
   const shot = q.has("shot");
   const phone = phoneTier;
@@ -409,6 +413,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     expo += ((baseExp * (1 + 0.3 * shadeLift)) - expo) * (shot ? 1 : 0.08);
     post.finalMat.uniforms.uExposure.value = expo; post.finalMat.uniforms.uShade.value = shadeLift;
     if (edit) ui.knobs(edit.step());
+    marker.update(); mapOver.update(shot);
     post.render(three, camera, t, sunFar);
     stats = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries };
   }
@@ -431,6 +436,11 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     edit = attachEdit({ world, three, camera, canvas, renderer, scene, U, shot, street, view: () => now, onState: (st) => ui && ui.update(st) });
     ui = makeEditUI({ base, edit, isStreet: () => street.active() });
   } catch (e) { console.error("building is not available:", e); edit = null; }
+
+  // where the visitor is (marker.js) and the real map over the ground (mapover.js)
+  const marker = attachMarker({ three, camera, hAt, R, bound: R * 0.8, origin, mode: shot || window.TOWN_OFFLINE ? "off" : locate, street, want, U, buttons: !shot,
+    open: (x, y) => !world.parts.onHouse(x, y, 1.5), lane: (x, y) => world.parts.onRoad(x, y, 0) });
+  const mapOver = makeMapOverlay({ three, scene, ground: world.parts.ground.mesh, S: Math.min(world.parts.groundR, R + 40), renderer, phone });
 
   let lastTick = performance.now();
   function tick() {
@@ -471,6 +481,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     place: placeField,
     onSun: (el) => { goManual(); sunEl = el; setSun(el); fitShadow(true); if (shot) draw(); },
     sun: sunEl,
+    map: { get: () => mapOver.state(), set: (on, op) => { mapOver.set(on, op); if (shot) draw(); } },
   });
 
   fitShadow(true);
@@ -531,6 +542,10 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     applyEdits: (l) => { const n = edit ? edit.applyEdits(l) : 0; draw(); return n; },
     edit: edit && Object.assign(Object.create(edit), { open: (on) => ui.open(on), knobsNow: () => { ui.knobs(edit.step()); return true; } }),
     looks: () => LOOKS.map((l) => ({ ...l })),
+    /// You are here (marker.js): state() in metres from the origin, find() flies the view there.
+    you: { state: () => marker.state(), find: () => marker.findMe(), mode: (m) => marker.mode(m) },
+    /// The real map over the ground (mapover.js): map() reads, map(on, opacity 0..1) sets.
+    map(on, op) { if (on === undefined && op === undefined) return mapOver.state(); const r = mapOver.set(on, op); if (shot) draw(); return r; },
     look(id) {
       if (id === undefined) return look;
       if (!lookIds.includes(id)) return false;
@@ -547,7 +562,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   function dispose() {
     alive = false;
     removeEventListener("resize", size);
-    nav.detach(); street.detach(); sheet.destroy(); if (edit) { edit.detach(); ui.destroy(); }
+    nav.detach(); street.detach(); sheet.destroy(); marker.detach(); mapOver.dispose(); if (edit) { edit.detach(); ui.destroy(); }
     try { renderer.dispose(); renderer.forceContextLoss(); } catch { /* already gone */ }
     canvas.replaceWith(canvas.cloneNode(false));
     window.__corner = null; window.__town = null;
