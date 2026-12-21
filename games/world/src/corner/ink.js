@@ -22,7 +22,6 @@
 // picture (full, RGBA8), two washes (half, RGBA8), the finished frame (full, RGBA8). Phone tier:
 // one wash at 1/16 the pixels, ink 8 depth + 3 = ~11 reads, strokes of priority 2-3 only.
 import * as THREE from "three";
-import { featureStrokes, strokeMesh } from "./inklines.js";
 
 const FULL = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -219,7 +218,6 @@ export class Ink {
     this.post = post; this.phone = phone; this.k = 0; this.on = false;
     this.src = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false });   // the finished frame
     this.linesRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false });
-    this.strokes = null; this.strokeScene = new THREE.Scene();
     this.wash = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
     this.wash0 = this.wash.clone();   // the first of the two wash passes
     const shared = { tDepth: post.common.tDepth, uProj: post.common.uProj, uProjInv: post.common.uProjInv, uViewInv: post.air.uViewInv, uCamPos: post.air.uCamPos };
@@ -231,23 +229,9 @@ export class Ink {
   }
   /// Strength: 0 off, ~0.6 a light hand, 1 the medium look, ~1.4 heavy.
   set(k) { this.k = Math.max(0, +k || 0); this.on = this.k > 0.001; this.inkMat.uniforms.uK.value = this.k; this.washMat.uniforms.uR.value = 1.4 + 1.0 * Math.min(this.k, 1.4); }
-  /// Authored strokes from the house meshes (inklines.js); null meshes takes them away.
-  setStrokes(meshes, extra = null) {
-    if (this.strokes) { this.strokeScene.remove(this.strokes.mesh); this.strokes.mesh.children.forEach((m) => m.geometry.dispose()); this.strokes = null; }
-    this.inkMat.uniforms.uAuth.value = 0;
-    if (!meshes || !meshes.length) return null;
-    const t0 = performance.now(), f = featureStrokes(meshes);
-    if (extra) { f.strokes.push(...extra); f.counts.ground = extra.length; }
-    if (this.phone) f.strokes = f.strokes.filter((st) => st.p >= 2);   // phones: mass lines and members only
-    const u = this.inkMat.uniforms;
-    this.strokes = strokeMesh(f.strokes, { uStyleN: u.uStyleN, uStyleF: u.uStyleF, uResid: u.uResid, tDepth: u.tDepth, uProj: u.uProj, uRes: u.uRes, uScale: u.uScale, uSunW: u.uSunW, uCamPos: u.uCamPos });
-    this.strokeScene.add(this.strokes.mesh); u.uAuth.value = 1;
-    return { ...f.counts, tris: this.strokes.tris, cells: this.strokes.cells, ms: Math.round(performance.now() - t0) };
-  }
-  /// Turn the authored strokes on or off without building them again.
-  useStrokes(on) { this.inkMat.uniforms.uAuth.value = on && this.strokes ? 1 : 0; return { on: !!this.inkMat.uniforms.uAuth.value }; }
+  /// (The authored strokes are drawn in the scene now: inklines.js, InkLines.)
   setSize(w, h) {
-    this.linesRT.setSize(w, h); this.src.setSize(w, h);
+    this.src.setSize(w, h);   // (linesRT stays a 4 px stand-in: uAuth is 0)
     const sh = this.phone ? 2 : 1;
     this.wash.setSize(Math.max(1, w >> sh), Math.max(1, h >> sh)); this.wash0.setSize(Math.max(1, w >> sh), Math.max(1, h >> sh)); this.washPx = [1 / Math.max(1, w >> sh), 1 / Math.max(1, h >> sh)];
     this.washMat.uniforms.uSrcPx.value.set(1 / w, 1 / h); this.srcPx = [1 / w, 1 / h];
@@ -257,12 +241,6 @@ export class Ink {
   }
   render(src, focus, camera) {
     const p = this.post;
-    if (this.strokes && camera && this.inkMat.uniforms.uAuth.value > 0.5) {
-      this.strokes.material.uniforms.uNear.value = camera.near * 1.05;
-      this.strokeTris = this.strokes.update(camera, this.inkMat.uniforms.uStyleN.value, this.inkMat.uniforms.uStyleF.value * 1.2);
-      p.r.setRenderTarget(this.linesRT); p.r.setClearColor(0x000000, 0); p.r.clear(true, false, false);
-      p.r.render(this.strokeScene, camera);
-    }
     // the wash in two passes (texture noise goes, shapes stay); phones one
     const wu = this.washMat.uniforms;
     if (this.phone) { wu.tIn.value = src; p.pass(this.washMat, this.wash); }

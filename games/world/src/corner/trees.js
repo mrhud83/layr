@@ -1,459 +1,436 @@
-// Scanned trees for the street corner. Each kind is a real tree (Poly Haven, CC0) kept leaf by
-// leaf: its trunk and limbs simplified to a few thousand triangles and wrapped in a tiling bark
-// photograph, every kept leaf a quad standing where the real leaf stands, showing a leaf picture
-// (tools/real/pack-scan-tree.mjs). Every tree of a kind is one instance.
+// Painted trees, after the way a feature-animation background painter draws them: a crown is a
+// cluster of distinct soft masses (5-12 clumps by kind and size), each a lumpy rounded volume
+// painted warm and light on top, cool and dark underneath, with a soft terminator, a little light
+// through the rim and a few dabs of leaf clusters fixed to the tree; the trunk and limbs run up
+// between and under the clumps. Nothing is scanned: every tree is generated here.
 //
-// Distance: the leaves are kept in a random order, and as a tree gets further away the shader
-// lets the last of them shrink away while the rest grow to keep the crown's cover, smoothly with
-// distance, so nothing pops. Five draws hold the first 1, 2/5, 1/5, 1/10 and 1/24 of the leaves; a
-// tree moves to the next one exactly where the leaves it leaves out have shrunk to nothing, so the
-// switch is invisible. The wood goes from fine to coarse over short dithered bands at the 1/5 and
-// 1/24 switches.
-// Only beyond about 120 m does a tree hand over (over a 20 m band) to an impostor: the tree
-// photographed from 64 directions over the upper half sphere, colour, bent normal, inner shade and
-// depth per pixel, the three nearest pictures reprojected along the eye ray by their depth and
-// blended by barycentric weight, lit at run time by the same sun and the same leaf lighting as
-// the mesh, edges anti-aliased by alpha to coverage.
-// Leaves are lit with a bent normal and the light reaching in, both baked from the whole crown,
-// so a crown shades as one lumpy volume: lit and warm on its sun side, dark deep inside.
+// The ink: each clump and limb carries an inverted shell drawn in the same draw (its triangles
+// turned inside out, pushed out across the screen by a line's width in the vertex shader), so the
+// line is the clump's silhouette as seen from where the eye is now: it moves round the clump as
+// the eye orbits, marks where one clump passes in front of another and the outer contour of the
+// crown, and nowhere else. Its width is set per vertex from noise fixed to the tree (broken,
+// scalloped), heavier on the side away from the sun and lost where the sun falls full, heavier on
+// the crown's outer contour than where clumps overlap, thinner with distance and gone far off.
+// Fine twigs are pen lines (camera-facing ribbons, same draw), seen when the crown is thin or bare.
+//
+// Seasons (season.js): from the date (?date=YYYY-MM-DD to preview). Deciduous kinds are bare in
+// winter (trunk, limbs and twigs drawn), bud pale and small in spring, full in summer and turn
+// in autumn; the evergreens (holly, magnolia, pine, box) keep their masses.
+//
+// Kinds for Alexandria: oak (broad, irregular clumps with gaps), maple (rounded dome), tulip
+// poplar (tall oval), sycamore (open, pale mottled limbs), holly (dense dark cone), magnolia
+// (dense dark dome), pine (layered flat masses), box (low bush). Each kind is one geometry per
+// detail level (near, middle, far), instanced: up to 3 draws a kind in view; every tree turned,
+// sized and tinted its own way.
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { seasonAt, parseDate } from "./season.js";
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
-
-/// The kinds, their real heights (metres, as baked) and what they are used for.
-export const KINDS = {
-  olive: { h: 4.98, use: "garden", tint: [0.8, 0.98, 0.66], scan: "orchard" },   // gnarled old orchard tree, leaves pushed from grey-green to an apple's green
-  birch: { h: 4.53, use: "broadleaf", tint: [0.92, 1.0, 0.82], scan: "young" },    // young broadleaf
-  // the big village shade trees: one scanned tree kept leaf by leaf (tools/real/pack-scan-tree.mjs),
-  // its crown pulled in to a rounder habit and dressed in broad-leaf sprays; each tree turned,
-  // sized and tinted its own way
-  broad: { h: 19.3, use: "shade", tint: [0.86, 0.92, 0.7], scan: "shade", xz: 0.78 },
-  broad2: { as: "broad" },
-};
-const kindOf = (k) => KINDS[k]?.as || k;
-
-// the share of a tree's leaves each leaf draw holds (the leaves are in random order; the steps are
-// close so no draw holds much more than the leaves still alive in it)
-const LEAF_LEVELS = [1, 0.4, 0.2, 0.1, 1 / 24];
-
-// (leaf pictures as glTF has them, v down from the top: the leaf rectangles are in those terms)
-function loadTex(url, srgb = true, flipY = true) {
-  return new Promise((ok, no) => new THREE.TextureLoader().load(url, (t) => {
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    t.flipY = flipY;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; ok(t);
-  }, undefined, no));
+function rng(seed) { let a = (seed * 2654435761) >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function vn3(x, y, z) {
+  const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz;
+  const h = (a, b, c) => hash(a * 157.31 + b * 113.17 + c * 71.93);
+  const s = (t) => t * t * (3 - 2 * t), u = s(fx), v = s(fy), w = s(fz);
+  const l = (a, b, t) => a + (b - a) * t;
+  return l(l(l(h(ix, iy, iz), h(ix + 1, iy, iz), u), l(h(ix, iy + 1, iz), h(ix + 1, iy + 1, iz), u), v),
+    l(l(h(ix, iy, iz + 1), h(ix + 1, iy, iz + 1), u), l(h(ix, iy + 1, iz + 1), h(ix + 1, iy + 1, iz + 1), u), v), w);
 }
 
-export async function loadTrees(base, names = Object.keys(KINDS)) {
-  const loader = new GLTFLoader(), out = {};
-  names = [...new Set(names.map(kindOf))].filter((n) => KINDS[n]?.scan);
-  await Promise.all(names.map(async (n) => {
-    const f = KINDS[n].scan;
-    const [gltf, crown, fr, leaf, leafN, bark, barkN] = await Promise.all([
-      loader.loadAsync(`${base}${f}-wood.glb`), fetch(`${base}${f}-crown.json`).then((r) => r.json()), fetch(`${base}${f}-fronds.bin`).then((r) => r.arrayBuffer()),
-      loadTex(`${base}${f}-leaf.webp`, true, false), loadTex(`${base}${f}-leaf-n.webp`, false, false),
-      loadTex(`${base}shade-bark.webp`), loadTex(`${base}shade-bark-n.webp`, false),   // one bark for all kinds
-    ]);
-    // wood: "trunk"/"branch" near, "...1" middle distance, "...2" far
-    const wood = [[], [], []];
-    gltf.scene.updateMatrixWorld(true);
-    gltf.scene.traverse((o) => {
-      if (!o.isMesh) return;
-      o.geometry = o.geometry.clone().applyMatrix4(o.matrixWorld);
-      const m = /([12])$/.exec(o.name) || /([12])$/.exec(o.parent?.name || "");
-      wood[m ? +m[1] : 0].push(o.geometry);
-    });
-    if (!wood[1].length) wood[1] = wood[0];
-    if (!wood[2].length) wood[2] = wood[1];
-    const all = frondGeometry(fr);
-    const leaves = LEAF_LEVELS.map((s) => (s === 1 ? all : viewOf(all, Math.max(1, Math.round(all.userData.n * s)))));
-    out[n] = { wood, leaves, crown, scan: true, tex: { leaf, leafN, bark, barkN } };
-  }));
-  for (const k of Object.keys(KINDS)) if (KINDS[k].as && out[KINDS[k].as]) out[k] = out[KINDS[k].as];
+/// The kinds (a tree of height 1: the instance scales it). rx/ry the crown's half breadth and
+/// half height round cy; n clumps of radius r; squash flattens them; gap keeps them apart (sky
+/// and limbs between); cone narrows the crown upward; colours are albedos (lit, shade, autumn).
+export const SPECIES = {
+  oak: { ever: 0, trunk: 0.28, rx: 0.38, ry: 0.27, cy: 0.63, n: [10, 11], r: [0.11, 0.16], squash: 0.86, gap: 0.1, core: 1, trunkR: 0.03, lean: 0.06,
+    bark: [0.34, 0.29, 0.24], lit: [0.38, 0.43, 0.19], shade: [0.09, 0.15, 0.16], aut: [0.46, 0.25, 0.07] },
+  maple: { ever: 0, trunk: 0.26, rx: 0.38, ry: 0.32, cy: 0.62, n: [9, 11], r: [0.12, 0.17], squash: 0.86, gap: 0.12, core: 1, trunkR: 0.026, lean: 0.03,
+    bark: [0.37, 0.33, 0.28], lit: [0.4, 0.45, 0.2], shade: [0.09, 0.16, 0.16], aut: [0.68, 0.17, 0.05] },
+  poplar: { ever: 0, trunk: 0.32, rx: 0.19, ry: 0.36, cy: 0.64, n: [7, 9], r: [0.09, 0.13], squash: 0.92, gap: 0.1, core: 1, leader: 1, trunkR: 0.022, lean: 0.02,
+    bark: [0.41, 0.38, 0.32], lit: [0.42, 0.47, 0.21], shade: [0.1, 0.17, 0.16], aut: [0.74, 0.56, 0.1] },
+  sycamore: { ever: 0, trunk: 0.36, rx: 0.44, ry: 0.27, cy: 0.66, n: [8, 10], r: [0.08, 0.13], squash: 0.84, gap: 0.3, pale: 1, trunkR: 0.026, lean: 0.07,
+    bark: [0.66, 0.63, 0.55], lit: [0.43, 0.46, 0.22], shade: [0.11, 0.17, 0.17], aut: [0.58, 0.42, 0.14] },
+  holly: { ever: 1, trunk: 0.07, rx: 0.27, ry: 0.45, cy: 0.5, cone: 0.75, n: [8, 10], r: [0.1, 0.14], squash: 0.95, gap: 0.02, core: 2, leader: 1, trunkR: 0.02, lean: 0.01,
+    bark: [0.42, 0.4, 0.36], lit: [0.24, 0.3, 0.14], shade: [0.05, 0.1, 0.11] },
+  magnolia: { ever: 1, trunk: 0.14, rx: 0.36, ry: 0.37, cy: 0.55, cone: 0.35, n: [8, 10], r: [0.12, 0.17], squash: 0.9, gap: 0.06, core: 1, leader: 1, trunkR: 0.022, lean: 0.02,
+    bark: [0.45, 0.42, 0.38], lit: [0.28, 0.34, 0.16], shade: [0.06, 0.11, 0.11] },
+  pine: { ever: 1, trunk: 0.42, layered: [5, 7], rx: 0.3, ry: 0.3, cy: 0.7, r: [0.11, 0.16], squash: 0.42, leader: 1, trunkR: 0.022, lean: 0.03,
+    bark: [0.44, 0.29, 0.19], lit: [0.3, 0.35, 0.17], shade: [0.06, 0.11, 0.12] },
+  box: { ever: 1, bush: 1, trunk: 0, rx: 0.42, ry: 0.32, cy: 0.42, n: [4, 6], r: [0.24, 0.33], squash: 0.82, gap: 0, core: 1, trunkR: 0,
+    bark: [0.3, 0.28, 0.25], lit: [0.3, 0.37, 0.16], shade: [0.06, 0.12, 0.11] },
+};
+const NAMES = Object.keys(SPECIES);
+// (the colours above are as a painter mixes them, display values: the shader wants linear albedo)
+const lin = (c) => new THREE.Vector3(...c.map((x) => Math.pow(x, 2.2)));
+
+/// The map's tree kinds (world.js, edit.js) -> painted kinds, chosen per tree. Kept for callers.
+export const KINDS = { olive: { h: 5 }, birch: { h: 4.5 }, broad: { h: 19 }, broad2: { h: 19 } };
+function speciesOf(t) {
+  if (SPECIES[t.kind]) return t.kind;
+  const h = hash(t.x * 0.71 + t.y * 1.37 + 0.5);
+  if (t.h < 3.2) return "box";
+  if (t.kind === "broad") return h < 0.34 ? "oak" : h < 0.58 ? "maple" : h < 0.74 ? "poplar" : h < 0.9 ? "sycamore" : "magnolia";
+  if (t.kind === "broad2") return h < 0.34 ? "holly" : h < 0.6 ? "oak" : h < 0.8 ? "pine" : "magnolia";
+  if (t.kind === "olive") return h < 0.4 ? "maple" : h < 0.7 ? "magnolia" : "holly";
+  return h < 0.4 ? "poplar" : h < 0.8 ? "maple" : "sycamore";   // young broadleaves
+}
+
+// ---- generating a kind ----
+function clumpsOf(sp, R) {
+  const out = [];
+  const top = (c) => c.y + c.r * sp.squash;
+  if (sp.layered) {
+    const n = sp.layered[0] + Math.floor(R() * (sp.layered[1] - sp.layered[0] + 1));
+    for (let i = 0; i < n; i++) {
+      const f = i / (n - 1), y = sp.cy - sp.ry + f * sp.ry * 2 * 0.92, rad = sp.rx * (1 - 0.7 * f) + 0.04;
+      const k = f > 0.8 || out.length >= 10 ? 1 : 1 + (R() < 0.6 ? 1 : 0);
+      for (let j = 0; j < k; j++) {
+        const a = R() * 6.283, off = k > 1 ? rad * (0.25 + 0.2 * R()) : rad * 0.12 * R();
+        out.push({ x: Math.cos(a) * off, y: y + (R() - 0.5) * 0.03, z: Math.sin(a) * off, r: rad * (k > 1 ? 0.72 : 0.85) * (0.9 + 0.2 * R()), sq: sp.squash * (0.85 + 0.3 * R()) });
+      }
+    }
+    return out;
+  }
+  const want = Math.min(12 - (sp.core || 0), sp.n[0] + Math.floor(R() * (sp.n[1] - sp.n[0] + 1)));
+  for (let k = 0; k < (sp.core || 0); k++) out.push({ x: (R() - 0.5) * 0.05, y: sp.cy + (k ? sp.ry * 0.35 : -sp.ry * 0.05), z: (R() - 0.5) * 0.05, r: sp.r[1] * (k ? 0.95 : 1.15), sq: sp.squash });
+  for (let tries = 0; tries < 900 && out.length < want + (sp.core || 0); tries++) {
+    let dx = R() * 2 - 1, dy = R() * 2 - 1, dz = R() * 2 - 1; const l = Math.hypot(dx, dy, dz); if (l > 1 || l < 0.1) continue;
+    dx /= l; dy /= l; dz /= l;
+    if (dy < -0.55 && R() < 0.7) continue;   // few clumps hang low under the crown
+    const f = 0.3 + 0.66 * Math.sqrt(R()), cone = 1 - (sp.cone || 0) * (dy * 0.5 + 0.5);
+    const c = { x: dx * sp.rx * f * cone, y: sp.cy + dy * sp.ry * f, z: dz * sp.rx * f * cone, r: sp.r[0] + (sp.r[1] - sp.r[0]) * R() * (0.7 + 0.3 * cone), sq: sp.squash * (0.9 + 0.2 * R()) };
+    if (top(c) > 0.99) c.y = 0.99 - c.r * c.sq;
+    if (c.y - c.r * c.sq < sp.trunk * 0.92) continue;
+    if (out.some((o) => Math.hypot(o.x - c.x, (o.y - c.y) * 1.2, o.z - c.z) < (o.r + c.r) * (0.62 + sp.gap * 0.7))) continue;
+    out.push(c);
+  }
   return out;
 }
 
-/// The scanned tree's leaves as quads, each where its real leaf is (see pack-scan-tree.mjs):
-/// position is the leaf's centre, aOff the corner's offset from it (scaled in the shader), colour
-/// (baked light reaching in, sway, phase, rank in the random order).
-function frondGeometry(buf, grow = 2.0) {
-  const dv = new DataView(buf), n = buf.byteLength / 32;
-  const P = new Float32Array(n * 12), O = new Float32Array(n * 12), N = new Float32Array(n * 12), T = new Float32Array(n * 16), UV = new Float32Array(n * 8), C = new Float32Array(n * 16), I = new Uint32Array(n * 6);
-  for (let f = 0; f < n; f++) {
-    const o = f * 32, g = (k) => dv.getInt16(o + k * 2, true);
-    const c = [g(0) / 2048, g(1) / 2048, g(2) / 2048], u = [g(3) / 8192 * grow, g(4) / 8192 * grow, g(5) / 8192 * grow], v = [g(6) / 8192 * grow, g(7) / 8192 * grow, g(8) / 8192 * grow];
-    const r = [dv.getUint16(o + 18, true), dv.getUint16(o + 20, true), dv.getUint16(o + 22, true), dv.getUint16(o + 24, true)].map((x) => x / 65535);
-    const shade = dv.getUint8(o + 26) / 255, sway = dv.getUint8(o + 27) / 255, bn = [dv.getInt8(o + 28) / 127, dv.getInt8(o + 29) / 127, dv.getInt8(o + 30) / 127];
-    const ul = Math.hypot(...u) || 1, ph = hash(f * 0.37);
-    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([i, j], q) => {
-      const w = f * 4 + q;
-      for (let k = 0; k < 3; k++) { P[w * 3 + k] = c[k]; O[w * 3 + k] = u[k] * i + v[k] * j; N[w * 3 + k] = bn[k]; T[w * 4 + k] = u[k] / ul; }
-      T[w * 4 + 3] = 1; UV[w * 2] = i < 0 ? r[0] : r[2]; UV[w * 2 + 1] = j < 0 ? r[1] : r[3];
-      C[w * 4] = shade; C[w * 4 + 1] = sway; C[w * 4 + 2] = ph; C[w * 4 + 3] = (f + 0.5) / n;
-    });
-    I.set([f * 4, f * 4 + 1, f * 4 + 2, f * 4, f * 4 + 2, f * 4 + 3], f * 6);
+// a lumpy rounded mass: an icosphere pushed by noise (big lumps and a scalloped edge), the
+// underside a little flatter, squashed and stretched its own way
+const unitSphere = new Map();
+function blob(c, detail, seed) {
+  if (!unitSphere.has(detail)) { const u = new THREE.IcosahedronGeometry(1, detail); u.deleteAttribute("normal"); u.deleteAttribute("uv"); unitSphere.set(detail, mergeVertices(u)); }
+  const g = unitSphere.get(detail).clone();
+  const P = g.attributes.position, sx = 0.9 + 0.25 * hash(seed * 3.1), sz = 0.9 + 0.25 * hash(seed * 5.3);
+  for (let i = 0; i < P.count; i++) {
+    let x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+    // big lumps, then a scalloped edge of smaller leaf masses
+    const f = 1 + 0.36 * (vn3(x * 1.4 + seed * 7.1, y * 1.4 + seed, z * 1.4) - 0.5) + 0.2 * (vn3(x * 3.3 + seed, y * 3.3 + 3.3, z * 3.3 - seed) - 0.5);
+    x *= f * sx; z *= f * sz; y *= f * (y < 0 ? 0.72 : 1) * c.sq;
+    P.setXYZ(i, c.x + x * c.r, c.y + y * c.r, c.z + z * c.r);
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(P, 3)); geo.setAttribute("aOff", new THREE.BufferAttribute(O, 3)); geo.setAttribute("normal", new THREE.BufferAttribute(N, 3));
-  geo.setAttribute("tangent", new THREE.BufferAttribute(T, 4)); geo.setAttribute("uv", new THREE.BufferAttribute(UV, 2));
-  geo.setAttribute("color", new THREE.BufferAttribute(C, 4)); geo.setIndex(new THREE.BufferAttribute(I, 1));
-  geo.boundingSphere = new THREE.Sphere(); geo.boundingBox = new THREE.Box3();
-  for (let i = 0; i < n * 4; i++) { const p = new THREE.Vector3(P[i * 3] + O[i * 3], P[i * 3 + 1] + O[i * 3 + 1], P[i * 3 + 2] + O[i * 3 + 2]); geo.boundingBox.expandByPoint(p); }
-  geo.boundingBox.getBoundingSphere(geo.boundingSphere);
-  geo.userData.n = n;
-  return geo;
-}
-/// The first `count` leaves of a leaf geometry, sharing its buffers.
-function viewOf(geo, count) {
-  const g = new THREE.BufferGeometry();
-  for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, a);
-  g.setIndex(geo.index); g.setDrawRange(0, count * 6);
-  g.boundingSphere = geo.boundingSphere; g.boundingBox = geo.boundingBox; g.userData.n = count;
+  g.computeVertexNormals();
   return g;
 }
 
-// The hand-overs: a dither that grows across a distance band, the outgoing level losing exactly
-// the pixels the incoming one gains. Worked out from the eye (uEye), also in the shadow pass, so
-// near and far shadows hand over the same way. Each part has a band it fades in over (uFade.xy)
-// and one it fades out over (uFade.zw), in units of the size factor k = h / 8 + 0.3, or in metres
-// where uAbs is 1; a pixel is kept while dz < tIn and dz >= tOut.
-const FADE_GLSL = `uniform vec3 uEye; uniform vec4 uFade; uniform vec4 uAbs; uniform float uKindH; varying vec2 vFadeT;`;
-const fadeVertex = (im) => `mat4 FM = modelMatrix * ${im}; vec3 fc = (FM * vec4(0.0, uKindH * 0.5, 0.0, 1.0)).xyz;
-    float fk = length(FM[1].xyz) * uKindH / 8.0 + 0.3, fd = distance(fc, uEye);
-    { vec4 fth = uFade * mix(vec4(fk), vec4(1.0), uAbs);
-      vFadeT = vec2(uFade.y > 0.0 ? smoothstep(fth.x, fth.y, fd) : 1.0, uFade.w > 0.0 ? smoothstep(fth.z, fth.w, fd) : 0.0); }`;
-// (a dither, not alpha: the light and haze passes read the depth, which partial coverage would leave out)
-// Leaves hand over whole leaf by whole leaf (each leaf its own random threshold), which reads as
-// the crown quietly changing, not as a screen pattern; wood and impostors by a pixel dither.
-const fadeFrag = (leaf = false) => `{ float dz = ${leaf ? "vLeafH" : "fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))))"};
-    if (dz >= vFadeT.x || dz < vFadeT.y) discard; }`;
+function bezier(a, m, b, n) { const out = []; for (let i = 0; i <= n; i++) { const t = i / n, u = 1 - t; out.push([u * u * a[0] + 2 * u * t * m[0] + t * t * b[0], u * u * a[1] + 2 * u * t * m[1] + t * t * b[1], u * u * a[2] + 2 * u * t * m[2] + t * t * b[2]]); } return out; }
 
-// The leaf lighting, the same for the leaves and for the impostor (sh: the light reaching in).
-const LEAF_LIGHT = `
-        // the light reaching in: dark and a little blue-green deep in the crown and under it
-        reflectedLight.indirectDiffuse *= mix(0.1, 1.15, sh) * mix(vec3(0.78, 0.92, 0.88), vec3(1.0), sh);
-        reflectedLight.directDiffuse *= mix(0.35, 1.0, smoothstep(0.0, 0.6, sh));
-        reflectedLight.indirectSpecular *= sh * 0.4;
-        // light through the leaves when looking toward the sun, and a warm rim where it grazes
-        { vec3 V = normalize(vViewPosition);
-          float through = pow(clamp(dot(V, uSunV) * 0.5 + 0.5, 0.0, 1.0), 5.0);
-          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.86, 0.45) * uSunCol * through * (0.15 + 0.5 * sh) * 0.35;
-          float rim = pow(1.0 - abs(dot(normal, V)), 2.0) * max(dot(normal, uSunV), 0.0);
-          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.78, 0.42) * uSunCol * rim * sh * 0.35; }`;
-// the leaf colour: the kind's tint, a little less saturated, each tree its own hue
-const LEAF_HUE = `diffuseColor.rgb *= mix(vec3(0.78, 0.9, 0.66), vec3(0.98, 0.96, 0.7), vHue);`;
-
-/// Leaf material for the scanned leaves: real leaf pictures cut by their coverage (alpha to
-/// coverage, and coverage held up in the small mip levels so the crown does not thin out with
-/// distance), lit with the baked bent normal (the crown shades as one lumpy volume, its leaves'
-/// own surface on top), the baked light-reaching-in (dark deep inside), and light through the
-/// leaves toward the sun with a warm rim. With distance the last leaves in the random order
-/// shrink away and the rest grow (uKeep: full-cover distance in k, least share, falloff power).
-function frondMaterial(t, U, F, tint = [1, 1, 1], depth = false) {
-  const m = depth ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t.leaf, alphaTest: 0.5, side: THREE.DoubleSide })
-    : new THREE.MeshStandardMaterial({ map: t.leaf, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.68, metalness: 0 });
-  if (!depth) m.alphaToCoverage = true;
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, U, F, { tLeafN: { value: t.leafN }, uTint: { value: new THREE.Vector3(...tint) } });
-    s.vertexShader = s.vertexShader
-      .replace("#include <common>", `#include <common>
-        attribute vec4 color; attribute vec4 tangent; attribute vec3 aOff; uniform float uTime, uWind; uniform vec3 uKeep; ${FADE_GLSL}
-        varying float vShade; varying vec3 vT; varying vec3 vB; varying float vHue; varying float vLeafH;`)
-      .replace("#include <begin_vertex>", `${fadeVertex("instanceMatrix")}
-        float kt = max(pow(uKeep.x * fk / max(fd, 0.01), uKeep.z), uKeep.y);
-        float live = 1.0 - smoothstep(kt * 0.8, kt, color.a);
-        vec3 transformed = position + aOff * (inversesqrt(min(kt * 0.9, 1.0)) * live);
-        float ph = color.b * 6.2832 + instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.23;
-        transformed += vec3(sin(uTime * 0.9 + ph), 0.3 * sin(uTime * 1.7 + ph), cos(uTime * 0.8 + ph)) * (0.035 * color.g * uWind);
-        vShade = color.r; vLeafH = color.b; vHue = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
-        vT = normalize(normalMatrix * mat3(instanceMatrix) * tangent.xyz); vB = normalize(normalMatrix * mat3(instanceMatrix) * cross(normal, tangent.xyz));`);
-    s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", `#include <common>
-        uniform sampler2D tLeafN; uniform vec3 uSunV, uSunCol, uTint; ${FADE_GLSL}
-        varying float vShade; varying vec3 vT; varying vec3 vB; varying float vHue; varying float vLeafH;`)
-      .replace("#include <alphatest_fragment>", `${fadeFrag(true)}
-        // coverage kept up as the picture gets small, so far crowns stay full instead of going to lace
-        { vec2 ts = vMapUv * 1024.0; float lod = 0.5 * log2(max(dot(dFdx(ts), dFdx(ts)), dot(dFdy(ts), dFdy(ts))));
-          diffuseColor.a = clamp(diffuseColor.a * (1.0 + max(lod, 0.0) * 0.32), 0.0, 1.0); }
-        #include <alphatest_fragment>`);
-    if (depth) return;
-    s.fragmentShader = s.fragmentShader
-      .replace("#include <normal_fragment_begin>", `
-        vec3 ln = texture2D(tLeafN, vMapUv).xyz * 2.0 - 1.0;
-        vec3 normal = normalize(normalize(vNormal) + (vT * ln.x + vB * ln.y) * 0.4);
-        vec3 nonPerturbedNormal = normal;`)
-      .replace("#include <normal_fragment_maps>", "")
-      .replace("#include <map_fragment>", `#include <map_fragment>
-        diffuseColor.rgb *= uTint;
-        { float lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)); diffuseColor.rgb = mix(vec3(lum), diffuseColor.rgb, 0.85); }
-        ${LEAF_HUE}`)
-      .replace("#include <aomap_fragment>", `float sh = vShade; ${LEAF_LIGHT}`);
-  };
-  m.customProgramCacheKey = () => (depth ? "frond2-d" : "frond2") + tint.join(",");
-  return m;
-}
-
-/// Bark of the scanned tree: a tiling bark photograph wrapped on by projection from three
-/// sides (blended by the surface's direction, so there is no seam anywhere), its furrows in the
-/// surface directions, darker and damper toward the foot; the same hand-over dither.
-const BARK_GLSL = `
-        vec3 bw = pow(abs(normalize(vON)), vec3(4.0)); bw /= bw.x + bw.y + bw.z;
-        vec3 bp = vOP * vec3(0.8, 0.45, 0.8);   // furrows run up the stem: stretched along the height
-        vec3 bc = texture2D(tBark, bp.zy).rgb * bw.x + texture2D(tBark, bp.xz).rgb * bw.y + texture2D(tBark, bp.xy).rgb * bw.z;
-        // damp, darker, a little greener at the foot
-        bc *= mix(vec3(0.5, 0.52, 0.42), vec3(1.0), smoothstep(0.0, 2.2, vOP.y));`;
-const BARK_COL = [0.74, 0.68, 0.62];
-function scanBark(map, nmap, F, depth = false) {
-  const m = depth ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })
-    : new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, color: new THREE.Color(...BARK_COL) });
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, F, depth ? {} : { tBark: { value: map }, tBarkN: { value: nmap } });
-    s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>
-      ${FADE_GLSL} varying vec3 vOP; varying vec3 vON; varying vec3 vAx; varying vec3 vAy; varying vec3 vAz;`).replace("#include <begin_vertex>", `#include <begin_vertex>
-      vOP = position; vON = normal;
-      ${depth ? "" : "{ mat3 NM = normalMatrix * mat3(instanceMatrix); vAx = normalize(NM[0]); vAy = normalize(NM[1]); vAz = normalize(NM[2]); }"}
-      ${fadeVertex("instanceMatrix")}`);
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-      ${FADE_GLSL} varying vec3 vOP; varying vec3 vON; varying vec3 vAx; varying vec3 vAy; varying vec3 vAz; uniform sampler2D tBark, tBarkN;`)
-      .replace(depth ? "#include <clipping_planes_fragment>" : "#include <alphatest_fragment>", depth ? `${fadeFrag()}
-      #include <clipping_planes_fragment>` : `#include <alphatest_fragment>
-      ${fadeFrag()}`);
-    if (depth) return;
-    s.fragmentShader = s.fragmentShader
-      .replace("#include <map_fragment>", `${BARK_GLSL}
-        diffuseColor.rgb *= bc;`)
-      .replace("#include <normal_fragment_maps>", `
-        { vec3 tx = texture2D(tBarkN, bp.zy).xyz * 2.0 - 1.0, ty = texture2D(tBarkN, bp.xz).xyz * 2.0 - 1.0, tz = texture2D(tBarkN, bp.xy).xyz * 2.0 - 1.0;
-          vec3 sn = sign(vON);
-          vec3 pert = (vAz * tx.x * sn.x + vAy * tx.y) * bw.x + (vAx * ty.x + vAz * ty.y * sn.y) * bw.y + (vAx * tz.x * sn.z + vAy * tz.y) * bw.z;
-          normal = normalize(normal + pert * 1.3); }`);
-  };
-  m.customProgramCacheKey = () => (depth ? "sbark2-d" : "sbark2");
-  return m;
-}
-
-// ---- far trees: hemi-octahedral impostors baked from the near model at load ----
-// Each kind is photographed (orthographic) from IMP_N x IMP_N directions over the upper half
-// sphere: colour (gamma-encoded by hand in a linear picture, so its mip levels average right, then
-// premultiplied by coverage), and in a second picture at half the size the bent
-// normal (octahedral), the light reaching in and the depth along the view, also premultiplied.
-// Baked once per renderer and kind and kept (an added tree reuses it).
-const IMP_N = 8;
-const OCT_GLSL = `vec2 octEnc(vec3 n){ n /= abs(n.x) + abs(n.y) + abs(n.z); vec2 p = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0); return p * 0.5 + 0.5; }
-  vec3 octDec(vec2 e){ e = e * 2.0 - 1.0; vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y)); if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0); return normalize(n); }`;
-const hemiDecode = (u, v) => { const ex = u * 2 - 1, ey = v * 2 - 1, px = (ex + ey) / 2, pz = (ex - ey) / 2; return new THREE.Vector3(px, Math.max(0, 1 - Math.abs(px) - Math.abs(pz)), pz).normalize(); };
-const impCache = new WeakMap();
-function bakeImpostor(renderer, a, kind) {
-  let byR = impCache.get(renderer); if (!byR) impCache.set(renderer, byR = new Map());
-  if (byR.has(a)) return byR.get(a);
-  const F = KINDS[kind].h > 10 ? 288 : 160, S = IMP_N * F, SN = S / 2;
-  const opt = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true };
-  const rtA = new THREE.WebGLRenderTarget(S, S, opt), rtN = new THREE.WebGLRenderTarget(SN, SN, opt);
-  const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 10);
-  const prev = { rt: renderer.getRenderTarget(), auto: renderer.autoClear, cc: renderer.getClearColor(new THREE.Color()), ca: renderer.getClearAlpha() };
-  renderer.autoClear = false;
-  // the frame: round the crown's middle, wide enough for the whole tree from any side
-  const bb = new THREE.Box3(); for (const g of [...a.wood[0], a.leaves[0]]) { if (!g.boundingBox) g.computeBoundingBox(); bb.union(g.boundingBox); }
-  const c = bb.getCenter(new THREE.Vector3()); let R = 0;
-  const v = new THREE.Vector3();
-  for (const g of a.wood[0]) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) R = Math.max(R, v.fromBufferAttribute(p, i).distanceTo(c)); }
-  { const p = a.leaves[0].attributes.position, o = a.leaves[0].attributes.aOff; for (let i = 0; i < p.count; i++) R = Math.max(R, v.fromBufferAttribute(p, i).add(new THREE.Vector3().fromBufferAttribute(o, i)).distanceTo(c)); }
-  R *= 1.03;
-  const uD = { value: new THREE.Vector3() };
-  const mk = (mode, leaf) => new THREE.ShaderMaterial({
-    uniforms: { map: { value: a.tex.leaf }, tBark: { value: a.tex.bark }, uC: { value: c }, uR: { value: R }, uD, uTint: { value: new THREE.Vector3(...KINDS[kind].tint) } },
-    side: THREE.DoubleSide, defines: leaf ? { LEAF: 1 } : {},
-    vertexShader: `uniform vec3 uC, uD; uniform float uR; varying vec2 vUv; varying vec3 vN; varying float vShade; varying float vDepth; varying vec3 vOP; varying vec3 vON;
-      #ifdef LEAF
-      attribute vec4 color; attribute vec3 aOff;
-      #endif
-      void main(){ vec3 p = position;
-        #ifdef LEAF
-        p += aOff; vShade = color.r;
-        #else
-        vShade = 0.6;
-        #endif
-        vUv = uv; vN = normal; vOP = position; vON = normal; vDepth = dot(p - uC, uD) / (2.0 * uR) + 0.5;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`,
-    fragmentShader: `uniform sampler2D map, tBark; uniform vec3 uTint; varying vec2 vUv; varying vec3 vN; varying float vShade; varying float vDepth; varying vec3 vOP; varying vec3 vON;
-      ${OCT_GLSL}
-      void main(){ vec3 col;
-        #ifdef LEAF
-        vec4 t = texture2D(map, vUv);
-        { vec2 ts = vUv * 1024.0; float lod = 0.5 * log2(max(dot(dFdx(ts), dFdx(ts)), dot(dFdy(ts), dFdy(ts)))); t.a *= 1.0 + max(lod, 0.0) * 0.32; }
-        if (t.a < 0.5) discard;
-        col = t.rgb * uTint; col = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.85);
-        #else
-        ${BARK_GLSL}
-        col = bc * vec3(${BARK_COL.join(", ")});
-        #endif
-        ${mode === 0 ? "gl_FragColor = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);" : "gl_FragColor = vec4(octEnc(normalize(vN)), vShade, clamp(vDepth, 0.0, 1.0));"} }`,
-  });
-  const parts = [...a.wood[0].map((g) => [g, false]), [a.leaves[0], true]];
-  for (const [rt, mode, FF] of [[rtA, 0, F], [rtN, 1, F / 2]]) {
-    renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear();
-    const meshes = parts.map(([g, leaf]) => new THREE.Mesh(g, mk(mode, leaf)));
-    for (const m of meshes) scene.add(m);
-    cam.left = -R; cam.right = R; cam.top = R; cam.bottom = -R; cam.near = 0.01; cam.far = R * 6; cam.updateProjectionMatrix();
-    for (let j = 0; j < IMP_N; j++) for (let i = 0; i < IMP_N; i++) {
-      const d = hemiDecode(i / (IMP_N - 1), j / (IMP_N - 1));
-      const right = new THREE.Vector3(d.z, 0, -d.x); if (right.length() < 1e-4) right.set(1, 0, 0); right.normalize();
-      cam.up.copy(new THREE.Vector3().crossVectors(d, right)); cam.position.copy(c).addScaledVector(d, R * 3); cam.lookAt(c); uD.value.copy(d);
-      rt.viewport.set(i * FF, j * FF, FF, FF); rt.scissor.copy(rt.viewport); rt.scissorTest = true;
-      renderer.setRenderTarget(rt); renderer.render(scene, cam);
-    }
-    for (const m of meshes) { scene.remove(m); m.material.dispose(); }
-    rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height); rt.scissor.set(0, 0, rt.width, rt.height);
-  }
-  renderer.setRenderTarget(prev.rt); renderer.autoClear = prev.auto; renderer.setClearColor(prev.cc, prev.ca);
-  const imp = { A: rtA.texture, N: rtN.texture, c, R, F, bytes: (S * S + SN * SN) * 4 * 4 / 3 };
-  byR.set(a, imp);
-  return imp;
-}
-const IMP_GLSL = `vec2 hemiEnc(vec3 d){ d.y = max(d.y, 0.0); d /= abs(d.x) + abs(d.y) + abs(d.z); return vec2(d.x + d.z, d.x - d.z) * 0.5 + 0.5; }
-  vec3 hemiDec(vec2 f){ vec2 e = f / ${IMP_N - 1}.0 * 2.0 - 1.0; float px = (e.x + e.y) * 0.5, pz = (e.x - e.y) * 0.5; return normalize(vec3(px, max(0.0, 1.0 - abs(px) - abs(pz)), pz)); }
-  vec3 impRight(vec3 v){ vec3 r = vec3(v.z, 0.0, -v.x); float l = length(r); return l < 1e-4 ? vec3(1.0, 0.0, 0.0) : r / l; }`;
-/// A far tree: one quad facing the eye. For each of the three pictures nearest the view, the eye
-/// ray through this pixel is met with that picture's plane, stepped once along the ray by the
-/// depth found there (so the pictures line up instead of ghosting), and the three are blended by
-/// their barycentric weights; then lit like the leaves.
-function impostorMaterial(imp, U, F, depth) {
-  const uni = { tImpA: { value: imp.A }, tImpN: { value: imp.N }, uC: { value: imp.c }, uR: { value: imp.R }, ...F };
-  const mat = depth ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }) : new THREE.MeshStandardMaterial({ roughness: 0.68, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide });
-  if (!depth) mat.alphaToCoverage = true;
-  mat.customProgramCacheKey = () => (depth ? "cimp2-d" : "cimp2") + imp.F;
-  mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uni, { uTime: U.uTime, uSunV: U.uSunV, uSunCol: U.uSunCol });
-    s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>
-      uniform vec3 uC; uniform float uR; varying vec3 vPL; varying vec3 vCam; varying vec4 vF01; varying vec2 vF2; varying vec3 vWt; varying mat3 vBasis; varying float vHue; ${FADE_GLSL} ${IMP_GLSL}`)
-      .replace("#include <begin_vertex>", `
-      mat4 IM = modelMatrix * instanceMatrix;
-      vec3 camL = (inverse(IM) * vec4(cameraPosition, 1.0)).xyz;
-      vec3 v = normalize(camL - uC); v.y = max(v.y, 0.0); v = normalize(v + vec3(0.0, 1e-4, 0.0));
-      vec3 right = impRight(v), up = cross(v, right);
-      vPL = uC + (right * position.x + up * position.y) * 2.3 * uR; vCam = camL;
-      vec3 transformed = vPL${depth ? " - v * uR" : ""};
-      vec2 g = hemiEnc(v) * ${IMP_N - 1}.0, f0 = floor(g), fr = g - f0; vec2 A, B, C;
-      if (fr.x + fr.y < 1.0) { A = f0; B = f0 + vec2(1.0, 0.0); C = f0 + vec2(0.0, 1.0); vWt = vec3(1.0 - fr.x - fr.y, fr.x, fr.y); }
-      else { A = f0 + 1.0; B = f0 + vec2(0.0, 1.0); C = f0 + vec2(1.0, 0.0); vWt = vec3(fr.x + fr.y - 1.0, 1.0 - fr.x, 1.0 - fr.y); }
-      vF01 = vec4(clamp(A, 0.0, ${IMP_N - 1}.0), clamp(B, 0.0, ${IMP_N - 1}.0)); vF2 = clamp(C, 0.0, ${IMP_N - 1}.0);
-      vBasis = mat3(normalize(IM[0].xyz), normalize(IM[1].xyz), normalize(IM[2].xyz));
-      vHue = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
-      ${fadeVertex("instanceMatrix")}`)
-      .replace("#include <beginnormal_vertex>", "vec3 objectNormal = vec3(0.0, 1.0, 0.0);");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-      uniform sampler2D tImpA, tImpN; uniform vec3 uC; uniform float uR; uniform vec3 uSunV, uSunCol;
-      varying vec3 vPL; varying vec3 vCam; varying vec4 vF01; varying vec2 vF2; varying vec3 vWt; varying mat3 vBasis; varying float vHue; ${FADE_GLSL}
-      ${IMP_GLSL} ${OCT_GLSL}
-      vec4 impA, impN;
-      // one picture: the eye ray met with its plane, one step along the ray by the depth there
-      void impTake(vec2 cell, float w, vec3 o, vec3 dir) {
-        vec3 dF = hemiDec(cell), rF = impRight(dF), uF = cross(dF, rF);
-        float dd = min(dot(dir, dF), -0.05);
-        vec3 hit = o + dir * (dot(uC - o, dF) / dd);
-        vec2 uv = vec2(dot(hit - uC, rF), dot(hit - uC, uF)) / (2.0 * uR) + 0.5;
-        vec2 gx = dFdx(uv) / ${IMP_N}.0, gy = dFdy(uv) / ${IMP_N}.0;
-        const float m = ${(0.5 / imp.F).toFixed(5)};
-        vec2 a0 = (cell + clamp(uv, m, 1.0 - m)) / ${IMP_N}.0;
-        float c0 = textureGrad(tImpA, a0, gx, gy).a;
-        float dep = c0 > 0.02 ? textureGrad(tImpN, a0, gx, gy).w / c0 : 0.5;
-        hit += dir * ((dep - 0.5) * 2.0 * uR / dd);
-        uv = vec2(dot(hit - uC, rF), dot(hit - uC, uF)) / (2.0 * uR) + 0.5;
-        float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
-        vec2 a1 = (cell + clamp(uv, m, 1.0 - m)) / ${IMP_N}.0;
-        impA += textureGrad(tImpA, a1, gx, gy) * (w * inside);
-        impN += textureGrad(tImpN, a1, gx, gy) * (w * inside);
+/// One kind at one detail: wood (trunk, limbs), clumps, twigs, each paint part followed by its
+/// inside-out ink shell. Index ranges: [twigs | wood + shell | leaves + shell].
+function buildKind(name, lod) {
+  const sp = SPECIES[name], R = rng(NAMES.indexOf(name) * 977 + 13);
+  const cl = clumpsOf(sp, R);
+  const pos = [], nrm = [], aC = [], aK = [], idx = [];
+  const vert = (p, n, c, k) => { pos.push(p[0], p[1], p[2]); nrm.push(n[0], n[1], n[2]); aC.push(c[0], c[1], c[2]); aK.push(k[0], k[1], k[2], k[3]); return pos.length / 3 - 1; };
+  const parts = { twig: [], wood: [], leaf: [] };   // triangles [a, b, c] by part (paint)
+  // ---- wood ----
+  const sides = lod === 0 ? 8 : lod === 1 ? 6 : lod === 2 ? 4 : 3, lsides = lod === 0 ? 5 : lod === 1 ? 4 : 3;
+  const tube = (pts, rad, sd, seed) => {
+    const base = pos.length / 3, up = new THREE.Vector3(), T = new THREE.Vector3(), N = new THREE.Vector3(), B = new THREE.Vector3();
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      T.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+      up.set(0, 1, 0); if (Math.abs(T.y) > 0.9) up.set(1, 0, 0);
+      N.crossVectors(T, up).normalize(); B.crossVectors(T, N).normalize();
+      for (let s = 0; s < sd; s++) {
+        const an = (s / sd) * Math.PI * 2, cx = Math.cos(an), sy = Math.sin(an);
+        const n = [N.x * cx + B.x * sy, N.y * cx + B.y * sy, N.z * cx + B.z * sy], r = rad[i];
+        vert([pts[i][0] + n[0] * r, pts[i][1] + n[1] * r, pts[i][2] + n[2] * r], n, pts[i], [0, 0, seed, r]);
       }
-      void impAll() { impA = vec4(0.0); impN = vec4(0.0); vec3 dir = normalize(vPL - vCam);
-        impTake(vF01.xy, vWt.x, vCam, dir); impTake(vF01.zw, vWt.y, vCam, dir); impTake(vF2, vWt.z, vCam, dir); }`);
-    const cover = "smoothstep(0.06, 0.6, impA.a)";
-    if (depth) s.fragmentShader = s.fragmentShader.replace("#include <alphatest_fragment>", `${fadeFrag()} impAll(); if (${cover} < 0.5) discard;`);
-    else s.fragmentShader = s.fragmentShader
-      .replace("#include <alphatest_fragment>", `if (diffuseColor.a < 0.02) discard;   // (smoothstep with equal edges is undefined)
-        #include <alphatest_fragment>
-        ${fadeFrag()}`)
-      .replace("#include <map_fragment>", `impAll();
-        diffuseColor.rgb = pow(impA.rgb / max(impA.a, 1e-3), vec3(2.2));
-        diffuseColor.a = ${cover};
-        ${LEAF_HUE}`)
-      .replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
-        { vec3 nl = octDec(impN.xy / max(impA.a, 1e-3)); normal = normalize((viewMatrix * vec4(vBasis * nl, 0.0)).xyz); nonPerturbedNormal = normal; }`)
-      .replace("#include <aomap_fragment>", `float sh = clamp(impN.z / max(impA.a, 1e-3), 0.0, 1.0);
-        // the crown's shadow on itself, which the mesh gets from the shadow map and a flat
-        // quad cannot: leaves turned from the sun and deep inside are mostly in it
-        reflectedLight.directDiffuse *= mix(0.3, 1.0, smoothstep(0.0, 0.8, dot(normal, uSunV))) * mix(0.5, 1.0, sh);
-        ${LEAF_LIGHT}`);
+    }
+    for (let i = 0; i + 1 < pts.length; i++) for (let s = 0; s < sd; s++) {
+      const a = base + i * sd + s, b = base + i * sd + (s + 1) % sd, c = a + sd, d = b + sd;
+      parts.wood.push([a, c, b], [b, c, d]);
+    }
   };
-  return mat;
+  const twigs = [];   // [a, b, width]
+  if (!sp.bush) {
+    const lean = [(R() - 0.5) * sp.lean * 2, (R() - 0.5) * sp.lean * 2];
+    const F = [lean[0], sp.trunk, lean[1]];
+    const topY = sp.leader ? sp.cy + sp.ry * 0.75 : sp.trunk;
+    const trunkPts = [], trunkR = [];
+    const nT = lod === 0 ? 8 : lod < 3 ? 4 : 2;
+    for (let i = 0; i <= nT; i++) {
+      const t = i / nT, y = topY * t, k = Math.min(1, y / sp.trunk);
+      trunkPts.push([lean[0] * k + (sp.leader && y > sp.trunk ? lean[0] * 0.3 : 0), y, lean[1] * k]);
+      trunkR.push(sp.trunkR * (1 + 0.45 * Math.pow(1 - Math.min(1, t * 3), 3)) * (sp.leader ? 1 - 0.8 * Math.max(0, (y - sp.trunk) / (topY - sp.trunk + 1e-6)) : 1));
+    }
+    tube(trunkPts, trunkR, sides, 0.1);
+    // limbs: the same at every detail (their own random stream), so a tree keeps its shape as it
+    // changes detail. Spreading kinds fork from the trunk's top into two to four main limbs, each
+    // splitting to its clumps; kinds with a leader branch off it at each clump's height.
+    const LR = rng(NAMES.indexOf(name) * 131 + 7), seg = lod === 0 ? 5 : lod === 1 ? 3 : lod === 2 ? 2 : 1;
+    const keep = cl.map((c, ci) => ci).filter((ci) => !(cl[ci].r > sp.r[1] * 1.05 && ci < (sp.core || 0)));   // (the core masses sit on the trunk)
+    const endOf = (c) => [c.x * 0.92, c.y - c.r * c.sq * 0.05, c.z * 0.92];   // (into the clump: the limb's end is hidden in summer)
+    const limbs = new Map();   // clump -> its last limb's points
+    const bend = (A, B, up, j) => { const L = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]); return [(A[0] + B[0]) / 2 + (LR() - 0.5) * L * 0.25, (A[1] + B[1]) / 2 + L * up * (0.5 + LR()), (A[2] + B[2]) / 2 + (LR() - 0.5) * L * 0.25]; };
+    if (!sp.leader) {
+      const ang = (ci) => Math.atan2(cl[ci].z - lean[1], cl[ci].x - lean[0]);
+      const sorted = keep.slice().sort((p, q) => ang(p) - ang(q)), G = Math.min(sorted.length, sorted.length > 8 ? 4 : sorted.length > 4 ? 3 : 2), off = Math.floor(LR() * sorted.length);
+      const groups = Array.from({ length: G }, () => []);
+      sorted.forEach((ci, j) => groups[Math.floor(((j + off) % sorted.length) * G / sorted.length)].push(ci));
+      for (const [gi, gr] of groups.entries()) {
+        if (!gr.length) continue;
+        const Cg = [0, 0, 0]; for (const ci of gr) { const E = endOf(cl[ci]); Cg[0] += E[0] / gr.length; Cg[1] += E[1] / gr.length; Cg[2] += E[2] / gr.length; }
+        const t = 0.42 + 0.16 * LR(), P = [F[0] + (Cg[0] - F[0]) * t, F[1] + (Cg[1] - F[1]) * t * 0.8, F[2] + (Cg[2] - F[2]) * t];
+        const pts = bezier(F, bend(F, P, 0.05, gi), P, seg);
+        tube(pts, pts.map((_, i) => sp.trunkR * (0.66 - 0.3 * i / seg)), lsides + 1, hash(gi + 0.3));
+        for (const ci of gr) {
+          const c = cl[ci], E = endOf(c), q = bezier(P, bend(P, E, 0.1, ci), E, seg);
+          const r0 = Math.min(sp.trunkR * 0.36, 0.004 + c.r * 0.06);
+          tube(q, q.map((_, i) => r0 * (1 - 0.78 * i / seg)), lsides, hash(ci + 1.7));
+          limbs.set(ci, q);
+        }
+      }
+    } else {
+      for (const ci of keep) {
+        const c = cl[ci], sy = Math.min(c.y - c.r * c.sq * 0.6, topY * 0.95), k = Math.min(1, sy / Math.max(sp.trunk, 1e-3));
+        const S = [lean[0] * k, Math.max(sy, sp.trunk * 0.7), lean[1] * k], E = endOf(c);
+        const q = bezier(S, bend(S, E, sp.layered ? -0.02 : 0.08, ci), E, seg);
+        const r0 = Math.min(sp.trunkR * 0.5, 0.004 + c.r * 0.06);
+        tube(q, q.map((_, i) => r0 * (1 - 0.78 * i / seg)), lsides, hash(ci + 1.7));
+        limbs.set(ci, q);
+      }
+    }
+    // twigs: from each limb's end out through its clump, each forking (their own stream a clump)
+    if (lod < 2) for (const [ci, pts] of limbs) {
+      const c = cl[ci], TR = rng(NAMES.indexOf(name) * 997 + ci * 53 + 1), S = pts[0], nt = 7, fork = [];
+      for (let j = 0; j < nt; j++) {
+        const dir = [c.x - S[0] + (TR() - 0.5) * c.r * 2.4, c.y - S[1] + (TR() - 0.15) * c.r * 1.8, c.z - S[2] + (TR() - 0.5) * c.r * 2.4];
+        if (sp.layered) dir[1] *= 0.25;
+        const dl = Math.hypot(...dir), len = c.r * (0.8 + 0.6 * TR());
+        const A = pts[pts.length - 1 - (j % 2)], B = [A[0] + dir[0] / dl * len, A[1] + dir[1] / dl * len, A[2] + dir[2] / dl * len];
+        const Mid = [(A[0] + B[0]) / 2 + (TR() - 0.5) * len * 0.25, (A[1] + B[1]) / 2 + (TR() - 0.4) * len * 0.2, (A[2] + B[2]) / 2 + (TR() - 0.5) * len * 0.25];
+        twigs.push([A, Mid, 1.15], [Mid, B, 0.85]);
+        fork.push([Mid, B, dir.map((x) => x / dl), len]);
+      }
+      if (lod === 0) for (const [Mid, B, d, len] of fork) for (let f = 0; f < 2; f++) {
+        const d2 = [d[0] + (TR() - 0.5) * 1.2, d[1] + (TR() - 0.2) * 0.9, d[2] + (TR() - 0.5) * 1.2], l2 = len * (0.35 + 0.25 * TR()), dl2 = Math.hypot(...d2), P0 = f ? B : Mid;
+        twigs.push([P0, [P0[0] + d2[0] / dl2 * l2, P0[1] + d2[1] / dl2 * l2, P0[2] + d2[2] / dl2 * l2], 0.6]);
+      }
+    }
+  }
+  // ---- clumps ----
+  const detail = [5, 3, 1, 0][lod];   // (three subdivides linearly: 720, 320, 80, 20 triangles a clump)
+  for (const [ci, c] of cl.entries()) {
+    const g = blob(c, detail, NAMES.indexOf(name) * 31 + ci * 7.7 + 1), P = g.attributes.position, Nn = g.attributes.normal, I = g.index.array, base = pos.length / 3, seed = hash(ci * 3.7 + 0.2);
+    for (let i = 0; i < P.count; i++) vert([P.getX(i), P.getY(i), P.getZ(i)], [Nn.getX(i), Nn.getY(i), Nn.getZ(i)], [c.x, c.y, c.z], [1, 0, seed, c.r]);
+    for (let i = 0; i < I.length; i += 3) parts.leaf.push([base + I[i], base + I[i + 1], base + I[i + 2]]);
+  }
+  // ---- index: twigs (each segment one quad, both windings), wood + its shell, leaves + their shell ----
+  for (const [A, B, w] of twigs) {
+    // (side in z: +-1 at the A end, +-2 at the B end, where the across direction turns over)
+    const q = [vert(A, [0, 1, 0], B, [2, 0, -1, w]), vert(A, [0, 1, 0], B, [2, 0, 1, w]), vert(B, [0, 1, 0], A, [2, 0, 2, w * 0.8]), vert(B, [0, 1, 0], A, [2, 0, -2, w * 0.8])];
+    // corners: A left 0, A right 1, B left 2, B right 3
+    idx.push(q[0], q[1], q[3], q[0], q[3], q[2], q[0], q[3], q[1], q[0], q[2], q[3]);
+  }
+  const woodStart = idx.length;
+  const shell = (tris) => {
+    if (lod === 3) { for (const [a, b, c] of tris) idx.push(a, b, c); return; }   // (the farthest: no ink, it has faded)
+    const map = new Map(), dup = (v) => { let d = map.get(v); if (d === undefined) { d = vert([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], [nrm[v * 3], nrm[v * 3 + 1], nrm[v * 3 + 2]], [aC[v * 3], aC[v * 3 + 1], aC[v * 3 + 2]], [aK[v * 4], 1, aK[v * 4 + 2], aK[v * 4 + 3]]); map.set(v, d); } return d; };
+    for (const [a, b, c] of tris) idx.push(a, b, c);
+    for (const [a, b, c] of tris) idx.push(dup(a), dup(c), dup(b));
+  };
+  shell(parts.wood);
+  const leafStart = idx.length;
+  shell(parts.leaf);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+  g.setAttribute("aC", new THREE.Float32BufferAttribute(aC, 3)); g.setAttribute("aK", new THREE.Float32BufferAttribute(aK, 4));
+  g.setIndex(pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.5, 0), 1.2);
+  g.userData = { woodStart, leafStart, end: idx.length, clumps: cl };
+  return g;
 }
 
-/// The distances (see the top): leaves at full cover to D0 k, then thinning as (D0 k / d)^E to
-/// the least share; the impostor across [I0, I1] metres. ?treeimp=a,b moves the impostor band
-/// (for checks).
-function tuning(phone) {
-  const D0 = phone ? 4.0 : 4.5, E = 1.6, FMIN = LEAF_LEVELS[LEAF_LEVELS.length - 1];
-  const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("treeimp") : null;
-  const [I0, I1] = q ? q.split(",").map(Number) : [118, 138];
-  // where each leaf draw hands on to the next (in units of the tree's size factor), and where the
-  // wood steps: at a fifth of the leaves and at the fewest
-  const sl = LEAF_LEVELS.slice(1).map((f) => D0 * Math.pow(f, -1 / E));
-  return { D0, E, FMIN, I0, I1, sl, s01: D0 * Math.pow(0.2, -1 / E), s12: D0 * Math.pow(FMIN, -1 / E) };
+// ---- the painted material ----
+const NOISE_GLSL = `
+  float th(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+  float tn3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(th(i), th(i + vec3(1, 0, 0)), f.x), mix(th(i + vec3(0, 1, 0)), th(i + vec3(1, 1, 0)), f.x), f.y),
+               mix(mix(th(i + vec3(0, 0, 1)), th(i + vec3(1, 0, 1)), f.x), mix(th(i + vec3(0, 1, 1)), th(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`;
+const VERT_PARS = `attribute vec3 aC; attribute vec4 aK;
+  uniform float uLeaf, uLineW, uScale; uniform vec2 uRes; uniform vec4 uCrown; uniform vec3 uSunW;
+  varying vec4 vK; varying vec3 vOP; varying vec3 vCC; varying float vWS, vHash, vLineA, vAcross, vSunF, vOcc; varying vec2 vRib;
+  ${NOISE_GLSL}`;
+const VERT_BEGIN = `
+  vec3 transformed = position;
+  float tHash = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+  bool isLeaf = aK.x > 0.5 && aK.x < 1.5;
+  if (isLeaf) { float ls = clamp(uLeaf * (0.86 + 0.28 * fract(tHash * 7.13 + aK.z * 3.1)), 0.0, 1.0); transformed = aC + (position - aC) * max(ls, 0.001); }
+  vOP = transformed; vK = aK; vCC = aC; vHash = tHash; vWS = length(instanceMatrix[1].xyz);
+  vec3 bnO = isLeaf ? normalize(position - aC) : normal;`;
+// after project_vertex: the ink shells pushed out across the screen, the twigs widened to ribbons
+const VERT_INK = (depth) => `
+  vLineA = 1.0; vAcross = 0.0; vRib = vec2(1.0);
+  { mat3 IM = mat3(modelMatrix) * mat3(instanceMatrix);
+    vec3 bW = normalize(IM * bnO);
+    vSunF = dot(bW, uSunW);
+    vOcc = isLeaf ? 0.5 + 0.5 * smoothstep(-0.6, 0.6, dot(bnO, normalize(aC - uCrown.xyz + vec3(0.0, 0.25, 0.0)))) : 1.0;
+    if (aK.y > 0.5 || aK.x > 1.5) {
+      ${depth ? "gl_Position = vec4(2.0, 2.0, 2.0, 1.0);" : `
+      float dist = max(-mvPosition.z, 0.1);
+      vec3 wp = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+      if (aK.x > 1.5) {
+        vec4 o = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(aC, 1.0);
+        vec2 d = (o.xy / o.w - gl_Position.xy / gl_Position.w) * uRes; vec2 nr = normalize(vec2(-d.y, d.x) + 1e-6);
+        float wl = aK.w * uLineW * uScale * clamp(16.0 / dist, 0.35, 1.3) * (1.0 - smoothstep(35.0, 80.0, dist)) * (1.0 - smoothstep(0.55, 0.85, uLeaf));
+        float wr = wl * 0.5 + 0.9;
+        float sd = sign(aK.z);
+        gl_Position.xy += nr * sd * wr / (uRes * 0.5) * gl_Position.w;
+        vRib = vec2(wl * 0.5, wr); vAcross = abs(aK.z) > 1.5 ? -sd : sd; vLineA = smoothstep(0.05, 0.4, wl);
+      } else {
+        float shade = 1.0 - smoothstep(-0.3, 0.55, vSunF);            // heavier on the side away from the sun, lost in full light
+        float w = uLineW * uScale * (isLeaf ? 1.0 : 1.1) * mix(0.2, 1.4, shade);
+        if (isLeaf) w *= mix(0.6, 1.25, smoothstep(-0.3, 0.6, dot(bnO, normalize(aC - uCrown.xyz))));   // the crown's outer contour heavier
+        // broken and scalloped, fixed to the tree
+        vec3 q = (instanceMatrix * vec4(position, 1.0)).xyz;
+        w *= smoothstep(0.24, 0.46, tn3(q * 0.8 + aK.z * 13.0)) * (0.7 + 0.6 * tn3(q * 2.6 + 5.0));
+        w *= clamp(30.0 / dist, 0.55, 1.3) * (1.0 - smoothstep(120.0, 190.0, dist)) * (isLeaf ? smoothstep(0.03, 0.2, uLeaf) : 1.0);
+        vec3 nV = normalize(normalMatrix * mat3(instanceMatrix) * normal);
+        vec2 sn = (projectionMatrix * vec4(nV, 0.0)).xy * uRes;
+        gl_Position.xy += normalize(sn + 1e-6) * w / (uRes * 0.5) * gl_Position.w;
+        gl_Position.z += 0.0006 * gl_Position.w;
+        vLineA = smoothstep(0.15, 0.6, w);
+      }`}
+    }
+  }`;
+const FRAG_PARS = `uniform vec3 uLit, uShadeC, uBark, uInk, uSunW, uSunV, uSunCol; uniform float uPale, uLeaf;
+  varying vec4 vK; varying vec3 vOP; varying vec3 vCC; varying float vWS, vHash, vLineA, vAcross, vSunF, vOcc; varying vec2 vRib;
+  ${NOISE_GLSL}`;
+const FRAG_COLOUR = `
+  vec3 q = vOP * vWS;   // metres in the tree's own frame: the brushwork is the tree's, not the screen's
+  float fw = length(fwidth(q));
+  if (vK.x > 0.5 && vK.x < 1.5) {
+    vec3 c = uLit * (0.9 + 0.2 * vK.z) * (0.92 + 0.16 * vec3(fract(vHash * 3.1), fract(vHash * 5.7), fract(vHash * 2.3)));
+    // a few dabs of leaf clusters: lighter and warmer where the sun falls, darker in the shade;
+    // only where a dab is a few pixels across (no shimmer far off)
+    float dk = 1.0 - smoothstep(0.05, 0.16, fw);
+    float d1 = tn3(q * 3.1 + vK.z * 20.0) * 0.7 + tn3(q * 7.3) * 0.3;
+    float d2 = tn3(q * 2.2 + 9.0 + vK.z * 7.0);
+    float sunS = smoothstep(-0.15, 0.5, vSunF);
+    float hi = smoothstep(0.6, 0.68, d1) * dk * sunS;                 // leaf clusters catching the light
+    float lo = smoothstep(0.62, 0.7, d2) * dk * (1.0 - sunS * 0.7);   // darker holes between clusters
+    c = mix(c, c * vec3(1.35, 1.28, 0.95) + vec3(0.02, 0.016, 0.0), hi * 0.85);
+    c *= 1.0 - lo * 0.4;
+    diffuseColor.rgb = c;
+  } else if (vK.x < 0.5) {
+    // bark laid in long strokes up the stem, damp and dark at the foot; sycamore pale and mottled
+    float st = tn3(vec3(q.x * 7.0, q.y * 0.9, q.z * 7.0)) * (1.0 - smoothstep(0.05, 0.2, fw));
+    vec3 b = uBark * (0.82 + 0.36 * st);
+    if (uPale > 0.5) b = mix(b * vec3(0.62, 0.62, 0.5), b, smoothstep(0.45, 0.58, tn3(q * 2.0 + 3.0)) * smoothstep(1.5, 4.0, q.y));
+    b *= mix(0.62, 1.0, smoothstep(0.0, 3.0, q.y));
+    diffuseColor.rgb = b;
+  }`;
+const FRAG_LIGHT = `
+  if (vK.x > 0.5 && vK.x < 1.5) {
+    // the shade side cool and blue-green (the light from the sky picks the shade colour), the
+    // crown's inside darker, a little sun through the rim when it is behind
+    reflectedLight.indirectDiffuse *= (uShadeC / max(uLit, vec3(0.01))) * 1.35 * vOcc;
+    reflectedLight.directDiffuse *= mix(0.75, 1.05, vOcc);
+    vec3 V = normalize(vViewPosition);
+    float rim = pow(1.0 - abs(dot(normal, V)), 3.0), behind = clamp(-dot(V, uSunV), 0.0, 1.0);
+    reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.85, 0.45) * uSunCol * rim * (0.08 + 0.3 * behind * behind);
+  }`;
+const FRAG_INK = `
+  if (vK.y > 0.5 || vK.x > 1.5) {
+    float a = vLineA;
+    if (vK.x > 1.5) a *= clamp(vRib.x - abs(vAcross) * vRib.y + 0.5, 0.0, 1.0);
+    if (a < 0.02) discard;
+    outgoingLight = uInk * (0.8 + 0.4 * tn3(vOP * vWS * 2.3 + 1.7));
+    diffuseColor.a = a;
+  }`;
+
+function paintMaterial(T, sp) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0 });
+  m.alphaToCoverage = true;
+  const u = { uLit: { value: lin(sp.lit) }, uShadeC: { value: lin(sp.shade) }, uBark: { value: lin(sp.bark) }, uPale: { value: sp.pale ? 1 : 0 }, uLeaf: { value: 1 },
+    uCrown: { value: new THREE.Vector4(0, sp.cy, 0, Math.max(sp.rx, sp.ry)) } };
+  m.userData.u = u;
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, T, u);
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\n" + VERT_PARS)
+      .replace("#include <beginnormal_vertex>", "vec3 objectNormal = normal; if (aK.x > 0.5 && aK.x < 1.5) objectNormal = normalize(normal * 0.35 + normalize(position - aC) * 0.55 + normalize(position - uCrown.xyz) * 0.3);")
+      .replace("#include <begin_vertex>", VERT_BEGIN)
+      .replace("#include <project_vertex>", "#include <project_vertex>\n" + VERT_INK(false));
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + FRAG_PARS)
+      .replace("#include <map_fragment>", "#include <map_fragment>\n" + FRAG_COLOUR)
+      .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\n" + FRAG_LIGHT)
+      .replace("#include <opaque_fragment>", FRAG_INK + "\n#include <opaque_fragment>");
+  };
+  m.customProgramCacheKey = () => "ptree1";
+  return m;
+}
+function depthMaterial(T, u) {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, T, u);
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\n" + VERT_PARS)
+      .replace("#include <begin_vertex>", VERT_BEGIN)
+      .replace("#include <project_vertex>", "#include <project_vertex>\n" + VERT_INK(true));
+  };
+  m.customProgramCacheKey = () => "ptree1-d";
+  return m;
 }
 
-/// Trees at the given spots: [{ x, y, z, h, kind, rot }] in the corner's frame (x east, y north,
-/// z up). Returns { group, update(camera) } — update moves each tree to the right detail level
-/// and leaves out the ones outside the view.
+/// Nothing to fetch: the trees are generated. Kept so callers need not change.
+export async function loadTrees() { return {}; }
+
+const geoCache = new Map();
+const kindGeo = (name, lod) => { const k = name + lod; if (!geoCache.has(k)) geoCache.set(k, buildKind(name, lod)); return geoCache.get(k); };
+
+/// The season now: ?date=YYYY-MM-DD, else today.
+export function seasonNow() {
+  const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("date") : null;
+  return seasonAt(parseDate(q) || new Date());
+}
+
+/// Trees at the given spots: [{ x, y, z, h, kind, rot, wide }] in the corner's frame (x east, y north,
+/// z up). Returns { group, update(camera), sets, season(date?) }.
 export function buildTrees(assets, list, U, { phone = false, renderer } = {}) {
-  const T = tuning(phone), { sl, s01, s12, I0, I1 } = T;
-  const eye = { value: new THREE.Vector3() };
+  const t0 = performance.now();
+  const NEAR = phone ? 18 : 24, MID = phone ? 52 : 70, FAR = 190;   // (in units of the size factor k = h / 12 + 0.3; FAR in metres, where the ink has gone)
+  const ink = new THREE.Color(0.2, 0.15, 0.11).convertSRGBToLinear();
+  const T = { uRes: { value: new THREE.Vector2(400, 800) }, uScale: { value: 1 }, uLineW: { value: 3.0 }, uSunW: U.uSunW, uSunV: U.uSunV, uSunCol: U.uSunCol, uInk: { value: new THREE.Vector3(ink.r, ink.g, ink.b) } };
   const group = new THREE.Group(); group.name = "trees";
+  const lazy = typeof location !== "undefined" && !new URLSearchParams(location.search).has("shot"), todo = [];
   const byKind = {};
-  for (const t of list) (byKind[kindOf(t.kind)] ||= []).push(t);
-  const kinds = Object.keys(byKind).filter((k) => assets[k]);
-  const quad = new THREE.PlaneGeometry(1, 1);
-  const sets = []; let impBytes = 0;
-  for (const kind of kinds) {
-    const items = byKind[kind], a = assets[kind], K = KINDS[kind];
-    const imp = renderer ? bakeImpostor(renderer, a, kind) : null; if (imp) impBytes += imp.bytes;
-    const FF = (fade, abs) => ({ uEye: eye, uFade: { value: new THREE.Vector4(...fade) }, uAbs: { value: new THREE.Vector4(...abs) }, uKindH: { value: K.h }, uKeep: { value: new THREE.Vector3(T.D0, T.FMIN, T.E) } });
-    const far = imp ? [I0, I1] : [0, 0];
-    const inst = (geo, mat, depthMat) => {
-      const im = new THREE.InstancedMesh(geo, mat, items.length);
-      im.castShadow = true; im.receiveShadow = true; im.count = 0; im.frustumCulled = false;
-      if (depthMat) im.customDepthMaterial = depthMat;
+  for (const t of list) (byKind[speciesOf(t)] ||= []).push(t);
+  const sets = [];
+  for (const [kind, items] of Object.entries(byKind)) {
+    const sp = SPECIES[kind], mat = paintMaterial(T, sp), dm = depthMaterial(T, mat.userData.u);
+    const L = [0, 1, 2, 3].map((lod) => {
+      // the near details are made after the first frame (in idle time); until then those trees use the far one
+      const ready = !lazy || lod > 1 || geoCache.has(kind + lod);
+      const im = new THREE.InstancedMesh(kindGeo(kind, ready ? lod : 2), mat, items.length);
+      if (!ready) todo.push([im, kind, lod]);
+      im.castShadow = lod < 3; im.receiveShadow = true; im.count = 0; im.frustumCulled = false; im.customDepthMaterial = dm; im.name = "tree-" + kind + lod;
       group.add(im); return im;
-    };
-    // the leaves: one material for all the draws (only the last reaches the impostor band)
-    const fl = FF([0, 0, ...far], [0, 0, 1, 1]);
-    const leafM = frondMaterial(a.tex, U, fl, K.tint), leafD = frondMaterial(a.tex, U, fl, K.tint, true);
-    const L = a.leaves.map((g) => inst(g, leafM, leafD));
-    // the wood: fine -> middle -> coarse, dithered over a short band at each leaf switch
-    const b01 = [s01 * 0.96, s01 * 1.04], b12 = [s12 * 0.96, s12 * 1.04];
-    const wf = [FF([0, 0, ...b01], [0, 0, 0, 0]), FF([...b01, ...b12], [0, 0, 0, 0]), FF([...b12, ...far], [0, 0, 1, 1])];
-    const W = a.wood.map((gs, l) => gs.map((g) => inst(g, scanBark(a.tex.bark, a.tex.barkN, wf[l]), scanBark(null, null, wf[l], true))));
-    // trees only casting a shadow into the view (outside it themselves): near ones the coarse
-    // leaves and wood at their far size whatever the distance, drawn with no colour or depth in
-    // the picture; further ones their impostor
-    const fs = { ...FF([0, 0, ...far], [0, 0, 1, 1]), uKeep: { value: new THREE.Vector3(0, T.FMIN, T.E) } };
-    // (the shadow pass takes map, alpha test and side from the picture's material)
-    const ghost = (leaf) => new THREE.MeshBasicMaterial(leaf ? { map: a.tex.leaf, alphaTest: 0.5, side: THREE.DoubleSide, colorWrite: false, depthWrite: false } : { colorWrite: false, depthWrite: false });
-    const SH = [inst(a.leaves[a.leaves.length - 1], ghost(true), frondMaterial(a.tex, U, fs, K.tint, true)), ...a.wood[2].map((g) => inst(g, ghost(false), scanBark(null, null, fs, true)))];
-    const fi = FF([I0, I1, 0, 0], [1, 1, 0, 0]);
-    const IMP = imp ? inst(quad, impostorMaterial(imp, U, fi, false), impostorMaterial(imp, U, fi, true)) : null;
-    const mats4 = items.map((t, i) => {
-      const s = t.h / K.h, sx = s * (t.wide || 1) * (K.xz || 1) * (0.92 + 0.16 * hash(i * 1.7 + t.x)), sy = s * (0.94 + 0.12 * hash(i * 2.9 + t.y));
-      return new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.z - 0.15 * s, -t.y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.rot ?? hash(t.x * 3.1 + t.y) * 6.283), new THREE.Vector3(sx, sy, sx * (0.9 + 0.2 * hash(i * 4.3))));
     });
-    sets.push({ kind, items, mats4, L, W, IMP, SH, scan: true, last: new Int8Array(items.length).fill(-1) });
+    const mats4 = items.map((t, i) => {
+      const h1 = hash(i * 1.7 + t.x), h2 = hash(i * 2.9 + t.y), h3 = hash(i * 4.3 + t.x * 0.3);
+      const sy = t.h * (0.94 + 0.12 * h2), sx = t.h * (t.wide || 1) * (0.9 + 0.2 * h1);
+      return new THREE.Matrix4().compose(new THREE.Vector3(t.x, t.z - 0.05 * t.h, -t.y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.rot ?? hash(t.x * 3.1 + t.y) * 6.283), new THREE.Vector3(sx, sy, sx * (0.88 + 0.24 * h3)));
+    });
+    sets.push({ kind, items, mats4, L, mat, last: new Int8Array(items.length).fill(-1) });
   }
   // the ground under each near tree: dark and damp at the foot of the trunk, and a broad soft
   // shade under the crown where little sky reaches (one draw for all of them)
   {
     const P = [], C = [], UV = [], I = [];
-    const blob = (x, y, z, r, k) => { const b = P.length / 3; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x + i * r, z + 0.04, -(y + j * r)); UV.push((i + 1) / 2, (j + 1) / 2); C.push(1, 1, 1, k); } I.push(b, b + 2, b + 1, b, b + 3, b + 2); };
-    for (const st of sets) for (const t of st.items) { if (t.far) continue; const K = KINDS[st.kind], cr = assets[st.kind].crown.r; blob(t.x, t.y, t.z, t.h * 0.12 + 0.7, 0.85); blob(t.x, t.y, t.z, (cr[0] + cr[2]) * 0.5 * (t.h / K.h) * (t.wide || 1) * (K.xz || 1) * 0.95, 0.32); }
+    const blobQ = (x, y, z, r, k) => { const b = P.length / 3; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x + i * r, z + 0.04, -(y + j * r)); UV.push((i + 1) / 2, (j + 1) / 2); C.push(1, 1, 1, k); } I.push(b, b + 2, b + 1, b, b + 3, b + 2); };
+    for (const st of sets) for (const t of st.items) { if (t.far) continue; const sp = SPECIES[st.kind]; blobQ(t.x, t.y, t.z, t.h * 0.08 + 0.5, 0.8); blobQ(t.x, t.y, t.z, (sp.rx + 0.1) * t.h * (t.wide || 1) * 0.95, sp.bush ? 0.45 : 0.28); }
     if (I.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); g.computeBoundingSphere();
@@ -464,48 +441,67 @@ export function buildTrees(assets, list, U, { phone = false, renderer } = {}) {
       mesh.name = "tree-feet"; mesh.renderOrder = 1; group.add(mesh);
     }
   }
-  const lastM = new THREE.Matrix4(), cam = new THREE.Vector3(), fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere();
-  let triangles = 0; const tally = { drawn: 0, inView: 0, missing: 0, switches: 0, levels: [0, 0, 0, 0], all: [0, 0, 0, 0, 0] }; const tight = new THREE.Sphere();
-  const trisOf = (g) => Math.min(g.drawRange.count, g.index ? g.index.count : g.attributes.position.count) / 3;
+
+  // ---- the season ----
+  let season = seasonNow();
+  function setSeason(s) {
+    season = s;
+    for (const st of sets) {
+      const sp = SPECIES[st.kind], u = st.mat.userData.u;
+      const leaf = sp.ever ? 1 : s.leaf;
+      u.uLeaf.value = leaf;
+      // spring: paler, yellower; autumn: the kind's own turn, the shade a dark of it
+      const lit = lin(sp.lit), sh = lin(sp.shade);
+      if (!sp.ever) {
+        lit.lerp(lin([0.5, 0.58, 0.2]), s.bud * 0.6); sh.lerp(lin([0.12, 0.2, 0.14]), s.bud * 0.5);
+        lit.lerp(lin(sp.aut), s.autumn); sh.lerp(lin([sp.aut[0] * 0.45, sp.aut[1] * 0.35, sp.aut[2] * 0.5 + 0.06]), s.autumn);
+      }
+      u.uLit.value.copy(lit); u.uShadeC.value.copy(sh);
+      // draw ranges: bare -> wood and twigs; thin -> all; full -> no twigs
+      for (const im of st.L) {
+        const d = im.geometry.userData, g = im.geometry;
+        if (leaf < 0.02) g.setDrawRange(0, d.leafStart);
+        else if (leaf < 0.75) g.setDrawRange(0, d.end);
+        else g.setDrawRange(d.woodStart, d.end - d.woodStart);
+      }
+    }
+    lastM.identity().elements[0] = NaN;   // redo the counts
+    return season;
+  }
+
+  const lastM = new THREE.Matrix4(), cam = new THREE.Vector3(), fr = new THREE.Frustum(), pm = new THREE.Matrix4(), sph = new THREE.Sphere(), tight = new THREE.Sphere(), vs = new THREE.Vector2();
+  let triangles = 0; const tally = { drawn: 0, inView: 0, missing: 0, switches: 0, levels: [0, 0, 0, 0], buildMs: 0 };
+  setSeason(season);
+  tally.buildMs = Math.round(performance.now() - t0);
+  if (todo.length) {
+    const idle = typeof requestIdleCallback === "function" ? (f) => requestIdleCallback(f, { timeout: 500 }) : (f) => setTimeout(f, 30);
+    const next = () => { const [im, kind, lod] = todo.shift(); im.geometry = kindGeo(kind, lod); setSeason(season); if (todo.length) idle(next); else tally.lazyMs = Math.round(performance.now() - t0); };
+    idle(next);
+  }
   function update(camera, force) {
+    if (renderer) { renderer.getDrawingBufferSize(vs); T.uRes.value.copy(vs); T.uScale.value = Math.max(0.8, Math.min(vs.y, vs.x * 1.6) / 852); }
     camera.updateMatrixWorld();
     pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     if (!force && pm.equals(lastM)) return false;
     lastM.copy(pm); fr.setFromProjectionMatrix(pm);
-    camera.getWorldPosition(cam); eye.value.copy(cam); triangles = 0; tally.drawn = tally.inView = tally.missing = tally.switches = 0; tally.levels = [0, 0, 0, 0]; tally.all = [0, 0, 0, 0, 0];
+    camera.getWorldPosition(cam); triangles = 0; tally.drawn = tally.inView = tally.missing = tally.switches = 0; tally.levels = [0, 0, 0, 0];
     for (const s of sets) {
-      const nL = LEAF_LEVELS.map(() => 0), nW = [0, 0, 0]; let nI = 0, nS = 0;
-      const kh = KINDS[s.kind].h;
+      const n = [0, 0, 0, 0];
       s.items.forEach((t, i) => {
-        // the sphere takes in the tree's shadow too, so a tree just out of the picture still casts
-        // its shadow into it (the shadow pass draws the same instances)
-        sph.center.set(t.x, t.z + t.h * 0.5, -t.y); sph.radius = t.h * (0.9 * (t.wide || 1) + 1.6);
-        tight.center.copy(sph.center); tight.radius = t.h * 0.95 * (t.wide || 1); const vis = fr.intersectsSphere(tight); if (vis) tally.inView++;
-        if (!fr.intersectsSphere(sph)) { if (vis) tally.missing++; s.last[i] = -1; return; }
-        // the same centre and size factor the shaders work from
-        const M = s.mats4[i], e = M.elements;
-        const d = Math.hypot(e[12] + e[4] * kh * 0.5 - cam.x, e[13] + e[5] * kh * 0.5 - cam.y, e[14] + e[6] * kh * 0.5 - cam.z);
-        const k = Math.hypot(e[4], e[5], e[6]) * kh / 8 + 0.3;
-        const put = (ims, n, l) => { for (const im of ims) im.setMatrixAt(n[l], M); n[l]++; };
-        // (further than 45 m such a tree's shadow comes from its impostor)
-        if (!vis) { if (s.IMP && d > 45) { s.IMP.setMatrixAt(nI++, M); tally.all[3]++; } else { for (const im of s.SH) im.setMatrixAt(nS, M); nS++; tally.all[4]++; } s.last[i] = -1; return; }
-        let ll = 0; while (ll < sl.length && d >= sl[ll] * k) ll++;
-        const lv = d < s01 * k ? 0 : d < s12 * k ? 1 : 2;   // (the wood's step, and the tally's)
-        if (!s.IMP || d < I1) put([s.L[ll]], nL, ll);
-        if (d < s01 * k * 1.04) put(s.W[0], nW, 0);
-        if (d > s01 * k * 0.96 && d < s12 * k * 1.04) put(s.W[1], nW, 1);
-        if (d > s12 * k * 0.96 && (!s.IMP || d < I1)) put(s.W[2], nW, 2);
-        if (s.IMP && d > I0) { s.IMP.setMatrixAt(nI++, M); }
-        const l = s.IMP && d > (I0 + I1) / 2 ? 3 : lv;
-        if (s.last[i] >= 0 && s.last[i] !== l && vis) tally.switches++;
-        s.last[i] = l; tally.drawn++; tally.all[l]++; if (vis) tally.levels[l]++;
+        const M = s.mats4[i], e = M.elements, H = Math.hypot(e[4], e[5], e[6]);
+        sph.center.set(e[12], e[13] + H * 0.5, e[14]); sph.radius = H * (0.9 * (t.wide || 1) + 1.6);
+        tight.center.copy(sph.center); tight.radius = H * 0.8 * (t.wide || 1); const vis = fr.intersectsSphere(tight); if (vis) tally.inView++;
+        if (!fr.intersectsSphere(sph)) { s.last[i] = -1; return; }
+        const d = sph.center.distanceTo(cam), k = H / 12 + 0.3;
+        // trees only casting a shadow into the view are drawn at the far detail that still casts
+        const l = !vis ? 2 : d < NEAR * k ? 0 : d < MID * k ? 1 : d < Math.max(FAR, FAR * 0.8 * k) ? 2 : 3;
+        s.L[l].setMatrixAt(n[l]++, M);
+        if (vis) { if (s.last[i] >= 0 && s.last[i] !== l) tally.switches++; tally.levels[l]++; tally.drawn++; }
+        s.last[i] = vis ? l : -1;
       });
-      s.L.forEach((im, l) => { im.count = nL[l]; im.instanceMatrix.needsUpdate = true; triangles += trisOf(im.geometry) * nL[l]; });
-      s.W.forEach((ims, l) => { for (const im of ims) { im.count = nW[l]; im.instanceMatrix.needsUpdate = true; triangles += trisOf(im.geometry) * nW[l]; } });
-      for (const im of s.SH) { im.count = nS; im.instanceMatrix.needsUpdate = true; triangles += trisOf(im.geometry) * nS; }
-      if (s.IMP) { s.IMP.count = nI; s.IMP.instanceMatrix.needsUpdate = true; triangles += 2 * nI; }
+      s.L.forEach((im, l) => { im.count = n[l]; im.visible = n[l] > 0; im.instanceMatrix.needsUpdate = true; const g = im.geometry; triangles += Math.min(g.drawRange.count, g.index.count - g.drawRange.start) / 3 * n[l]; });
     }
     return true;
   }
-  return { group, update, sets, triangles: () => triangles, tally: () => ({ ...tally }), impBytes };
+  return { group, update, sets, triangles: () => Math.round(triangles), tally: () => ({ ...tally }), impBytes: 0, season: (d) => (d === undefined ? season : setSeason(seasonAt(parseDate(d) || new Date()))) };
 }
