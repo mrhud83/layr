@@ -60,3 +60,33 @@ test("ink lines: 2 triangles a stroke, one index, nearer cells drawing more", ()
   cam.position.set(0, 2, 2000); cam.updateMatrixWorld();
   assert.equal(L.update(cam, 393, 852), 0);   // nothing past the far limit
 });
+
+test("ink lines follow the editor: a lifted unit leaves its strokes out, a new building brings its own", () => {
+  // two houses merged into one mesh, each vertex marked with its unit (as houses.js does)
+  const a = new THREE.BoxGeometry(6, 5, 8, 2, 2, 2), b = a.clone().translate(20, 0, 0);
+  const g = new THREE.BufferGeometry(), n = a.attributes.position.count;
+  g.setAttribute("position", new THREE.Float32BufferAttribute([...a.attributes.position.array, ...b.attributes.position.array], 3));
+  g.setIndex([...a.index.array, ...[...b.index.array].map((i) => i + n)]);
+  g.userData.unit = new Int32Array(n * 2).map((_, i) => (i < n ? 0 : 1));
+  const m = new THREE.Mesh(g); m.name = "house-oak"; m.position.y = 2.5;
+  const L = new InkLines({});
+  L.build([m]);
+  const cam = new THREE.PerspectiveCamera(50, 0.5, 0.1, 3000); cam.position.set(10, 2, 25); cam.updateMatrixWorld();
+  // (a left-out stroke stays in the index as a collapsed quad: count the real ones)
+  const live = () => { const I = L.idx.array, k = L.geo.drawRange.count; let c = 0; for (let i = 0; i < k; i += 3) if (I[i] !== I[i + 1]) c++; return c; };
+  L.update(cam, 393, 852); const both = live();
+  L.hideUnit(1, true);
+  L.update(cam, 393, 852); const one = live();
+  assert.ok(one > 0 && one < both, `${one} of ${both}`);
+  // a building of its own (the editor's group): strokes found in its frame, drawn as its child
+  const grp = new THREE.Group(), h = new THREE.Mesh(new THREE.BoxGeometry(6, 5, 8)); h.name = "house-plaster"; grp.add(h); grp.position.set(40, 2.5, 0);
+  const off = L.forGroup(grp);
+  assert.ok(grp.children.includes(L.kids.values().next().value.mesh));
+  cam.position.set(12, 2, 25); cam.updateMatrixWorld();
+  assert.ok(L.update(cam, 393, 852) > L.tris && L.kids.values().next().value.tris > 0);
+  off();
+  assert.equal(L.kids.size, 0);
+  L.hideUnit(1, false);
+  cam.position.set(10, 2, 25); cam.updateMatrixWorld();
+  L.update(cam, 393, 852); assert.equal(live(), both);
+});

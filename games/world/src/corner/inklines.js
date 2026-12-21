@@ -21,6 +21,11 @@
 //  - Drawn in the main pass with the scene's depth (pulled a little toward the eye so a line on
 //    an edge is not lost in its own faces), so the haze, the grade and the lens act on it too.
 //  - Built in idle slices after the first frame (a few houses at a time); ?shot builds at once.
+//  - The editor (edit.js): a unit lifted out of the merged houses leaves its strokes out
+//    (hideUnit), and a lifted or new building gets strokes of its own, found at once in its own
+//    frame and drawn as its child, so they move, turn and squash with it (forGroup).
+//  - Close up the line holds together: about 2-2.5 px for a member at 6 m on a phone, the hand's
+//    drift a couple of pixels at most; the worn ruts fade out within a few metres of the eye.
 import * as THREE from "three";
 
 function hash1(x) { const s = Math.sin(x * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
@@ -36,13 +41,14 @@ export function featureStrokes(meshes) {
 }
 const newCounts = () => ({ edges: 0, crease: 0, open: 0, seams: 0, joined: 0, courses: 0, joints: 0 });
 
-function meshStrokes(mesh, mi, counts, out, minLen = 0.06) {
+function meshStrokes(mesh, mi, counts, out, minLen = 0.06, rel = null) {
   if (mesh.name === "house-shutter") return;   // (shutters: left to the paint)
   const v = new THREE.Vector3(), mat = MATS[mesh.name.replace("house-", "")] ?? 0;
   const g = mesh.geometry, P = g.attributes.position, I = g.index ? g.index.array : null;
   if (!I) return;
   mesh.updateMatrixWorld();
-  const M = mesh.matrixWorld, nV = P.count;
+  const M = rel ? rel.clone().multiply(mesh.matrixWorld) : mesh.matrixWorld, nV = P.count;
+  const unit = g.userData.unit || null;   // (merged houses: which unit each vertex belongs to, for the editor)
   const W = new Float32Array(nV * 3);
   for (let i = 0; i < nV; i++) { v.fromBufferAttribute(P, i).applyMatrix4(M); W[i * 3] = v.x; W[i * 3 + 1] = v.y; W[i * 3 + 2] = v.z; }
   // weld by position (2 mm)
@@ -134,7 +140,7 @@ function meshStrokes(mesh, mi, counts, out, minLen = 0.06) {
     const stone = mat === 2;
     const pr = w > 0.8 && len > 1.2 ? 3 : (stone ? w > 0.5 && len > 1.0 : w > 0.25 && len > 0.6) ? 2 : 1;
     if (pr === 1 && (stone || mat >= 3 || len < 0.8 || w < 0.12)) { counts.pruned = (counts.pruned || 0) + 1; continue; }
-    out.push({ a: [W[a], W[a + 1], W[a + 2]], b: [W[b], W[b + 1], W[b + 2]], n: n.map((q) => q / nl), p: pr, o: !!e.o, mi, m: mat });
+    out.push({ a: [W[a], W[a + 1], W[a + 2]], b: [W[b], W[b + 1], W[b + 2]], n: n.map((q) => q / nl), p: pr, o: !!e.o, mi, m: mat, u: unit ? unit[A] : -1 });
     const bk = (counts.byKind ||= {}); bk[mesh.name] = (bk[mesh.name] || 0) + 1;
   }
   // roof courses and a few stone joints on big faces (quads are stored as triangle pairs)
@@ -166,7 +172,7 @@ function meshStrokes(mesh, mi, counts, out, minLen = 0.06) {
           const keep = roof ? h < (edge < 1.4 ? 0.6 : 0.08) : h < 0.12 && ((uu - u0) < 1.2 || (u1 - uu) < 1.2);
           if (keep) {
             const e = Math.min(uu + run, u1 - 0.15);
-            out.push({ a: pt(uu, ff), b: pt(e, ff + (hash1(uu * 7.1 + ff) - 0.5) * 0.03), n: [nx, ny, nz], p: roof ? 1 : 0, m: mat });
+            out.push({ a: pt(uu, ff), b: pt(e, ff + (hash1(uu * 7.1 + ff) - 0.5) * 0.03), n: [nx, ny, nz], p: roof ? 1 : 0, m: mat, u: unit ? unit[I[t * 3]] : -1 });
             if (roof) counts.courses++; else counts.joints++;
           }
           uu += run + (roof ? 0.3 + 1.4 * hash1(uu + ff * 5.3) : 0.2 + 0.6 * hash1(uu + ff * 5.3));
@@ -253,14 +259,14 @@ const VS = `
     vec2 oc = vec2(float(w2 & 127), float((w2 >> 7) & 127)) / 127.0 * 2.0 - 1.0;
     vec3 aN = vec3(oc.x, 1.0 - abs(oc.x) - abs(oc.y), oc.y);
     if (((w2 >> 14) & 1) == 1) aN = vec3((1.0 - abs(oc.y)) * sign(oc.x + 1e-6), 1.0 - abs(oc.x) - abs(oc.y), (1.0 - abs(oc.x)) * sign(oc.y + 1e-6));
-    aN = normalize(aN);
+    aN = normalize(mat3(modelMatrix) * aN);
     float sagM = float((w2 >> 15) & 7) * 0.01, t1 = float((w2 >> 18) & 63) / 63.0;
     float t = float(c & 1), side = (c >> 1) == 0 ? -1.0 : 1.0;
     float len = max(distance(aA, aB), 1e-3);
     // the pen overshoots the corner a little (more on long strokes), and sometimes stops short
     float ov = clamp(len * 0.035, 0.02, 0.22) * (seed > 0.3 ? 1.0 : -0.4);
     float tt = mix(-ov / len, 1.0 + ov * (0.5 + seed) / len, t);
-    vec3 Va = (viewMatrix * vec4(aA, 1.0)).xyz, Vb = (viewMatrix * vec4(aB, 1.0)).xyz;
+    vec3 Va = (modelViewMatrix * vec4(aA, 1.0)).xyz, Vb = (modelViewMatrix * vec4(aB, 1.0)).xyz;
     float nearZ = projectionMatrix[3][2] / (projectionMatrix[2][2] - 1.0) * 1.05;   // (the near plane, a little in front)
     if (Va.z > nearZ && Vb.z > nearZ) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vA = vec4(0.0); return; }
     if (Va.z > nearZ) Va = mix(Va, Vb, (Va.z - nearZ) / (Va.z - Vb.z));
@@ -273,10 +279,12 @@ const VS = `
             : pr > 1.5 ? 1.0 - smoothstep(uStyleN * 0.8, uStyleF, dist)
             : pr > 0.5 ? 1.0 - smoothstep(uStyleN * 0.6, uStyleN * 1.25, dist) : 1.0 - smoothstep(10.0, 26.0, dist);
     // a pencil-like weight: the house's mass a little heavier, members, frames and texture finer
-    float w = (pr > 2.5 ? 2.6 : pr > 1.5 ? 2.1 : pr > 0.5 ? 1.4 : 1.1) * mix(0.55, clamp(22.0 / dist, 0.8, 1.6), sN);
+    // (about 2-2.5 px for a member at 6 m on a phone: a confident pen line, not a hairline)
+    float w = (pr > 2.5 ? 3.4 : pr > 1.5 ? 3.0 : pr > 0.5 ? 2.2 : 1.4) * mix(0.5, clamp(14.0 / dist, 0.8, 1.25), sN);
     float lit = smoothstep(-0.1, 0.45, dot(normalize(aN), uSunW));
     w *= 1.0 + 0.3 * (1.0 - lit) - 0.05 * lit;                            // a little heavier in shade
     if (pr < 0.5) a *= 1.0 - 0.6 * lit;                                   // joints and pebbles mostly in the shade
+    if (mat > 4.5) { a *= 0.6 * smoothstep(3.0, 9.0, dist); w *= 0.75; }     // the ruts: soft, and gone at your feet
     w *= uScale;
     if (a < 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vA = vec4(0.0); return; }
     vec4 ca = projectionMatrix * vec4(Va, 1.0), cb = projectionMatrix * vec4(Vb, 1.0);
@@ -288,7 +296,8 @@ const VS = `
     vec4 cs = projectionMatrix * vec4(Vp - mat3(viewMatrix) * vec3(0.0, sagM, 0.0), 1.0);
     float sagPx = dot(nrm, scr(cs) - scr(cp));
     // the hand's drift: a few cm a metre, more for timber and stone; and a fine tremor
-    float drift = min(min(len, 3.0) * (mat == 2.0 ? 0.03 : mat == 1.0 ? 0.022 : mat == 3.0 ? 0.03 : 0.014) * ppm, 7.0);
+    // (gentle: never more than a couple of pixels, so the line holds together close up)
+    float drift = min(min(len, 3.0) * (mat == 2.0 ? 0.014 : mat == 1.0 ? 0.01 : mat == 3.0 ? 0.014 : 0.007) * ppm, mat == 3.0 ? 3.0 : 2.2);
     float H = 0.5 * w * 1.5 + abs(sagPx) + drift + 1.6 + (mat == 3.0 ? min(0.03 * ppm, 2.0) : 0.6);
     // pulled toward the eye so the line on an edge is not lost in its own faces
     float dv = length(Vp), pull = 0.012 + 0.0022 * dv + H / ppm * 0.6;
@@ -301,7 +310,7 @@ const VS = `
     vM = vec4(len, w, ppm, sagPx); vE = vec4(drift, t0, t1, pr);
   }`;
 const FS = `
-  uniform vec3 uInk; uniform float uK;
+  uniform vec3 uInk; uniform float uK, uDbg;
   varying vec4 vA, vM, vE; varying float vT, vSW, vWW;
   ${NOISE}
   void main(){
@@ -314,15 +323,16 @@ const FS = `
     float fq = mat == 2.0 ? 1.3 : mat == 1.0 ? 0.55 : mat == 3.0 ? 2.2 : 0.4;
     float c = vM.w * sin(3.14159 * te)
             + (n1(tm * fq + seed * 37.0) - 0.5) * 2.0 * vE.x
-            + (n1(tm * 4.7 + seed * 11.0) - 0.5) * min(0.9, 0.006 * ppm) * (mat == 3.0 ? 3.0 : 1.0)
-            + (seed - 0.5) * min(1.4, 0.014 * ppm);
+            + (n1(tm * 4.7 + seed * 11.0) - 0.5) * min(0.5, 0.004 * ppm) * (mat == 3.0 ? 3.0 : 1.0)
+            + (seed - 0.5) * min(1.2, 0.01 * ppm);
     // pressure: swells and eases along the stroke, presses at the start, tapers out at both ends
     float endM = min(0.2 * len, 0.35);
     float taper = smoothstep(0.0, endM, tm + 0.02) * smoothstep(0.0, endM * 1.4, len * (1.0 - vT) + 0.02);
-    float press = (0.72 + 0.56 * n1(tm * 0.8 + seed * 5.0)) * (1.0 + 0.3 * exp(-tm * 6.0));
+    float press = (0.84 + 0.32 * n1(tm * 0.8 + seed * 5.0)) * (1.0 + 0.25 * exp(-tm * 6.0));
     if (mat == 3.0) press *= 0.65 + 0.7 * n1(tm * 9.0 + seed);        // thatch: ragged
     float hw = max(0.5 * vM.y * press * taper, 0.0);
-    float aa = mat == 3.0 ? 1.1 : 0.7;
+    hw = max(hw, 0.55 * taper);
+    float aa = mat == 3.0 ? 1.0 : 0.5;
     float cov = (1.0 - smoothstep(hw - aa, hw + aa, abs(s - c))) * min(1.0, hw * 2.2 + 0.15);
     // breaks: the pen lifts where strong light falls; stone and tile in broken runs
     float g = n1(tm * 1.3 + seed * 37.0);
@@ -331,6 +341,7 @@ const FS = `
     // the tone: pencil, never a flat vector line
     float tone = 0.74 + 0.26 * n1(tm * 2.1 + seed * 7.0);
     float a = vA.x * cov * lost * tone * 0.95 * uK;
+    if (uDbg > 0.5) { gl_FragColor = vec4(1.0, 0.0, 0.0, abs(s - c) < hw ? 1.0 : 0.2); return; }   // (checks: the quad and the line)
     if (a < 0.01) discard;
     gl_FragColor = vec4(uInk * (0.85 + 0.3 * n1(tm * 0.7 + seed * 3.0)), a);
   }`;
@@ -344,13 +355,14 @@ export class InkLines {
     this.geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
     this.mat = new THREE.ShaderMaterial({
       uniforms: { tS: { value: null }, uRes: { value: new THREE.Vector2(400, 800) }, uScale: { value: 1 }, uStyleN: { value: styleN }, uStyleF: { value: styleF }, uResid: { value: resid },
-        uSunW: sunW || { value: new THREE.Vector3(0, 1, 0) }, uInk: { value: new THREE.Color(0.2, 0.15, 0.11).convertSRGBToLinear() }, uK: { value: 1 } },
+        uSunW: sunW || { value: new THREE.Vector3(0, 1, 0) }, uInk: { value: new THREE.Color(0.2, 0.15, 0.11).convertSRGBToLinear() }, uK: { value: 1 }, uDbg: { value: 0 } },
       vertexShader: VS, fragmentShader: FS, transparent: true, side: THREE.DoubleSide, depthWrite: false, depthTest: true,
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);
     this.mesh.name = "ink-lines"; this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 2;
     this.mesh.raycast = () => {};
     this.last = new THREE.Vector3(1e9, 0, 0); this.tris = 0; this.stats = {};
+    this.hidden = new Set(); this.kids = new Set(); this.local = null;
   }
   /// Find the strokes. Synchronous unless slices: then a few meshes each idle moment; done(stats) at the end.
   build(meshes, extra = null, { slices = false, done = () => {}, near = null, firstR = 150 } = {}) {
@@ -394,7 +406,7 @@ export class InkLines {
       c.box.expandByPoint(new THREE.Vector3(...st.a)); c.box.expandByPoint(new THREE.Vector3(...st.b));
     }
     const n = list.length, rows = Math.max(1, Math.ceil(n * 2 / TW)), D = new Float32Array(TW * rows * 4);
-    const full = new Uint32Array(n * 6), parts = []; let i = 0;
+    const full = new Uint32Array(n * 6), parts = [], units = new Map(); let i = 0;
     for (const c of cells.values()) {
       // order in a cell: far-only mass lines | mass lines | their near pieces | members | trim | joints
       const rank = (st) => (st.far ? 0 : st.p === 3 ? (st.near ? 2 : 1) : 6 - st.p);
@@ -415,7 +427,9 @@ export class InkLines {
         const q7 = (x) => Math.max(0, Math.min(127, Math.round((x * 0.5 + 0.5) * 127)));
         const w2 = q7(ox) + 128 * (q7(oy) + 128 * ((ny < 0 ? 1 : 0) + 2 * (Math.min(7, Math.round(sg / 0.01)) + 8 * q6(st.s1 ?? 1))));
         D.set([st.a[0], st.a[1], st.a[2], w1, st.b[0], st.b[1], st.b[2], w2], o);
-        const v = i * 4; full.set([v, v + 2, v + 1, v + 1, v + 2, v + 3], i * 6); i++;
+        const v = i * 4; full.set([v, v + 2, v + 1, v + 1, v + 2, v + 3], i * 6);
+        if (st.u >= 0) { let l = units.get(st.u); if (!l) units.set(st.u, (l = [])); l.push(i); }
+        i++;
         if (st.far) farEnd = i * 6; else if (st.p === 3 && !st.near) massEnd = i * 6;
         else for (let p = 0; p < 4; p++) if (st.p >= 3 - p) ends[p] = i * 6;
       }
@@ -426,7 +440,8 @@ export class InkLines {
     if (this.tex) this.tex.dispose();
     this.tex = new THREE.DataTexture(D, TW, rows, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true;
     this.mat.uniforms.tS.value = this.tex;
-    this.full = full; this.parts = parts; this.n = n;
+    this.full = full; this.parts = parts; this.n = n; this.units = units;
+    for (const u of this.hidden) this.hideUnit(u, true);
     this.idx = new THREE.BufferAttribute(new Uint32Array(full.length), 1); this.idx.setUsage(THREE.DynamicDrawUsage);
     this.geo.setIndex(this.idx); this.geo.setDrawRange(0, 0);
     this.ready = true; this.last.set(1e9, 0, 0);
@@ -434,12 +449,15 @@ export class InkLines {
   /// Per frame: the index holds each cell's strokes as far down the priorities as its distance
   /// allows (rebuilt only when the eye has moved a few metres). Returns the triangles drawn.
   update(camera, w, h) {
+    let kt = 0;
+    for (const k of this.kids) { k.on = this.on; kt += k.update(camera, w, h); }
     this.mat.uniforms.uRes.value.set(w, h);
     this.mat.uniforms.uScale.value = Math.max(0.8, Math.min(h, w * 1.6) / 852);
     this.mesh.visible = this.ready && this.on;
-    if (!this.mesh.visible) return 0;
-    const e = camera.position;
-    if (e.distanceTo(this.last) < 4) return this.tris;
+    if (!this.mesh.visible) return kt;
+    let e = camera.position;
+    if (this.local) { this.local.updateMatrixWorld(); e = e.clone().applyMatrix4(this._inv.copy(this.local.matrixWorld).invert()); }
+    if (e.distanceTo(this.last) < 4) return this.tris + kt;
     this.last.copy(e);
     const N = this.mat.uniforms.uStyleN.value, F = this.mat.uniforms.uStyleF.value, I = this.idx.array; let k = 0;
     const ph = this.phone ? 0.8 : 1;
@@ -453,7 +471,33 @@ export class InkLines {
     }
     this.idx.clearUpdateRanges(); this.idx.addUpdateRange(0, k); this.idx.needsUpdate = true;
     this.geo.setDrawRange(0, k); this.tris = k / 3;
-    return this.tris;
+    return this.tris + kt;
+  }
+  /// The editor: a unit lifted out of the merged houses (moved, deleted) leaves its strokes out
+  /// (on) or takes them back (off).
+  hideUnit(u, on) {
+    if (on) this.hidden.add(u); else this.hidden.delete(u);
+    const l = this.units && this.units.get(u); if (!l) return;
+    const F = this.full;
+    for (const i of l) { const v = i * 4; if (on) F.fill(v, i * 6, i * 6 + 6); else F.set([v, v + 2, v + 1, v + 1, v + 2, v + 3], i * 6); }
+    this.last.set(1e9, 0, 0);
+  }
+  /// The editor: strokes for a group of its own (a lifted unit, a new building), found at once in
+  /// the group's own frame and drawn as its child, so they move, turn and squash with it.
+  /// Returns a function that takes them away.
+  forGroup(group) {
+    const meshes = []; group.updateMatrixWorld(true);
+    group.traverse((o) => { if (o.isMesh && /^house-(?!glass)/.test(o.name)) meshes.push(o); });
+    if (!meshes.length) return () => {};
+    const k = new InkLines({ phone: this.phone, sunW: this.mat.uniforms.uSunW, styleN: this.mat.uniforms.uStyleN.value, styleF: this.mat.uniforms.uStyleF.value, resid: this.mat.uniforms.uResid.value });
+    k.local = group; k._inv = new THREE.Matrix4();
+    const rel = group.matrixWorld.clone().invert(), out = [], counts = newCounts();
+    meshes.forEach((m, mi) => meshStrokes(m, mi, counts, out, 0.06, rel));
+    finishStrokes(out, counts);
+    for (const st of out) st.u = -1;
+    k.upload(this.phone ? out.filter((st) => st.p >= 1) : out);
+    k.on = this.on; group.add(k.mesh); this.kids.add(k);
+    return () => { this.kids.delete(k); if (k.mesh.parent) k.mesh.parent.remove(k.mesh); k.dispose(); };
   }
   dispose() { this.geo.dispose(); this.mat.dispose(); if (this.tex) this.tex.dispose(); }
 }
@@ -470,11 +514,11 @@ export function laneStrokes(lanes, hAt) {
       const [x0, y0] = p[i - 1], [x1, y1] = p[i], L = Math.hypot(x1 - x0, y1 - y0); if (L < 0.05) continue;
       const fx = (x1 - x0) / L, fy = (y1 - y0) / L, ex = -fy, ey = fx;
       const hw = (ln.hw ? (ln.hw[i - 1] + ln.hw[i]) / 2 : ln.w / 2) || 1.5;
-      // ruts: pieces of 1.5-4 m with gaps, each wandering a little off the line
+      // ruts: short pieces of 0.7-2.2 m with gaps, each wandering a little off the line
       for (const s of hw > 1.2 ? [-1, 1] : [0]) {
         const off = s * Math.min(0.8, hw * 0.38);
         for (let t = 0; t < L; ) {
-          const h = hash1(li * 13.1 + i * 7.7 + t * 1.3 + s * 3.1), len = 1.5 + h * 2.5, gap = 0.6 + hash1(h * 91.3) * 2.2;
+          const h = hash1(li * 13.1 + i * 7.7 + t * 1.3 + s * 3.1), len = 0.7 + h * 1.5, gap = 0.9 + hash1(h * 91.3) * 2.6;
           const a = Math.min(L, t + len), j0 = (hash1(h * 17.1) - 0.5) * 0.25, j1 = (hash1(h * 23.9) - 0.5) * 0.25;
           if (a - t > 0.4) out.push({ a: P(x0 + fx * t + ex * (off + j0), y0 + fy * t + ey * (off + j0)), b: P(x0 + fx * a + ex * (off + j1), y0 + fy * a + ey * (off + j1)), n: up, p: 2 });
           t = a + gap;
