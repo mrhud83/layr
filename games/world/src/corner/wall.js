@@ -2,7 +2,7 @@
 // play area's line (a rounded square, or the scene's own boundary), with a wall-walk behind a
 // crenellated parapet, round towers at the corners and every 70 m or so, and a gatehouse wherever
 // a real road of the map crosses the line. Past the wall the ground falls away in rough cliffs
-// (town.js terrain) to wild country far below (town-wild.js), cheap but hazy.
+// (town.js terrain) to wild country far below (wild.js): fields, hedgerows, woods and streams.
 //
 // The wall is built here as geometry in the houses' own meshes (houses.js Mesh), so it is the same
 // photographed, hex-tiled stone as the houses, damp and moss at its foot, lit by the same sun,
@@ -10,8 +10,8 @@
 // and to street view's collision as boxes: nobody walks through it; a gate opens onto the cliff
 // edge, which a barrier closes.
 import * as THREE from "three";
-import { edgeDist, noiseCanvas } from "../town.js";
-import { buildWild } from "../town-wild.js";
+import { edgeDist } from "../town.js";
+import { buildWild } from "./wild.js";
 import { loadSet } from "./ground.js";
 import { HEX_GLSL } from "./hex.js";
 
@@ -353,7 +353,7 @@ export async function buildEdge({ area, hAt, phone, U, base, gates }) {
       // grass and scrub on the ledges and at the brow, the green thinning down the face
       float up = normalize(vWn).y;
       gLedge = smoothstep(0.62, 0.86, up + (cn(vWp * 0.35) - 0.5) * 0.3);
-      vec3 grass = texture2D(tGrassC, vWp.xz / 3.2).rgb * vec3(0.78, 0.82, 0.62) * (0.7 + 0.5 * cn(vWp * 0.2));
+      vec3 grass = hxTex(tGrassC, hxSetup(vWp.xz / 3.2, 1.0, vec2(0.0), 0.8)).rgb * vec3(0.78, 0.82, 0.62) * (0.7 + 0.5 * cn(vWp * 0.2));   // (hex-tiled: no repeat)
       vec3 col = mix(rock, grass, gLedge * (0.55 + 0.45 * smoothstep(uTop - 120.0, uTop - 5.0, vWp.y)));
       // deeper down, cooler and dimmer: the light reaching into the gulf
       col *= mix(0.6, 1.0, smoothstep(uTop - 170.0, uTop - 10.0, vWp.y));
@@ -366,14 +366,10 @@ export async function buildEdge({ area, hAt, phone, U, base, gates }) {
   cliff.receiveShadow = true; cliff.name = "cliff";
   group.add(cliff);
 
-  // ---- the wild country far below (pass five's), its trees painted, mist in the valley ----
+  // ---- the wild country far below (wild.js), mist in the valley ----
   let half = 0; for (const [x, y] of area) half = Math.max(half, Math.abs(x), Math.abs(y));
-  const noiseTex = new THREE.CanvasTexture(noiseCanvas(256, 9)); noiseTex.wrapS = noiseTex.wrapT = THREE.RepeatWrapping; noiseTex.needsUpdate = true;
-  const wild = buildWild({ half: half + 58, phone, noiseTex, U: { ...U, uCloudSh: { value: 0.7 } }, floor: -150 + top });
+  const wild = buildWild({ half: half + 58, phone, U, floor: -150 + top, grass });
   wild.group.name = "wild";
-  // one mist sheet is enough here (a draw call saved)
-  const mists = wild.group.children.filter((m) => m.geometry?.type === "RingGeometry");
-  for (const m of mists.slice(1)) wild.group.remove(m);
   // whether anything past the wall can show: rays through the top of the picture that meet the
   // plateau inside the wall (below its lowest ground) hide all of it
   let zMin = 1e9;

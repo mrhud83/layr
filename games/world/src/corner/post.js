@@ -196,7 +196,7 @@ export class Post {
           float sunAmt = max(dot(rd, uSunW), 0.0);
           vec3 inscat = uFogC * (1.0 + 0.25 * rd.y) + uSunC * (pow(sunAmt, 2.0) * 0.3 + pow(sunAmt, 6.0) * 0.8 + pow(sunAmt, 48.0) * 0.9);
           // the first 45 m of air stay clear: haze gathers beyond, over the far town
-          float fog = hazeAlong(max(dist - max(32.0, min(uFocus * 1.15, 420.0)) * uFogNear, 0.0), uCamPos.y, max(y1, uFogBase - 18.0), uFogD * mix(1.0, 0.32, smoothstep(uFogBase - 25.0, uFogBase - 110.0, y1)), uFogH, uFogBase);   // (the land far below the cliffs is hazed by its distance, not by the depth of air over it)
+          float fog = hazeAlong(max(dist - max(32.0, min(uFocus * 1.15, 420.0)) * uFogNear, 0.0), uCamPos.y, max(y1, uFogBase - 18.0), uFogD * mix(1.0, 0.16, smoothstep(uFogBase - 25.0, uFogBase - 110.0, y1)), uFogH, uFogBase);   // (the land far below the cliffs is hazed by its distance, not by the depth of air over it)
           if (dz >= 1.0) fog *= 0.55;
           float mist = dz < 1.0 ? hazeAlong(max(dist - 40.0, 0.0), uCamPos.y, max(y1, uFogBase - 1.5), 0.02 * uMist, 1.6, uFogBase + 0.3) * (1.0 - smoothstep(uFogBase - 0.5, uFogBase + 4.0, Wp.y)) * smoothstep(uFogBase - 20.0, uFogBase - 6.0, Wp.y) : 0.0;
           c = mix(c, inscat, clamp(fog, 0.0, 1.0));

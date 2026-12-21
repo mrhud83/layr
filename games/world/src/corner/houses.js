@@ -345,10 +345,15 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       const isFront = side === frontSide;
       const out = 0.06, sgn = (x) => x * (1 + out / Math.max(r.a, r.b));
       if (party) {
-        // a party wall: only the part standing above the lower neighbour shows
-        // a party wall: drawn in full, since the neighbour may stand forward, back or lower
+        // a party wall: drawn in full, since the neighbour may stand forward, back or lower; at an
+        // end, the upper floors reach out over a jetty as far as the jettied front does (else a
+        // strip of the oversail's end stood open)
         face(lowMat, lowCol, s0, t0, s1, t1, base, zMid, [], lowTile, ot);
-        if (two) face(upMat, upCol, s0, t0, s1, t1, zMid, eave, [], upTile, ot);
+        if (two) {
+          const ends = side === 0 || side === 1, fs = front === 1 ? 1 : -1;
+          const T0 = ends && jet && Math.sign(t0) === fs ? t0 + Math.sign(t0) * jet : t0, T1 = ends && jet && Math.sign(t1) === fs ? t1 + Math.sign(t1) * jet : t1;
+          face(upMat, upCol, s0, T0, s1, T1, zMid, eave, [], upTile, ot);
+        }
         continue;
       }
       face(M.stone, st, sgn(s0), sgn(t0), sgn(s1), sgn(t1), base, gTop + 0.45, [], 3.5, ot);
@@ -397,9 +402,9 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
             M.oak.quad(c0, d0, d1, c1, [-sideN[0], -sideN[1], -sideN[2]], [[0, 0], [L2 / 1.2, 0], [L2 / 1.2, 0.04], [0, 0.04]], ot);
           }
         }
-        // jetty: joist ends under the oversail, and its soffit
-        if (j && fi === 1 && !LITE) {
-          const nj = Math.max(3, Math.round(f.len / 0.45));
+        // jetty: joist ends under the oversail, and its soffit (the cheap version keeps the soffit)
+        if (j && fi === 1) {
+          const nj = LITE ? -1 : Math.max(3, Math.round(f.len / 0.45));
           for (let q = 0; q <= nj; q++) M.oak.box(...[f.A[0] + f.ex[0] * (f.len * q / nj) - f.n[0] * j * 0.5, f.A[1] + f.ex[1] * (f.len * q / nj) - f.n[1] * j * 0.5, floor1 - 0.08], 0.06, j * 0.5 + 0.04, 0.08, f.ex, [f.n[0], f.n[1]], 1.2, ot);
           const S0 = L(s0, t0), S1 = L(s1, t1), Q1 = L(s1, T1), Q0 = L(s0, T0);
           M.oak.quad([S1[0], S1[1], floor1 - 0.02], [S0[0], S0[1], floor1 - 0.02], [Q0[0], Q0[1], floor1 - 0.02], [Q1[0], Q1[1], floor1 - 0.02], [0, 0, -1], [[0, 0], [f.len / 1.2, 0], [f.len / 1.2, j / 1.2], [0, j / 1.2]], [ot[0] * 0.6, ot[1] * 0.6, ot[2] * 0.6, 1]);
@@ -458,6 +463,9 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const sA = -r.a - vgE[0], sB = r.a + vgE[1], sMid = (sA + sB) / 2, sHalf = (sB - sA) / 2;
     const runOf = (sd) => (sd === 1 ? bF : bB) + (nbr[sd === 1 ? 2 : 3] >= 0 ? 0.03 : ov);
     const hipD = hipF.map((f) => f * Math.min(runOf(1), runOf(-1)) * 0.95);
+    // (on a short ridge over a wide span the two hips would cross and turn the slopes inside out:
+    // they share what length there is, leaving a short ridge)
+    { const room = Math.max(0, sB - sA - 0.3), sum = hipD[0] + hipD[1]; if (sum > room) { const k = room / sum; hipD[0] *= k; hipD[1] *= k; } }
     const rsA = sA + hipD[0], rsB = sB - hipD[1];   // the ridge's ends
     // old clay mostly dark rust-brown, some weathered to grey-brown; few bright
     const rOld = H(24), rDk = 0.6 + 0.36 * H(25), rm = M[roofK];
@@ -481,8 +489,8 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
         for (let j = 0; j < nf; j++) {
           const f0 = j / nf, f1 = (j + 1) / nf;
           rm.oquad(P(k, f1), P(k + 1, f1), P(k + 1, f0), P(k, f0), n, [UV(k, f1), UV(k + 1, f1), UV(k + 1, f0), UV(k, f0)], rt);
-          // underside (seen under the eaves): boarding
-          if (!LITE) M.oak.oquad(P(k, f0, dz), P(k + 1, f0, dz), P(k + 1, f1, dz), P(k, f1, dz), un, [[k, f0 * slopeL], [k + 1, f0 * slopeL], [k + 1, f1 * slopeL], [k, f1 * slopeL]], [0.5, 0.45, 0.4, 1]);
+          // underside (seen under the eaves): boarding (in the cheap version too: one quad a slope)
+          M.oak.oquad(P(k, f0, dz), P(k + 1, f0, dz), P(k + 1, f1, dz), P(k, f1, dz), un, [[k, f0 * slopeL], [k + 1, f0 * slopeL], [k + 1, f1 * slopeL], [k, f1 * slopeL]], [0.5, 0.45, 0.4, 1]);
         }
         // eave edge: the thickness of the roof
         const e0 = UV(k, 1)[0], e1 = UV(k + 1, 1)[0];

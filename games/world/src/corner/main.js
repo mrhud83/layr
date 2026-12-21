@@ -26,6 +26,7 @@ import { attachEdit } from "./edit.js";
 import { makeEditUI } from "./edit-ui.js";
 import { attachMarker } from "./marker.js";
 import { makeMapOverlay } from "./mapover.js";
+import { makeShadowFit } from "./shadowfit.js";
 
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -370,19 +371,14 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   size();
   addEventListener("resize", size);
 
-  const shadowAt = new THREE.Vector3(1e9, 0, 0);
+  // the sun's shadow map fitted to the view, faded out before its edge (shadowfit.js)
+  const sfit = makeShadowFit({ sun, camera, hAt, R, mapSize: ss, phone });
+  sfit.wrap(three);
   function fitShadow(force) {
-    const f = street.focus() || now;   // on the street, round the eye
-    const t = new THREE.Vector3(f.x, hAt(f.x, f.y), -f.y);
-    const span = THREE.MathUtils.clamp(f.dist * 1.25, 34, 110);
-    if (!force && t.distanceTo(shadowAt) < span * 0.12 && Math.abs(span - (sun.shadow.camera.right || 0)) < span * 0.15) return false;
-    shadowAt.copy(t);
-    const sc = sun.shadow.camera;
-    sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span; sc.near = 1; sc.far = 600;
-    sun.position.copy(t).addScaledVector(sunDir, 300); sun.target.position.copy(t); sun.target.updateMatrixWorld();
-    sc.updateProjectionMatrix();
-    renderer.shadowMap.needsUpdate = true;
-    return true;
+    if (force) sfit.wrap(three);
+    const ch = sfit.fit(sunDir, force);
+    if (ch) renderer.shadowMap.needsUpdate = true;
+    return ch;
   }
   const clock0 = performance.now();
   const seconds = () => (shot ? 12.5 : (performance.now() - clock0) / 1000);
@@ -409,6 +405,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     sunFar.copy(camera.position).addScaledVector(sunDir, 4000);
     post.focus = (street.focus() || now).dist;
     // a view mostly in shade by day is let up a little, as the eye would
+    if (frameN % 240 === 0) sfit.wrap(three);
     if (++frameN % 12 === 1 || shot) {
       const day = THREE.MathUtils.smoothstep(sunEl, 2, 8) * (1 - Math.min(1, wx.cloud * 1.2));
       shadeLift = day > 0.01 ? day * (1 - litFraction(now, now.heading)) : 0;
@@ -443,7 +440,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
 
   // where the visitor is (marker.js) and the real map over the ground (mapover.js)
   const marker = attachMarker({ three, camera, hAt, R, bound: Math.min(...area.map(([x, y]) => Math.hypot(x, y))) - 12, inside: (x, y) => edgeDist(area, x, y) > 8, origin, mode: shot || window.TOWN_OFFLINE ? "off" : locate, street, want, U, buttons: !shot,
-    open: (x, y) => !world.parts.onHouse(x, y, 1.5), lane: (x, y) => world.parts.onRoad(x, y, 0) });
+    open: (x, y) => !world.parts.onHouse(x, y, 1.5), lane: (x, y) => world.parts.onRoad(x, y, 0), boxes: () => world.parts.occ.boxes });
   const mapOver = makeMapOverlay({ three, scene, ground: world.parts.ground.mesh, S: Math.min(world.parts.groundR, R + 40), renderer, phone, camera, hAt, clear: world.clear, U });
 
   let lastTick = performance.now();
@@ -511,6 +508,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     onHaze: (k) => { hazeK = k; try { localStorage.setItem("corner.haze", String(k)); } catch {} setSun(sunEl); draw(); },
     sun: sunEl,
     map: { get: () => mapOver.state(), set: (on, op) => { mapOver.set(on, op); if (shot) draw(); } },
+    ring: { get: () => marker.ring(), set: (r) => { const v = marker.ring(r); if (shot) draw(); return v; }, presets: marker.presets },
   });
 
   fitShadow(true);
@@ -599,11 +597,13 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     /// Ink and wash (ink.js): ink() reads the strength, ink(k) sets it (0 off, 1 medium); dbg 3 shows the drawing alone.
     ink(k, dbg) { if (k === undefined) return post.ink ? post.ink.k : 0; post.setInk(k); if (post.ink) post.ink.inkMat.uniforms.uDbg.value = dbg || 0; if (shot) draw(); return true; },
     /// You are here (marker.js): state() in metres from the origin, find() flies the view there.
-    you: { state: () => marker.state(), find: () => marker.findMe(), mode: (m) => marker.mode(m) },
+    you: { state: () => marker.state(), find: () => marker.findMe(), mode: (m) => marker.mode(m), ring: (r) => { const v = marker.ring(r); if (shot) draw(); return v; }, fake: (x, y, hd) => { marker.fake(x, y, hd); draw(); return marker.state(); } },
     /// The real map over the ground (mapover.js): map() reads, map(on, opacity 0..1) sets.
     map(on, op) { if (on === undefined && op === undefined) return mapOver.state(); const r = mapOver.set(on, op); if (shot) draw(); return r; },
     /// The street names drawn now over the picture ({ name, x, y, ang, size, a }), for checks.
     mapLabels: () => mapOver.labels(),
+    /// For checks: the built parts (world.js), and the scene graph.
+    parts: () => world.parts, three: () => three, shadow: () => sfit.state(),
   };
   window.__town = { ready: true, stats: () => window.__corner.stats(), draw: () => draw() };
 

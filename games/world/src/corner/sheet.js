@@ -146,6 +146,16 @@ const CSS = `
 .cs-range::-moz-range-thumb { width: 44px; height: 44px; border: 0; background: ${U("thumb.svg")} center / 44px 44px no-repeat; }
 .cs-range:active::-webkit-slider-thumb, .cs-range:focus-visible::-webkit-slider-thumb { transform: scale(1.18); }
 
+/* the ring: presets, then metal, runes and glow, folded away until asked for */
+.cs-ringx { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 4px; }
+.cs-ringx[hidden] { display: none; }
+.cs-ringx .cs-seg { flex-wrap: wrap; align-self: stretch; }
+.cs-ringx .cs-seg button { flex: 1; min-width: 0; padding: 0 4px; letter-spacing: 0.1em; text-indent: 0.1em; font-size: 10.5px; }
+.cs-ringlab { padding: 0 8px; font: 600 10px/1.2 "CS Caps", Georgia, serif; letter-spacing: 0.2em; text-transform: uppercase; color: ${GOLD}; opacity: .8; }
+.cs-glows { display: flex; gap: 10px; padding: 2px 8px; }
+.cs-glows button { width: 34px; height: 34px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  box-shadow: inset 1px 2px 3px rgba(0,0,0,0.8), 0 0 0 1px rgba(0,0,0,0.7), 0 1px 0 rgba(255,232,190,0.16); }
+.cs-glows button.on { box-shadow: inset 1px 2px 3px rgba(0,0,0,0.6), 0 0 0 2px #f0d48e, 0 0 10px var(--g); }
 /* credits: the map's sources, small, at the foot of the panel (the licence asks for them) */
 .cs-credit { margin: 10px 4px 0; font: 500 12px/1.35 "CS Book", "EB Garamond", Georgia, serif; color: #8d8574; text-align: center; text-shadow: 0 -1px 0 rgba(0,0,0,0.85); }
 /* the page's own map-data line at the screen's foot: the panel carries it in Your Territory */
@@ -228,6 +238,8 @@ const SKY = eng(`${cut("M2 19H22")}<path class="e-cut" d="M4 19A8 8 0 0 1 20 19"
   <g class="cs-cloud">${cut("M8 16.5H17.5A2.6 2.6 0 0 0 17 11.4A3.6 3.6 0 0 0 10.2 12A2.3 2.3 0 0 0 8 16.5Z")}</g>`);
 // Map roundel: a folded sheet with a road across it.
 const MAPI = eng(cut("M3.5 6.5L9 4.5L15 6.5L20.5 4.5V17.5L15 19.5L9 17.5L3.5 19.5Z") + cut("M9 4.5V17.5M15 6.5V19.5") + `<path class="e-cut" d="M5 15C9 13 12 11.5 19 9" stroke-dasharray="1.2 1.6"/>`);
+// Ring roundel: a band seen a little from above, with cut marks round it.
+const RINGI = eng(cut("M12 7.5C17.5 7.5 21 9.6 21 12.2C21 14.8 17.5 16.9 12 16.9C6.5 16.9 3 14.8 3 12.2C3 9.6 6.5 7.5 12 7.5Z") + cut("M12 10C15.4 10 17.4 11 17.4 12.2C17.4 13.4 15.4 14.4 12 14.4C8.6 14.4 6.6 13.4 6.6 12.2C6.6 11 8.6 10 12 10Z") + `<path class="e-cut" d="M5.2 10.4L6 11.4M9 8.4L9.3 9.6M15 8.4L14.7 9.6M18.8 10.4L18 11.4M8.2 15.9L8.6 14.7M15.8 15.9L15.4 14.7"/>`);
 const FAINT = eng(cut("M12 5A7 7 0 1 1 12 19A7 7 0 1 1 12 5"));
 const FULL = eng(cut("M12 5A7 7 0 1 1 12 19A7 7 0 1 1 12 5") + `<path d="M12 7.5A4.5 4.5 0 1 1 12 16.5A4.5 4.5 0 1 1 12 7.5Z" fill="currentColor" stroke="#030405" stroke-width="0.6"/>`);
 const LOW = eng(cut("M3 15H21") + cut("M7 15A5 5 0 0 1 17 15"));
@@ -260,7 +272,7 @@ const weatherWord = (w = {}) => {
   }
 };
 
-export function makeSheet({ onSun, onDay = null, dayFrac = null, haze = 1, onHaze = null, sun = 22, place = null, map = null }) {
+export function makeSheet({ onSun, onDay = null, dayFrac = null, haze = 1, onHaze = null, sun = 22, place = null, map = null, ring = null }) {
   addStyles();
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const api = () => (typeof window !== "undefined" ? window.__corner : null);
@@ -399,13 +411,48 @@ export function makeSheet({ onSun, onDay = null, dayFrac = null, haze = 1, onHaz
   }
   mapRow.hidden = mapRule.hidden = !map;
 
+  // ---- your ring (marker.js, ring.js): a preset, or its metal, runes and glow, kept on the device ----
+  const ringRow = el("div", "cs-row"), ringRule = rule();
+  let refreshRing = () => {};
+  if (ring) {
+    const rh = el("div", "cs-rowhead"), rr = el("div", "cs-roundel"), rt = el("div", "cs-txt"), rv = el("div", "cs-val");
+    rr.append(svg(RINGI)); rt.append(el("span", "cs-name", "Your ring"), rv);
+    const rseg = el("div", "cs-seg"), rEdit = el("button", "", "Change");
+    rEdit.setAttribute("aria-label", "Change your ring"); rEdit.setAttribute("aria-expanded", "false"); rseg.append(rEdit); rh.append(rr, rt, rseg);
+    const box = el("div", "cs-ringx"); box.hidden = true;
+    const P = ring.presets || {};
+    const MATN = { bronze: "Bronze", iron: "Iron", stone: "Stone", verdigris: "Green" }, RUNN = { stave: "Staves", whorl: "Whorls", knot: "Knots" };
+    const GLOWC = { amber: "#ffb04a", ember: "#ff5a2a", moon: "#9fd0ff", spirit: "#7dffc0", violet: "#b98cff" };
+    const segOf = (label, opts, key) => {
+      const lab = el("div", "cs-ringlab", label), sg = el("div", "cs-seg"), bs = {};
+      for (const [k, n] of Object.entries(opts)) { const b = el("button", "", n); b.addEventListener("click", () => { ring.set(key ? { [key]: k } : { ...P[k] }); refreshRing(); }); bs[k] = b; sg.append(b); }
+      box.append(lab, sg); return bs;
+    };
+    const bPre = segOf("Rings", Object.fromEntries(Object.entries(P).map(([k, p]) => [k, p.name])), null);
+    const bMat = segOf("Metal", MATN, "mat"), bRun = segOf("Runes", RUNN, "glyph");
+    const glab = el("div", "cs-ringlab", "Glow"), gw = el("div", "cs-glows"), bGlow = {};
+    for (const [k, c] of Object.entries(GLOWC)) { const b = el("button"); b.style.background = `radial-gradient(circle at 40% 35%, #fff8, ${c} 45%, #000a)`; b.style.setProperty("--g", c); b.setAttribute("aria-label", "Glow " + k); b.addEventListener("click", () => { ring.set({ glow: k }); refreshRing(); }); bGlow[k] = b; gw.append(b); }
+    box.append(glab, gw);
+    ringRow.append(rh, box);
+    rEdit.addEventListener("click", () => { box.hidden = !box.hidden; rEdit.classList.toggle("on", !box.hidden); rEdit.setAttribute("aria-expanded", String(!box.hidden)); });
+    refreshRing = () => {
+      const r = ring.get(), pk = Object.keys(P).find((k) => { const p = P[k]; return p.mat === r.mat && p.glyph === r.glyph && p.glow === r.glow && p.band === r.band; });
+      rv.replaceChildren(document.createTextNode(pk ? P[pk].name + " " : "Your own "), el("i", "", `${MATN[r.mat] || ""} · ${(RUNN[r.glyph] || "").toLowerCase()}`));
+      for (const [k, b] of Object.entries(bPre)) { b.classList.toggle("on", k === pk); b.setAttribute("aria-pressed", String(k === pk)); }
+      for (const [k, b] of Object.entries(bMat)) { b.classList.toggle("on", k === r.mat); b.setAttribute("aria-pressed", String(k === r.mat)); }
+      for (const [k, b] of Object.entries(bRun)) { b.classList.toggle("on", k === r.glyph); b.setAttribute("aria-pressed", String(k === r.glyph)); }
+      for (const [k, b] of Object.entries(bGlow)) { b.classList.toggle("on", k === r.glow); b.setAttribute("aria-pressed", String(k === r.glow)); }
+    };
+  }
+  ringRow.hidden = ringRule.hidden = !ring;
+
   // ---- the place: the address field, when the page gives one ----
   const placeRow = el("div", "cs-row cs-place");
   if (place) placeRow.append(place);
   const placeRule = rule(); placeRule.hidden = !place;
 
   const credit = el("p", "cs-credit", CREDITS);
-  plate.append(head, rule(), sky, mapRule, mapRow, placeRule, placeRow, credit);
+  plate.append(head, rule(), sky, mapRule, mapRow, ringRule, ringRow, placeRule, placeRow, credit);
   frame.append(plate, crest);
   sheet.append(frame);
   document.body.append(shade, sheet, tab);
@@ -417,7 +464,7 @@ export function makeSheet({ onSun, onDay = null, dayFrac = null, haze = 1, onHaz
     tab.classList.toggle("off", isOpen);
     document.body.classList.toggle("cs-open", isOpen);
     clearInterval(poll); poll = 0;
-    if (isOpen) { refreshSky(); refreshMap(); poll = setInterval(() => { if (mode === "live") refreshSky(); }, 4000); }
+    if (isOpen) { refreshSky(); refreshMap(); refreshRing(); poll = setInterval(() => { if (mode === "live") refreshSky(); }, 4000); }
     return isOpen;
   }
   tab.addEventListener("pointerdown", () => tab.classList.add("down"));
