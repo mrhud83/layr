@@ -1,6 +1,6 @@
 name: Deploy territory preview to GitHub Pages
 # Publishes the site as main's prototype (unchanged, at the root) plus the territory page at
-# /territory/. Only committed code and the public Old Town sample are included.
+# /territory/, and Astra's Tekton branch at /tekton/. Only committed code and the public Old Town sample are included.
 on:
   push:
     branches: [claude/trusting-ramanujan-uhcx4c]
@@ -30,15 +30,22 @@ jobs:
         with:
           ref: main
           path: main-site
+      - uses: actions/checkout@v4
+        with:
+          ref: Tekton
+          path: tekton
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: npm ci --omit=optional || npm install
         working-directory: games/world
+      - run: npm ci --omit=optional || npm install
+        working-directory: tekton/games/world
       - run: |
           mkdir -p site
           cp -r main-site/prototype/. site/
           node games/world/tools/territory-site.mjs site/territory
+          (cd tekton/games/world && node tools/territory-site.mjs "$GITHUB_WORKSPACE/site/tekton")
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
