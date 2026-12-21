@@ -67,7 +67,7 @@ function segDist(px, py, ax, ay, bx, by) {
   return Math.hypot(px - ax - vx * t, py - ay - vy * t);
 }
 
-export function attachEdit({ world, three, camera, canvas, renderer, scene, U, shot = false, street = null, view, onState = () => {} }) {
+export function attachEdit({ world, three, camera, canvas, renderer, scene, U, shot = false, street = null, view, onState = () => {}, ink = null }) {
   const P = world.parts, hAt = P.hAt;
   const layer = new THREE.Group(); layer.name = "edits"; three.add(layer);
   const key = storeKey(scene);
@@ -121,6 +121,7 @@ export function attachEdit({ world, three, camera, canvas, renderer, scene, U, s
     P.occ.boxes.push(...live);
     group.traverse((o) => { if (o.isMesh && o.geometry.attributes.aBase && !o.geometry.userData.base0) o.geometry.userData.base0 = o.geometry.attributes.aBase.array.slice(); });
     layer.add(group);
+    const inkOff = ink ? ink.forGroup(group) : null;   // its pen lines move with it (inklines.js)
     const T = { x: pivot[0], y: pivot[1], rot: 0, s: 1 };
     const tr = (c) => { const r = rot2([c[0] - pivot[0], c[1] - pivot[1]], T.rot); return [T.x + r[0] * T.s, T.y + r[1] * T.s]; };
     let zLast = z0;
@@ -138,6 +139,7 @@ export function attachEdit({ world, three, camera, canvas, renderer, scene, U, s
       },
       bounds() { const c = tr(box.c), z = groundOf(T.x, T.y); return { c, u: rot2(box.u, T.rot), a: box.a * T.s, b: box.b * T.s, z0: z + (box.z0 - z0) * T.s, z1: z + (box.z1 - z0) * T.s }; },
       dispose() {
+        if (inkOff) inkOff();
         layer.remove(group);
         for (const L of live) { const i = P.occ.boxes.indexOf(L); if (i >= 0) P.occ.boxes.splice(i, 1); }
         group.traverse((o) => { if (o.isMesh && o.geometry.userData.own !== false) o.geometry.dispose(); });
@@ -188,6 +190,7 @@ export function attachEdit({ world, three, camera, canvas, renderer, scene, U, s
     return group;
   }
   function hideUnit(u, on) {
+    if (ink) ink.hideUnit(u, on);
     for (const [mi, tris] of unitTris.get(u) || []) {
       const m = merged[mi], idx = m.geometry.index.array, idx0 = m.userData.idx0;
       let lo = Infinity, hi = -1;

@@ -437,7 +437,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   // building and changing the territory (edit.js): its touches are taken before the map's
   let ui = null, edit = null;
   try {
-    edit = attachEdit({ world, three, camera, canvas, renderer, scene, U, shot, street, view: () => now, onState: (st) => ui && ui.update(st) });
+    edit = attachEdit({ world, three, camera, canvas, renderer, scene, U, shot, street, view: () => now, onState: (st) => ui && ui.update(st), ink: inkLines });
     ui = makeEditUI({ base, edit, isStreet: () => street.active() });
   } catch (e) { console.error("building is not available:", e); edit = null; }
 
@@ -595,6 +595,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     season(d) { if (!world.parts.trees.season) return null; const r = world.parts.trees.season(d); if (d !== undefined) draw(); return r; },
     paintTrees: () => PAINT_TREES,
     /// Authored ink strokes on the houses and the church (inklines.js): inkLines(true|false).
+    /// For checks: inkDbg({ dbg: 1 shows each stroke's quad and line in red, depth: false draws them over everything }).
+    inkDbg(o = {}) { inkLines.mat.uniforms.uDbg.value = o.dbg || 0; inkLines.mat.depthTest = o.depth !== false; inkLines.mat.needsUpdate = true; draw(); return true; },
     inkLines(on) { if (on && !inkLines.ready) buildInk(); inkLines.on = !!on; if (shot) draw(); return { on: inkLines.on, ...inkLines.stats }; },
     /// Ink and wash (ink.js): ink() reads the strength, ink(k) sets it (0 off, 1 medium); dbg 3 shows the drawing alone.
     ink(k, dbg) { if (k === undefined) return post.ink ? post.ink.k : 0; post.setInk(k); if (post.ink) post.ink.inkMat.uniforms.uDbg.value = dbg || 0; if (shot) draw(); return true; },
