@@ -20,6 +20,7 @@ import { sky, guessPlace, STATES, fetchWeather, fromOpenMeteo } from "./live.js"
 import { groundWeather } from "./ground.js";
 import { BAKE } from "./bake.js";
 import { attachGestures } from "./gestures.js";
+import { attachHome } from "./interior-ui.js";
 import { attachStreet } from "./street.js";
 import { attachEdit } from "./edit.js";
 import { makeEditUI } from "./edit-ui.js";
@@ -420,13 +421,20 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   // street view (street.js): its button flies down to a lane and back; while there it has the touches
   const street = attachStreet({ canvas, camera, hAt, lanes: world.parts.lanes, boxes: () => world.parts.occ.boxes, trunks: world.parts.spots.slice(0, world.parts.nearSpots), bound: R * 1.25, groundAt, heading: () => now.heading, base, buttons: !shot });
   if (q.get("bob") === "1") street.bob(true);
-  const nav = attachGestures({ canvas, want, limits, bound: R, keepIn, groundAt, height: H, enabled: () => !street.active() });
+  const nav = attachGestures({ canvas, want, limits, bound: R, keepIn, groundAt, height: H, enabled: () => !street.active() && !(homeUI && homeUI.inside()) });
   // building and changing the territory (edit.js): its touches are taken before the map's
   let ui = null, edit = null;
   try {
     edit = attachEdit({ world, three, camera, canvas, renderer, scene, U, shot, street, view: () => now, onState: (st) => ui && ui.update(st) });
     ui = makeEditUI({ base, edit, isStreet: () => street.active() });
   } catch (e) { console.error("building is not available:", e); edit = null; }
+
+  // your home (interior-ui.js): its button goes in at the front door; inside has its own picture
+  let homeUI = null, homeSt = false;
+  try {
+    homeUI = attachHome({ canvas, renderer, world, scene, base, shot, phone, want, now, draw, street, closeBuild: () => ui && ui.open(false),
+      sky: () => ({ dir: sunDir, el: sunEl, night: U.uNight.value, col: sun.color, cloud: wx.cloud }) });
+  } catch (e) { console.error("the home is not available:", e); homeUI = null; }
 
   // where the visitor is (marker.js) and the real map over the ground (mapover.js)
   const marker = attachMarker({ three, camera, hAt, R, bound: Math.min(...area.map(([x, y]) => Math.hypot(x, y))) - 12, inside: (x, y) => edgeDist(area, x, y) > 8, origin, mode: shot || window.TOWN_OFFLINE ? "off" : locate, street, want, U, buttons: !shot,
@@ -438,6 +446,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     if (!alive) return;
     requestAnimationFrame(tick);
     if (shot) return;
+    if (homeUI) { const st = street.active(); if (st !== homeSt) { homeSt = st; homeUI.update(); } if (homeUI.inside()) { lastTick = performance.now(); homeUI.frame(); return; } }
     const tNow = performance.now(); nav.step((tNow - lastTick) / 1000); lastTick = tNow;
     follow();
     draw();
@@ -581,6 +590,20 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     map(on, op) { if (on === undefined && op === undefined) return mapOver.state(); const r = mapOver.set(on, op); if (shot) draw(); return r; },
     /// The street names drawn now over the picture ({ name, x, y, ang, size, a }), for checks.
     mapLabels: () => mapOver.labels(),
+    /// Your home (interior-ui.js, interior.js): home() the house; enterHome(on) goes in or out;
+    /// interior() its rooms, pieces and what drawing it costs; interiorEdits() its change list;
+    /// inside: the controls (floor, mode, walkTo, add, select, drag, rotate, paint, undo...).
+    home: () => (homeUI ? homeUI.home() : null),
+    enterHome: async (on = true, opts) => { if (!homeUI) return false; const r = await homeUI.enter(!!on, opts); return r; },
+    interior: () => { const I = homeUI && homeUI.api(); if (!I) return null; if (shot && homeUI.inside()) homeUI.render(); return { ...I.info(), draw: I.stats(), lights: I.lights(), floor: I.floor(), mode: I.mode(), inside: homeUI.inside() }; },
+    interiorEdits: () => { const I = homeUI && homeUI.api(); return I ? I.edits() : []; },
+    inside: homeUI && {
+      api: () => homeUI.api(),
+      record: () => homeUI.record(),
+      render: () => { homeUI.render(); return homeUI.api() ? homeUI.api().stats() : null; },
+      transition: (k, f) => homeUI.transition(k, f), clearTransition: () => homeUI.clearTransition(),
+      deco: (on) => homeUI.deco(on), cat: (c) => homeUI.cat(c), say: (t) => homeUI.say(t), update: () => homeUI.update(),
+    },
   };
   window.__town = { ready: true, stats: () => window.__corner.stats(), draw: () => draw() };
 
@@ -589,7 +612,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   function dispose() {
     alive = false;
     removeEventListener("resize", size);
-    nav.detach(); street.detach(); sheet.destroy(); marker.detach(); mapOver.dispose(); if (edit) { edit.detach(); ui.destroy(); }
+    nav.detach(); if (homeUI) homeUI.detach(); street.detach(); sheet.destroy(); marker.detach(); mapOver.dispose(); if (edit) { edit.detach(); ui.destroy(); }
     try { renderer.dispose(); renderer.forceContextLoss(); } catch { /* already gone */ }
     canvas.replaceWith(canvas.cloneNode(false));
     window.__corner = null; window.__town = null;
