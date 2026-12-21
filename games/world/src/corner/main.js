@@ -12,7 +12,7 @@
 import * as THREE from "three";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { terrain, playArea, edgeDist } from "../town.js";
-import { loadTrees, buildTrees } from "./trees.js";
+import { loadTrees, buildTrees, PAINT as PAINT_TREES } from "./treeset.js";
 import { Post } from "./post.js";
 import { laneStrokes, InkLines } from "./inklines.js";
 import { buildCorner } from "./world.js";
@@ -589,7 +589,9 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     /// The trees' season (season.js): season() reads it, season("YYYY-MM-DD") shows that time of year.
     /// For checks: the trees with their painted kinds ({ x, y, h, kind }).
     treeKinds: () => world.parts.trees.sets.flatMap((st) => st.items.map((t) => ({ x: t.x, y: t.y, h: t.h, kind: st.kind }))),
-    season(d) { const r = world.parts.trees.season(d); if (d !== undefined) draw(); return r; },
+    /// The scanned trees (default) have no seasons yet: season() answers null there. paintTrees() says which trees are on.
+    season(d) { if (!world.parts.trees.season) return null; const r = world.parts.trees.season(d); if (d !== undefined) draw(); return r; },
+    paintTrees: () => PAINT_TREES,
     /// Authored ink strokes on the houses and the church (inklines.js): inkLines(true|false).
     inkLines(on) { if (on && !inkLines.ready) buildInk(); inkLines.on = !!on; if (shot) draw(); return { on: inkLines.on, ...inkLines.stats }; },
     /// Ink and wash (ink.js): ink() reads the strength, ink(k) sets it (0 off, 1 medium); dbg 3 shows the drawing alone.

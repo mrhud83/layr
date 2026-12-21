@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { seasonAt, parseDate } from "../src/corner/season.js";
-import { buildTrees, SPECIES } from "../src/corner/trees.js";
+import { buildTrees, SPECIES } from "../src/corner/painttrees.js";
 import { InkLines, laneStrokes } from "../src/corner/inklines.js";
 
 test("the season follows the date: bare in December, full in July, turned in late October", () => {

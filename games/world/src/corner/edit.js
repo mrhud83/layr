@@ -15,7 +15,7 @@
 // first moved, and its triangles in the merged mesh are collapsed.
 import * as THREE from "three";
 import { buildHouses } from "./houses.js";
-import { buildTrees } from "./trees.js";
+import { buildTrees } from "./treeset.js";
 import { buildProps } from "./props.js";
 import * as G from "./edit-geo.js";
 import { shapeLane, rasterLane } from "./lanes.js";

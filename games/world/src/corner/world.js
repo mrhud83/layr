@@ -2,7 +2,7 @@
 // outlines, the trees on their spots. Each part is built from real material (see trees.js,
 // houses.js, ground.js); this file only decides what goes where.
 import * as THREE from "three";
-import { buildTrees, KINDS } from "./trees.js";
+import { buildTrees, KINDS } from "./treeset.js";
 import { buildGround } from "./ground.js";
 import { buildHouses, loadHouseArt } from "./houses.js";
 import { buildProps, loadProps } from "./props.js";
