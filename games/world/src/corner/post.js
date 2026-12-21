@@ -4,7 +4,6 @@
 // scene), and one last pass: that shade, shafts of low sun through the haze, a filmic tone
 // curve that keeps the shadows open, a warm/cool grade and soft corners.
 import * as THREE from "three";
-import { makeLooks } from "./looks.js";
 
 const FULL = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -18,10 +17,7 @@ export class Post {
     this.rays = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     this.bloomA = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
     this.bloomB = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
-    // for the looks (looks.js): the finished frame, and three half-size working pictures
-    const ldr = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false });
-    this.ldr = ldr(); this.hA = ldr(); this.hB = ldr(); this.hC = ldr();
-    this.look = "true"; this.focus = 60;
+    this.focus = 60;
     // the air: haze thickening low down and toward the sun, morning/evening mist in the hollows,
     // slow cloud shadows on the land. Set from the hour and the wind (main.js).
     this.air = {
@@ -78,14 +74,17 @@ export class Post {
       fragmentShader: `uniform sampler2D tScene, tDepth; uniform vec3 uSun; uniform float uAspect; varying vec2 vUv;
         void main(){ vec2 d = uSun.xy - vUv; d *= min(1.0, 0.6 / max(length(d * vec2(uAspect, 1.0)), 1e-3));
           vec3 s = vec3(0.0); float w = 1.0, tot = 0.0; vec2 p = vUv;
-          for (int i = 0; i < 28; i++) { float sky = step(0.9999, texture2D(tDepth, p).r); vec3 c = texture2D(tScene, p).rgb; s += c * sky * smoothstep(0.6, 2.5, dot(c, vec3(0.3, 0.59, 0.11))) * w; tot += w; w *= 0.94; p += d / 28.0; }
+          for (int i = 0; i < 28; i++) { float sky = step(0.9999, texture2D(tDepth, p).r); vec3 c = texture2D(tScene, p).rgb; float cs = c.r + c.g + c.b; c = (cs >= 0.0 && cs < 1.8e5) ? min(c, vec3(64.0)) : vec3(0.0); s += c * sky * smoothstep(0.6, 2.5, dot(c, vec3(0.3, 0.59, 0.11))) * w; tot += w; w *= 0.94; p += d / 28.0; }
           gl_FragColor = vec4(s / tot, 1.0); }`,
     });
     // bloom: the brightest parts, a quarter size, blurred wide
     this.brightMat = new THREE.ShaderMaterial({
       uniforms: { tScene: { value: this.main.texture } }, vertexShader: FULL, depthTest: false, depthWrite: false,
       fragmentShader: `uniform sampler2D tScene; varying vec2 vUv;
-        void main(){ vec3 c = texture2D(tScene, vUv).rgb; float l = dot(c, vec3(0.3, 0.59, 0.11)); gl_FragColor = vec4(c * smoothstep(0.9, 2.6, l), 1.0); }`,
+        // (a NaN or infinity in one pixel of the frame would be blurred into a black square: held out here)
+        void main(){ vec3 c = texture2D(tScene, vUv).rgb; float l = dot(c, vec3(0.3, 0.59, 0.11));
+          if (!(l >= 0.0 && l < 6e4)) c = vec3(0.0); c = clamp(c, 0.0, 64.0); l = dot(c, vec3(0.3, 0.59, 0.11));
+          gl_FragColor = vec4(c * smoothstep(0.9, 2.6, l), 1.0); }`,
     });
     this.bblurMat = new THREE.ShaderMaterial({
       uniforms: { tIn: { value: null }, uDir: { value: new THREE.Vector2() } }, vertexShader: FULL, depthTest: false, depthWrite: false,
@@ -95,10 +94,10 @@ export class Post {
     this.finalMat = new THREE.ShaderMaterial({
       uniforms: { ...common, ...this.air, tBloom: { value: this.bloomA.texture }, uBloom: { value: 0.22 }, uTimeA: { value: 0 },
         tScene: { value: this.main.texture }, tAO: { value: this.aoA.texture }, tRays: { value: this.rays.texture }, uExposure: { value: 1.0 }, uAO: { value: 0.6 }, uSun: { value: this.sunUV }, uAspect: { value: 1 }, uRays: { value: 0.5 }, uTime: { value: 0 },
-        uLookN: { value: 0 }, uTorch: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uTorchN: { value: 0 }, uMoonAmb: { value: 0.05 }, uSnow: { value: 0 }, uTorchK: { value: 0 }, uRain: { value: 0 }, uSnowFall: { value: 0 }, uWet: { value: 0 }, uFlash: { value: 0 }, uSlant: { value: 0.1 }, uShade: { value: 0 }, uMood: { value: 1 }, uFocus: { value: 60 } },
+        uTorch: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uTorchN: { value: 0 }, uMoonAmb: { value: 0.05 }, uSnow: { value: 0 }, uTorchK: { value: 0 }, uRain: { value: 0 }, uSnowFall: { value: 0 }, uWet: { value: 0 }, uFlash: { value: 0 }, uSlant: { value: 0.1 }, uShade: { value: 0 }, uMood: { value: 1 }, uFocus: { value: 60 } },
       vertexShader: FULL, depthTest: false, depthWrite: false,
       fragmentShader: `uniform sampler2D tScene, tAO, tRays, tBloom; uniform float uExposure, uAO, uAspect, uRays, uTime, uBloom, uTimeA; uniform vec3 uSun; varying vec2 vUv;
-        uniform float uLookN, uTorchN, uMoonAmb, uSnow, uTorchK, uRain, uSnowFall, uWet, uFlash, uSlant, uShade, uMood, uFocus; uniform vec4 uTorch[8];
+        uniform float uTorchN, uMoonAmb, uSnow, uTorchK, uRain, uSnowFall, uWet, uFlash, uSlant, uShade, uMood, uFocus; uniform vec4 uTorch[8];
         ${VIEWPOS}
         uniform mat4 uViewInv; uniform vec3 uCamPos, uSunW, uSunC, uFogC; uniform float uFogD, uFogH, uFogBase, uMist, uCloud; uniform vec2 uWindT;
         float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -113,10 +112,12 @@ export class Post {
         vec3 aces(vec3 v){ return clamp((v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14), 0.0, 1.0); }
         vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
         float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        vec3 safe(vec3 c){ float s = c.r + c.g + c.b; return (s >= 0.0 && s < 1.8e5) ? clamp(c, 0.0, 6e4) : vec3(0.0); }
         void main(){
-          vec3 c = texture2D(tScene, vUv).rgb;
+          // (a pixel the scene left as NaN or infinity is shown as its neighbours' dark, never spread)
+          vec3 c = safe(texture2D(tScene, vUv).rgb);
           // a lens's crispness: the fine detail lifted against its neighbours, held small so no halos
-          { vec3 nb = (texture2D(tScene, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tScene, vUv - vec2(uPx.x, 0.0)).rgb + texture2D(tScene, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tScene, vUv - vec2(0.0, uPx.y)).rgb) * 0.25;
+          { vec3 nb = (safe(texture2D(tScene, vUv + vec2(uPx.x, 0.0)).rgb) + safe(texture2D(tScene, vUv - vec2(uPx.x, 0.0)).rgb) + safe(texture2D(tScene, vUv + vec2(0.0, uPx.y)).rgb) + safe(texture2D(tScene, vUv - vec2(0.0, uPx.y)).rgb)) * 0.25;
             c = max(c + clamp(c - nb, -0.06 - 0.1 * c, 0.06 + 0.1 * c) * 0.6, 0.0); }
           float ao = texture2D(tAO, vUv).r;
           float lum = dot(c, vec3(0.3, 0.59, 0.11));
@@ -132,7 +133,7 @@ export class Post {
             float cl = n2(Wp.xz / 85.0 + uWindT) * 0.65 + n2(Wp.xz / 31.0 + uWindT * 1.6) * 0.35;
             c *= 1.0 - uCloud * 0.42 * smoothstep(0.48, 0.72, cl) * smoothstep(0.05, 0.6, lum);
           }
-          // the weather and night looks: snow lying on what faces up; torches burning by doors
+          // the live weather and the night: snow lying on what faces up (only when it has really snowed); torches burning by doors
           if ((uSnow > 0.001 || uTorchK > 0.001) && dz < 1.0) {
             vec3 Pr = viewAt(vUv + vec2(uPx.x, 0.0)), Pl = viewAt(vUv - vec2(uPx.x, 0.0)), Pu = viewAt(vUv + vec2(0.0, uPx.y)), Pd = viewAt(vUv - vec2(0.0, uPx.y));
             vec3 ddx = abs(Pr.z - P.z) < abs(P.z - Pl.z) ? Pr - P : P - Pl, ddy = abs(Pu.z - P.z) < abs(P.z - Pd.z) ? Pu - P : P - Pd;
@@ -237,12 +238,6 @@ export class Post {
         }`,
     });
   }
-  /// Switch the look (looks.js). The light presets ("raid", "winter") are set from main.js.
-  setLook(id) {
-    if (!this.looks) this.looks = makeLooks(this);
-    this.look = id;
-    this.finalMat.uniforms.uLookN.value = id === "raid" ? 1 : id === "winter" ? 2 : 0;
-  }
   setSize(w, h) {
     this.w = w; this.h = h;
     this.main.setSize(w, h);
@@ -251,7 +246,6 @@ export class Post {
     this.rays.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
     this.bloomA.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2)); this.bloomB.setSize(Math.max(1, w >> 2), Math.max(1, h >> 2));
     this.bpx = [4 / w, 4 / h];
-    this.ldr.setSize(w, h); for (const t of [this.hA, this.hB, this.hC]) t.setSize(hw, hh);
     for (const m of [this.aoMat, this.blurMat]) m.uniforms.uPx.value.set(1 / hw, 1 / hh);
     this.finalMat.uniforms.uAspect.value = this.raysMat.uniforms.uAspect.value = w / h;
   }
@@ -273,8 +267,6 @@ export class Post {
       this.pass(this.raysMat, this.rays);
     }
     this.finalMat.uniforms.uTime.value = t % 7; this.finalMat.uniforms.uFocus.value = this.focus;
-    const lp = this.looks && this.looks.passes[this.look];
-    this.pass(this.finalMat, lp ? this.ldr : null);
-    if (lp) lp(this.ldr.texture, this.focus);
+    this.pass(this.finalMat, null);
   }
 }

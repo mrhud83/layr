@@ -30,6 +30,45 @@ const ROADS = {
   track: ["trail", 2.6], path: ["trail", 1.7],
 };
 
+/// Street names onto the road lines. The map's tiles carry names in a layer of their own
+/// (transportation_name: the same roads, joined into longer runs), so each road line takes the
+/// name (else the ref) of the named run it lies along: most of its points within 3 m of it.
+/// Lines with no such run stay unnamed. Same input, same result.
+export function nameLines(lines, named) {
+  const CELL = 24, grid = new Map(), segs = [];
+  for (const f of named) {
+    const label = String(f.props.name || f.props.name_en || f.props.ref || "").trim();
+    if (!f.line || !label || label.length > 48) continue;
+    for (let i = 1; i < f.line.length; i++) {
+      const a = f.line[i - 1], b = f.line[i], s = segs.length;
+      segs.push([a[0], a[1], b[0], b[1], label]);
+      for (let cx = Math.floor(Math.min(a[0], b[0]) / CELL); cx <= Math.floor(Math.max(a[0], b[0]) / CELL); cx++)
+        for (let cy = Math.floor(Math.min(a[1], b[1]) / CELL); cy <= Math.floor(Math.max(a[1], b[1]) / CELL); cy++) {
+          const key = cx * 100003 + cy; if (!grid.has(key)) grid.set(key, []); grid.get(key).push(s);
+        }
+    }
+  }
+  if (!segs.length) return 0;
+  const nearest = (x, y) => {
+    let best = null, bd = 3;
+    for (const s of grid.get(Math.floor(x / CELL) * 100003 + Math.floor(y / CELL)) || []) { const g = segs[s], d = segDist(x, y, g[0], g[1], g[2], g[3]); if (d < bd) { bd = d; best = g[4]; } }
+    return best;
+  };
+  let n = 0;
+  for (const l of lines) {
+    // sample the line every few metres (its points and between them)
+    const votes = new Map(); let total = 0;
+    for (let i = 1; i < l.p.length; i++) {
+      const [ax, ay] = l.p[i - 1], [bx, by] = l.p[i], k = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 4));
+      for (let j = i === 1 ? 0 : 1; j <= k; j++) { const t = j / k, nm = nearest(ax + (bx - ax) * t, ay + (by - ay) * t); total++; if (nm) votes.set(nm, (votes.get(nm) || 0) + 1); }
+    }
+    let best = null, bv = 0;
+    for (const [nm, v] of votes) if (v > bv || (v === bv && nm < best)) { best = nm; bv = v; }
+    if (best && bv >= total * 0.6) { l.name = best; n++; }
+  }
+  return n;
+}
+
 /// `layers` is what tiles.js loadArea returns. `canopy(x, y)`, if given, says whether an
 /// aerial picture shows tree cover at a point; trees then go where they really are.
 export function makeScene(layers, half = 400, { canopy = null } = {}) {
@@ -52,6 +91,7 @@ export function makeScene(layers, half = 400, { canopy = null } = {}) {
       if (len > 4) lines.push({ k, w, p: fix(part) });
     }
   }
+  nameLines(lines, layers.transportation_name || []);
 
   // ---- water ----
   const water = [], pools = [], waterLines = [];
@@ -186,5 +226,6 @@ export function makeScene(layers, half = 400, { canopy = null } = {}) {
     }
   }
 
-  return { half, walls, roofs, flats, lines, water, waterLines, pools, wood, lawns, trees };
+  // v 2: road lines may carry a street name ({ name }); scenes without it (v 1) draw them unnamed
+  return { v: 2, half, walls, roofs, flats, lines, water, waterLines, pools, wood, lawns, trees };
 }

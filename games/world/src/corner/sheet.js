@@ -7,9 +7,9 @@
 // corners, and a calm field inside:
 //   - SKY: live (the real local time and weather, when the scene offers it) or set by hand with
 //     an hour slider cut into the metal as a milled groove inlaid with gold;
-//   - LOOK: the scene's looks as small engraved plates, when the scene offers them;
 //   - MAP: the real map laid over the ground (mapover.js), off or on, with how strongly;
-//   - PLACE: the address field (locate.js makes it and passes it in as `place`).
+//   - PLACE: the address field (locate.js makes it and passes it in as `place`);
+//   - and at the foot, small, the map data's credits (OpenStreetMap's licence asks for them).
 // Moving round is done on the picture itself (gestures.js), so there are no view buttons.
 //
 // Every engraved line is drawn as a cut: a dark groove, a thin catch-light on the lower right,
@@ -22,6 +22,7 @@ const BASE = (typeof window !== "undefined" && (window.TOWN_REAL_BASE || new URL
 const U = (f) => `url("${BASE}ui/${f}")`;
 
 const INK = "#ebe6da", GOLD = "#c9a964", METAL = `${U("metal.webp")} 0 0 / 192px`;
+const CREDITS = "Map data © OpenStreetMap contributors · OpenMapTiles · OpenFreeMap · Heights: Mapzen / USGS";
 const CUT = "0 -1px 0 rgba(0,0,0,0.95), 0 1px 0 rgba(255,232,190,0.2)";
 
 const CSS = `
@@ -142,19 +143,14 @@ const CSS = `
 .cs-range::-moz-range-thumb { width: 44px; height: 44px; border: 0; background: ${U("thumb.svg")} center / 44px 44px no-repeat; }
 .cs-range:active::-webkit-slider-thumb, .cs-range:focus-visible::-webkit-slider-thumb { transform: scale(1.18); }
 
-/* looks */
-.cs-looks[hidden] { display: none; }
-.cs-looks .cs-name { display: block; margin: 2px 0 10px; }
-.cs-lkrow { display: flex; gap: 8px; overflow-x: auto; margin: 0 -22px; padding: 2px 22px 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.cs-lkrow::-webkit-scrollbar { display: none; }
-.cs-lk { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 3px; cursor: pointer; color: #cdbf9c; -webkit-tap-highlight-color: transparent;
-  font: 600 12px/1 "CS Caps", Georgia, serif; letter-spacing: 0.16em; text-transform: uppercase; text-shadow: ${CUT};
-  background: linear-gradient(180deg, rgba(255,236,205,0.08), rgba(0,0,0,0.25)), ${METAL}, #1a1d22;
-  box-shadow: inset 1px 1px 0 rgba(255,240,215,0.22), inset -1px -1px 0 rgba(0,0,0,0.85), 0 2px 3px rgba(0,0,0,0.6); }
-.cs-lk.on { color: #f3d891; box-shadow: inset 0 0 0 1px rgba(201,169,100,0.85), inset 1px 2px 4px rgba(0,0,0,0.7), 0 1px 0 rgba(255,232,190,0.16); }
-.cs-lk:active { box-shadow: inset 1px 2px 4px rgba(0,0,0,0.9), 0 1px 0 rgba(255,232,190,0.14); }
+/* credits: the map's sources, small, at the foot of the panel (the licence asks for them) */
+.cs-credit { margin: 10px 4px 0; font: 500 12px/1.35 "CS Book", "EB Garamond", Georgia, serif; color: #8d8574; text-align: center; text-shadow: 0 -1px 0 rgba(0,0,0,0.85); }
+/* the page's own map-data line at the screen's foot: the panel carries it in Your Territory */
+.credit { display: none !important; }
+/* the round buttons stand aside while the panel is up (they would sit over its foot) */
+.cs-open .ed-btn, .cs-open .ed-round { visibility: hidden; }
 
-.cs-lk:focus-visible, .cs-seg button:focus-visible { outline: 1px solid #f0d48e; outline-offset: 1px; }
+.cs-seg button:focus-visible { outline: 1px solid #f0d48e; outline-offset: 1px; }
 .cs-place:empty { display: none; }
 .cs-row[hidden], .cs-rule[hidden] { display: none; }
 
@@ -267,7 +263,7 @@ export function makeSheet({ onSun, sun = 22, place = null, map = null }) {
   const api = () => (typeof window !== "undefined" ? window.__corner : null);
 
   const tab = el("button", "cs-tab");
-  tab.setAttribute("aria-haspopup", "dialog"); tab.setAttribute("aria-label", "Your Territory: sky, looks and place");
+  tab.setAttribute("aria-haspopup", "dialog"); tab.setAttribute("aria-label", "Your Territory: sky, map and place");
   tab.append(svg(shield("sgA", 60, 68, !still)), el("span", "cs-vh", "Your Territory"));
 
   const shade = el("div", "cs-shade");
@@ -342,26 +338,6 @@ export function makeSheet({ onSun, sun = 22, place = null, map = null }) {
   bSet.addEventListener("click", () => { const A = api(); if (A && A.live) { try { A.live(false); } catch {} } refreshSky(); });
   showSet();
 
-  // ---- looks ----
-  const looks = el("div", "cs-row cs-looks"), lkrow = el("div", "cs-lkrow");
-  looks.append(el("span", "cs-name", "Look"), lkrow); looks.hidden = true;
-  const lookRule = rule(); lookRule.hidden = true;
-  const refreshLooks = () => {
-    const A = api(), has = !!(A && typeof A.looks === "function");
-    let list = [];
-    if (has) { try { list = A.looks() || []; } catch { list = []; } }
-    looks.hidden = lookRule.hidden = !list.length;
-    if (!list.length) return;
-    let cur = null; try { cur = typeof A.look === "function" ? A.look() : null; } catch {}
-    if (cur && typeof cur === "object") cur = cur.id;
-    lkrow.replaceChildren(...list.map((l) => {
-      const b = el("button", "cs-lk", l.name || l.id);
-      b.classList.toggle("on", l.id === cur); b.setAttribute("aria-pressed", l.id === cur);
-      b.addEventListener("click", () => { try { A.look(l.id); } catch {} refreshLooks(); });
-      return b;
-    }));
-  };
-
   // ---- the real map over the ground (mapover.js), when the scene offers it: off/on and how strong ----
   const mapRow = el("div", "cs-row"), mapRule = rule();
   let refreshMap = () => {};
@@ -399,7 +375,8 @@ export function makeSheet({ onSun, sun = 22, place = null, map = null }) {
   if (place) placeRow.append(place);
   const placeRule = rule(); placeRule.hidden = !place;
 
-  plate.append(head, rule(), sky, lookRule, looks, mapRule, mapRow, placeRule, placeRow);
+  const credit = el("p", "cs-credit", CREDITS);
+  plate.append(head, rule(), sky, mapRule, mapRow, placeRule, placeRow, credit);
   frame.append(plate, crest);
   sheet.append(frame);
   document.body.append(shade, sheet, tab);
@@ -409,8 +386,9 @@ export function makeSheet({ onSun, sun = 22, place = null, map = null }) {
     isOpen = !!on;
     sheet.classList.toggle("on", isOpen); shade.classList.toggle("on", isOpen);
     tab.classList.toggle("off", isOpen);
+    document.body.classList.toggle("cs-open", isOpen);
     clearInterval(poll); poll = 0;
-    if (isOpen) { refreshSky(); refreshLooks(); refreshMap(); poll = setInterval(() => { if (mode === "live") refreshSky(); }, 4000); }
+    if (isOpen) { refreshSky(); refreshMap(); poll = setInterval(() => { if (mode === "live") refreshSky(); }, 4000); }
     return isOpen;
   }
   tab.addEventListener("pointerdown", () => tab.classList.add("down"));
@@ -422,6 +400,6 @@ export function makeSheet({ onSun, sun = 22, place = null, map = null }) {
   const esc = (e) => { if (e.key === "Escape") open(false); };
   addEventListener("keydown", esc);
   /// Remove the tab and panel (a new territory makes its own); the place field is left to its maker.
-  function destroy() { clearInterval(poll); removeEventListener("keydown", esc); place?.remove(); shade.remove(); sheet.remove(); tab.remove(); }
+  function destroy() { clearInterval(poll); document.body.classList.remove("cs-open"); removeEventListener("keydown", esc); place?.remove(); shade.remove(); sheet.remove(); tab.remove(); }
   return { open, destroy };
 }
