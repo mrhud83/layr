@@ -26,18 +26,27 @@ let lastSearch = 0;
 export async function geocode(text, fetchFn = fetch) {
   const ll = parseLatLng(text);
   if (ll) return ll;
-  const wait = lastSearch + 1100 - Date.now();
-  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-  lastSearch = Date.now();
-  const url = `${GEOCODER}?format=jsonv2&limit=5&q=${encodeURIComponent(text)}`;
-  const res = await fetchFn(url, { headers: { Accept: "application/json" } });
-  if (!res.ok) throw new Error(`search: ${res.status}`);
-  const list = await res.json();
-  if (!list.length) return null;
-  // A town's boundary is centred on its land, often out in the fields; its "place" point sits in
-  // the middle of the houses. Prefer that, then anything that is not a boundary.
-  const p = list.find((r) => r.category === "place") || list.find((r) => r.category !== "boundary") || list[0];
-  return { lat: +p.lat, lng: +p.lon, name: shortName(p.display_name || text) };
+  // Nominatim often misses a full house address (a house number it lacks, a postcode it reads as
+  // part of the street). Try the text as typed, then without the postcode, then without the house
+  // number, so a typed home address still lands on its street. Once a second at most (its rules).
+  const t = text.trim().replace(/\s+/g, " ");
+  const noZip = t.replace(/[, ]+\d{5}(-\d{4})?\s*$/, "").trim();
+  const noNum = noZip.replace(/^\d+[a-z]?\s+/i, "").trim();
+  const tries = [...new Set([t, noZip, noNum].filter((v) => v.length > 2))];
+  for (const q of tries) {
+    const wait = lastSearch + 1100 - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    lastSearch = Date.now();
+    const res = await fetchFn(`${GEOCODER}?format=jsonv2&limit=5&q=${encodeURIComponent(q)}`, { headers: { Accept: "application/json" } });
+    if (!res.ok) throw new Error(`search: ${res.status}`);
+    const list = await res.json();
+    if (!list.length) continue;
+    // A town's boundary is centred on its land, often out in the fields; its "place" point sits in
+    // the middle of the houses. Prefer that, then anything that is not a boundary.
+    const p = list.find((r) => r.category === "place") || list.find((r) => r.category !== "boundary") || list[0];
+    return { lat: +p.lat, lng: +p.lon, name: shortName(p.display_name || text) };
+  }
+  return null;
 }
 const shortName = (s) => s.split(",").slice(0, 3).map((t) => t.trim()).join(", ");
 
