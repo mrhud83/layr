@@ -4,6 +4,7 @@
 // scene), and one last pass: that shade, shafts of low sun through the haze, a filmic tone
 // curve that keeps the shadows open, a warm/cool grade and soft corners.
 import * as THREE from "three";
+import { Ink } from "./ink.js";
 
 const FULL = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -266,8 +267,14 @@ export class Post {
         }`,
     });
   }
+  /// Ink and wash over the frame (ink.js, ?inkwash=1): 0 off (the default), 1 the medium hand.
+  setInk(k) {
+    if (!this.ink) { if (!(k > 0)) return; this.ink = new Ink(this, { phone: this.phone }); if (this.w) this.ink.setSize(this.w, this.h); }
+    this.ink.set(k);
+  }
   setSize(w, h) {
     this.w = w; this.h = h;
+    if (this.ink) this.ink.setSize(w, h);
     this.main.setSize(w, h);
     const hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1);
     this.aoA.setSize(hw, hh); this.aoB.setSize(hw, hh);
@@ -296,6 +303,8 @@ export class Post {
       this.pass(this.raysMat, this.rays);
     }
     this.finalMat.uniforms.uTime.value = t % 7; this.finalMat.uniforms.uFocus.value = this.focus; { const k0 = Math.max(170, (this.focus || 0) * 1.25); this.finalMat.uniforms.uInkD.value.set(k0, k0 + 240); }
-    this.pass(this.finalMat, null);
+    const ink = this.ink && this.ink.on;
+    this.pass(this.finalMat, ink ? this.ink.src : null);
+    if (ink) this.ink.render(this.ink.src.texture, this.focus, camera);
   }
 }

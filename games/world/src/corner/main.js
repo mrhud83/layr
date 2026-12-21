@@ -14,6 +14,7 @@ import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { terrain, playArea, edgeDist } from "../town.js";
 import { loadTrees, buildTrees } from "./trees.js";
 import { Post } from "./post.js";
+import { laneStrokes } from "./inklines.js";
 import { buildCorner } from "./world.js";
 import { makeSheet } from "./sheet.js";
 import { sky, guessPlace, STATES, fetchWeather, fromOpenMeteo } from "./live.js";
@@ -342,6 +343,12 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     picked.forEach((d, i) => post.finalMat.uniforms.uTorch.value[i].set(d.x + d.nx * 0.45 + d.ex * 0.9, hAt(d.x, d.y) + 2.3, -(d.y + d.ny * 0.45 + d.ey * 0.9), 15));
     post.finalMat.uniforms.uTorchN.value = picked.length;
   }
+  // ink and wash up close (ink.js), off unless asked: ?inkwash=1 (0.6 light, 1.4 heavy), ?inklines=1 the authored pen strokes (inklines.js)
+  const laneInk = () => (world.parts && world.parts.lanes ? laneStrokes(world.parts.lanes.lanes || [], hAt) : null);   // ruts and stones on the ways
+  // (the houses' far stand-ins are left out: their edges would double the full houses' and cancel)
+  const collectHouseMeshes = () => { const l = []; world.group.traverse((o) => { if (o.isMesh && /^house-(?!glass)/.test(o.name) && !o.userData.lite) l.push(o); }); return l; };
+  if (q.has("inkwash")) post.setInk(q.get("inkwash") === "" ? 1 : +q.get("inkwash"));
+  if (q.get("inklines") === "1") { post.setInk(post.ink ? post.ink.k : 1); post.ink.setStrokes(collectHouseMeshes(), laneInk()); }
   setSun(sunEl);
   const baseExp = +(q.get("exp") || 0.82); let expo = baseExp, shadeLift = 0, frameN = 0;
   post.finalMat.uniforms.uExposure.value = baseExp;
@@ -573,6 +580,10 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     edits: () => (edit ? edit.edits() : []),
     applyEdits: (l) => { const n = edit ? edit.applyEdits(l) : 0; draw(); return n; },
     edit: edit && Object.assign(Object.create(edit), { open: (on) => ui.open(on), knobsNow: () => { ui.knobs(edit.step()); return true; } }),
+    /// Authored ink strokes on the houses and the church (inklines.js): inkLines(true|false).
+    inkLines(on) { if (!post.ink) post.setInk(1); const r = on && post.ink.strokes ? post.ink.useStrokes(true) : on ? post.ink.setStrokes(collectHouseMeshes(), laneInk()) : post.ink.useStrokes(false); if (shot) draw(); return r; },
+    /// Ink and wash (ink.js): ink() reads the strength, ink(k) sets it (0 off, 1 medium); dbg 3 shows the drawing alone.
+    ink(k, dbg) { if (k === undefined) return post.ink ? post.ink.k : 0; post.setInk(k); if (post.ink) post.ink.inkMat.uniforms.uDbg.value = dbg || 0; if (shot) draw(); return true; },
     /// You are here (marker.js): state() in metres from the origin, find() flies the view there.
     you: { state: () => marker.state(), find: () => marker.findMe(), mode: (m) => marker.mode(m) },
     /// The real map over the ground (mapover.js): map() reads, map(on, opacity 0..1) sets.
