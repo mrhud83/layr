@@ -12,6 +12,7 @@ import { pickLandmark, landmarkRect, playArea, edgeDist } from "../town.js";
 import { buildEdge, gatesOf, clipLines } from "./wall.js";
 import { buildBake } from "./bake.js";
 import { organicLanes } from "./lanes.js";
+import { characterize, cornerLots } from "./streets.js";
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const near = (p, R) => p.some(([x, y]) => Math.hypot(x, y) < R);
@@ -203,7 +204,11 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
   }
   const trackLine = track.length > 2 ? [{ k: "track", w: 5.5, p: track }] : [];
   // the lanes as worn, organic ways round the houses (lanes.js): one geometry for everything
-  const lanes = organicLanes(lines, { walls, landmark, extra: trackLine, flat: mode === "trees" });
+  // the open ground (lots.js): car parks as pastures, pitches as greens, big lawns as meadows
+  const lots = mode === "trees" ? [] : cornerLots(scene, inside);
+  // each street its own kind (streets.js), from what the map says of it
+  const character = (src, o) => characterize(src, { ...o, walls, landmark, R: Math.min(R, 340), hAt, lots });
+  const lanes = organicLanes(lines, { walls, landmark, extra: trackLine, flat: mode === "trees", character });
   const onRoad = lanes.onRoad;
   // ---- trees: the map's spots, thinned as the town does near houses, by kind from height ----
   let spots = [];
@@ -236,6 +241,27 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
       spots.push({ x: tx, y: ty, h: 12 + hash(k * 17.7 + m) * 6, kind: hash(k + m * 2.3) < 0.35 ? "broad2" : "broad" });
     }
   }
+  // the lots: an orchard in rows on some of the meadows (small fruit trees), and in a big pasture
+  // a shade tree or two where the beasts lie up
+  if (mode !== "trees") lots.forEach((L, li) => {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of L.p) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const ok = (x, y, r) => insideRing(L.p, x, y) && L.p.every((q, i) => !i || segDist(x, y, ...L.p[i - 1], ...q) > r) && !onHouse(x, y, 3) && !onRoad(x, y, 2.5) && !spots.some((t) => Math.hypot(t.x - x, t.y - y) < 4.5);
+    const area = L.a || (x1 - x0) * (y1 - y0) * 0.6;
+    if (L.k === "meadow" && area > 1000 && hash(li * 7.1 + 3) < 0.65) {
+      const th = hash(li * 3.3) * Math.PI, c = Math.cos(th), sn = Math.sin(th), S = 6.5; let n = 0;
+      for (let a = -120; a <= 120 && n < 40; a += S) for (let b = -120; b <= 120 && n < 40; b += S) {
+        const x = (x0 + x1) / 2 + a * c - b * sn + (hash(a * 3.1 + b) - 0.5) * 0.8, y = (y0 + y1) / 2 + a * sn + b * c + (hash(a + b * 2.3) - 0.5) * 0.8;
+        if (x < x0 || x > x1 || y < y0 || y > y1 || !ok(x, y, 2.5) || hash(a * 1.7 + b * 0.3 + li) < 0.12) continue;
+        spots.push({ x, y, h: 4.6 + hash(x * 1.3 + y) * 1.8, kind: hash(x + y * 1.9) < 0.7 ? "olive" : "birch" }); n++;
+      }
+    } else if (L.k === "pasture" && area > 500) {
+      for (let k = 0, n = 0; k < 40 && n < (area > 1800 ? 2 : 1); k++) {
+        const x = x0 + hash(li * 13.1 + k) * (x1 - x0), y = y0 + hash(li * 17.3 + k * 1.7) * (y1 - y0);
+        if (!ok(x, y, 4) || hash(li * 5.5) < 0.35) continue;
+        spots.push({ x, y, h: 11 + hash(k + li) * 5, kind: hash(li * 2.2 + k) < 0.5 ? "broad" : "broad2", wide: 1.2 }); n++;
+      }
+    }
+  });
   // old yews in the churchyard, dark and dense, by the wall and the path
   if (landmark) {
     const u = landmark.u, v = [-u[1], u[0]], YA = Math.min(landmark.a, 26) + 5, YB = Math.max(5.5, Math.min(landmark.b, 8)) + 5;
@@ -263,10 +289,10 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
     const feet = spots.slice(0, nearSpots).filter((t) => t.h > 7);
     const footAt = grid(feet, (t) => { const r = t.h * 0.12 + 3.6; return [t.x - r, t.y - r, t.x + r, t.y + r]; });
     const clutterHouse = (x, y, pad = 0) => onHouse(x, y, pad) || (pad > 3 ? feet : footAt(x, y)).some((t) => Math.hypot(t.x - x, t.y - y) < t.h * 0.12 + 0.6 + pad);
-    houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse: clutterHouse, landmark, core: CORE, edge: { area, gates, lines: scene.lines } });
+    houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse: clutterHouse, landmark, core: CORE, edge: { area, gates, lines: scene.lines }, lanes, lots, trunks: feet });
   }
   const GR = mode === "trees" ? R + 40 : R + 16;
-  const groundPart = await buildGround({ base, R: GR, hAt, lanes, walls, trees: spots.slice(0, nearSpots), phone, flat: mode === "trees", fronts: houses.fronts || [], keep: mode === "trees" ? null : (x, y) => edgeDist(area, x, y) > -14, core: CORE });
+  const groundPart = await buildGround({ base, R: GR, hAt, lanes, walls, trees: spots.slice(0, nearSpots), phone, flat: mode === "trees", fronts: houses.fronts || [], lots, muds: houses.muds || [], keep: mode === "trees" ? null : (x, y) => edgeDist(area, x, y) > -14, core: CORE });
   group.add(groundPart.group);
   // past the wall: the cliffs and the wild country far below (wall.js)
   const edge = mode === "trees" ? null : await buildEdge({ area, hAt, phone, U, base, gates, art: groundPart.sets });
@@ -278,6 +304,8 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
     group.add(props.group);
     const inFront = houses.inFront;
     const ps = plantSpots({ R: R + 10, inside: (x, y) => inside(x, y, 7), walls, lanes, doors: houses.doors, onHouse, hAt, mud: houses.paved || inFront, focus: view.target, blockedProp: (x, y) => spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < 0.5) });
+    // hedges along some of the field tracks (houses.js): bushes set close in a row
+    for (const [x, y] of houses.hedges || []) ps.bush.push({ x, y, s: 1.05 + hash(x * 1.7 + y) * 0.35, rot: hash(x + y * 3.1) * 6.283 });
     plants = buildPlants({ art: plantArt, spots: ps, hAt, U });
     group.add(plants.group);
     life = buildLife({ chimneys: houses.chimneys, hAt, U, glass: houses.glass, R: CORE, center: view.target });
@@ -365,7 +393,7 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
     group, update, clear, sunlit, view, landmark, bake, doors: houses.doors || [],
     // what the editor (edit.js) works on: the parts as built, their art, the occluders and masks
     area, edge, inside,
-    parts: { spots, nearSpots, trees, houses, props, plants, ground: groundPart, occ, art, propArt, plantArt, treeArt, R, groundR: GR, area, inside, lines, lanes, walls, onHouse, onRoad, stamp, hAt, U, phone, renderer, landmark },
+    parts: { spots, nearSpots, trees, houses, props, plants, ground: groundPart, occ, art, propArt, plantArt, treeArt, R, groundR: GR, area, inside, lines, lanes, lots, walls, onHouse, onRoad, stamp, hAt, U, phone, renderer, landmark },
     /// Triangles of the visible meshes by name (whatever the frustum), for budgeting.
     tally: tallyNow,
 

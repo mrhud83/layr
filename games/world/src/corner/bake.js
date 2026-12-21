@@ -44,6 +44,7 @@ export function buildBake({ occ, hAt, S, texelsPerM = 2, core = 1e9, progressive
     if (!gndOK) { for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) gnd[j * N + i] = hAt(i * CS - S + 0.5, j * CS - S + 0.5); gndOK = true; }
     top.set(gnd); bot.fill(-1e9); alb.fill(0.25); soft.fill(0);
     for (const b of occ.boxes) {
+      if (b.fence) continue;   // (fences, walls and gates: too thin to shade the sky)
       const v = [-b.u[1], b.u[0]], R = Math.hypot(b.a, b.b) + 1;
       const i0 = Math.max(0, Math.floor((b.c[0] - R + S) / CS)), i1 = Math.min(N - 1, Math.ceil((b.c[0] + R + S) / CS));
       const j0 = Math.max(0, Math.floor((b.c[1] - R + S) / CS)), j1 = Math.min(N - 1, Math.ceil((b.c[1] + R + S) / CS));

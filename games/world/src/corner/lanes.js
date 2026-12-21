@@ -99,7 +99,8 @@ const isRoad = (l) => l.k !== "trail" && l.k !== "cut";
 /// Shape one lane: { p: [[x, y]...] every metre, hw: half widths, dir: compass bearings }.
 /// junctions: points where lanes meet (the line is held to the map there); houses: houseField.
 export function shapeLane(l, { houses = null, junctions = [], landmark = null, amp = 1, seed = null } = {}) {
-  const sd = seed ?? lineSeed(l.p), road = isRoad(l), hw0 = baseHalf(l);
+  // (a street's kind, streets.js, sets how wide it is worn: a back lane narrow, a high street broad)
+  const sd = seed ?? lineSeed(l.p), road = isRoad(l), hw0 = l.wk ? Math.max(road ? 1.3 : 0.45, baseHalf(l) * l.wk) : baseHalf(l);
   const o = resample(l.p, 1), n = o.length;
   const S = new Float32Array(n); for (let i = 1; i < n; i++) S[i] = S[i - 1] + Math.hypot(o[i][0] - o[i - 1][0], o[i][1] - o[i - 1][1]);
   const L = S[n - 1];
@@ -186,7 +187,7 @@ export function shapeLane(l, { houses = null, junctions = [], landmark = null, a
   }
   const dir = new Float32Array(n);
   for (let i = 0; i < n; i++) { const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)]; dir[i] = Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI; }
-  return { k: l.k, w: l.w, hw0, road, p: P, hw: HW, dir, orig: o, squeezed, seed: sd };
+  return { k: l.k, w: l.w, hw0, road, p: P, hw: HW, dir, orig: o, squeezed, seed: sd, ch: l.ch || null, cw: l.cw || null, s: l.s || "" };
 }
 
 /// A street the map draws as two one-way lines a few metres apart (a dual carriageway: Old Town's
@@ -232,11 +233,41 @@ export function mergeTwins(src) {
   return out;
 }
 
+/// Lines cut at the junctions that lie along them (not within 20 m of an end or of another cut):
+/// each piece keeps the line's fields, with `street` (the line it came from) and `block` (its order).
+export function splitAt(src, J) {
+  const out = [];
+  src.forEach((l, si) => {
+    const S = [0]; for (let k = 1; k < l.p.length; k++) S.push(S[k - 1] + Math.hypot(l.p[k][0] - l.p[k - 1][0], l.p[k][1] - l.p[k - 1][1]));
+    const L = S[S.length - 1], at = [];
+    for (const j of J) {
+      let bd = 2.5, bs = -1;
+      for (let k = 1; k < l.p.length; k++) {
+        const [ax, ay] = l.p[k - 1], [bx, by] = l.p[k], vx = bx - ax, vy = by - ay, L2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1, ((j[0] - ax) * vx + (j[1] - ay) * vy) / L2));
+        const d = Math.hypot(ax + vx * t - j[0], ay + vy * t - j[1]); if (d < bd) { bd = d; bs = S[k - 1] + (S[k] - S[k - 1]) * t; }
+      }
+      if (bs > 20 && bs < L - 20) at.push(bs);
+    }
+    at.sort((a, b) => a - b);
+    const cuts = []; for (const s of at) if (s - (cuts.length ? cuts[cuts.length - 1] : 0) >= 20 && L - s >= 20) cuts.push(s);
+    if (!cuts.length) { out.push({ ...l, street: si, block: 0 }); return; }
+    const pt = (s) => { let k = 1; while (k < S.length - 1 && S[k] < s) k++; const t = (s - S[k - 1]) / ((S[k] - S[k - 1]) || 1); return [l.p[k - 1][0] + (l.p[k][0] - l.p[k - 1][0]) * t, l.p[k - 1][1] + (l.p[k][1] - l.p[k - 1][1]) * t]; };
+    const bounds = [0, ...cuts, L];
+    for (let b = 0; b + 1 < bounds.length; b++) {
+      const s0 = bounds[b], s1 = bounds[b + 1], piece = [pt(s0)];
+      for (let k = 0; k < l.p.length; k++) if (S[k] > s0 + 1e-6 && S[k] < s1 - 1e-6) piece.push(l.p[k].slice());
+      piece.push(pt(s1));
+      out.push({ ...l, p: piece, street: si, block: b });
+    }
+  });
+  return out;
+}
+
 /// Every lane of the corner shaped, the cut-across paths trodden at sharp junctions, and the
 /// questions the rest of the corner asks of them.
-export function organicLanes(lines, { walls = [], landmark = null, extra = [], flat = false } = {}) {
+export function organicLanes(lines, { walls = [], landmark = null, extra = [], flat = false, character = null } = {}) {
   const houses = walls.length ? houseField(walls) : null;
-  const src = mergeTwins(lines.filter((l) => l.p && l.p.length > 1));
+  const src = mergeTwins(lines.filter((l) => l.p && l.p.length > 1)).map((l) => ({ ...l }));
   // junctions: a lane's end on another lane (or on another lane's end)
   const ends = [];
   src.forEach((l, li) => { ends.push({ li, at: 0, q: l.p[0] }); ends.push({ li, at: 1, q: l.p[l.p.length - 1] }); });
@@ -250,6 +281,10 @@ export function organicLanes(lines, { walls = [], landmark = null, extra = [], f
     }
     if (hit && !J.some((j) => Math.hypot(j[0] - e.q[0], j[1] - e.q[1]) < 3)) J.push(e.q.slice());
   }
+  // each street's kind (streets.js: what it is made of, how wide, what lines it), set on the lines;
+  // a long street is cut at the junctions along it, so its kind may change there (and only there)
+  if (character && !flat) { const cut = splitAt(src, J); src.length = 0; src.push(...cut); }
+  const kinds = character && !flat ? character(src, { J, houses }) : null;
   const list = flat ? [] : src.map((l) => shapeLane(l, { houses, junctions: J, landmark }));
   for (const x of extra) list.push({ ...shapeLane(x, { houses, junctions: J, landmark, amp: 0.3 }), extra: true });
   // cut-across paths over the inside of sharp junctions
@@ -336,7 +371,7 @@ export function organicLanes(lines, { walls = [], landmark = null, extra = [], f
       for (const ln of list) for (let i = 0; i < ln.p.length; i += 2) if (Math.hypot(...ln.p[i]) < bound) out.push([ln.p[i][0], ln.p[i][1], ln.dir[i], ln.hw[i]]);
       return out;
     },
-    stats: () => ({ lanes: list.length, cuts: cuts.length, junctions: J.length, squeezed: all.reduce((s, l) => s + l.squeezed, 0) }),
+    stats: () => ({ lanes: list.length, cuts: cuts.length, junctions: J.length, squeezed: all.reduce((s, l) => s + l.squeezed, 0), kinds }),
   };
 }
 

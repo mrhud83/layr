@@ -551,6 +551,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     /// runs the walker without drawing (checks); place(x, y, heading) puts the walker there.
     street: { toggle: (sx, sy) => street.toggle(sx, sy), state: () => street.state(), motion: (on) => street.motion(on), bob: (on) => street.bob(on), sim: (s, w) => street.sim(s, w), place: (x, y, hd) => { street.place(x, y, hd); draw(); return street.state(); } },
     /// For checks: the house boxes the walker slides along and the near trees ({ x, y, h }).
+    /// For checks: the open lots (pastures...), their field gates ({ c, w, into }) and where the ground is trodden to mud ([x, y, r]).
+    lots: () => ({ lots: world.parts.lots.map((l) => ({ k: l.k, a: l.a, p: l.p })), muds: world.parts.houses.muds || [], gates: world.parts.houses.fieldGates || [] }),
     solids: () => ({ boxes: world.parts.occ.boxes.map((b) => ({ c: b.c, u: b.u, a: b.a, b: b.b })), trees: world.parts.spots.slice(0, world.parts.nearSpots).map((t) => ({ x: t.x, y: t.y, h: t.h })), lanes: world.parts.lanes.stats() }),
     view: () => ({ ...now, want: { ...want }, eye: camera.position.toArray().map((x) => +x.toFixed(2)), ground: +hAt(camera.position.x, -camera.position.z).toFixed(2) }),
     sunAz(rel) { sunAz = THREE.MathUtils.degToRad(view0.heading + rel); wantAz = Math.atan2(-Math.cos(sunAz), Math.sin(sunAz)); three.environmentRotation.set(0, hdrAz - wantAz, 0); skyMat.uniforms.uRot.value = hdrAz - wantAz; setSun(sunEl); fitShadow(true); return true; },

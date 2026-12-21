@@ -7,6 +7,7 @@
 // If the heights cannot be had (no network, no CORS) the ground is left flat and a note says so.
 import { loadArea } from "./tiles.js";
 import { makeScene } from "./prep.js";
+import { attachGround } from "./lots.js";
 
 export const GEOCODER = "https://nominatim.openstreetmap.org/search";
 export const GEOCODER_CREDIT = "Search © OpenStreetMap contributors (Nominatim)";
@@ -179,6 +180,8 @@ export async function makePlace(place, { half = 400, fetchFn = fetch, stage = ()
   await new Promise((r) => setTimeout(r, 0));
   const scene = makeScene(layers, half);
   attachUses(scene, layers.poi);
+  // the open ground (car parks as pastures, pitches as greens...) and what each lane is (lots.js)
+  attachGround(scene, layers);
   if (height) scene.height = height;
   scene.place = { lat: origin.lat, lng: origin.lng, name: place.name || "" };
   return { scene, flat: !height, moved: origin.lat !== place.lat || origin.lng !== place.lng };
