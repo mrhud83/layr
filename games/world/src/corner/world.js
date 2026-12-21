@@ -289,7 +289,7 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
     const feet = spots.slice(0, nearSpots).filter((t) => t.h > 7);
     const footAt = grid(feet, (t) => { const r = t.h * 0.12 + 3.6; return [t.x - r, t.y - r, t.x + r, t.y + r]; });
     const clutterHouse = (x, y, pad = 0) => onHouse(x, y, pad) || (pad > 3 ? feet : footAt(x, y)).some((t) => Math.hypot(t.x - x, t.y - y) < t.h * 0.12 + 0.6 + pad);
-    houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse: clutterHouse, landmark, core: CORE, edge: { area, gates, lines: scene.lines }, lanes, lots, trunks: feet });
+    houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse: clutterHouse, landmark, core: CORE, edge: { area, gates, lines: scene.lines }, lanes, lots, trunks: feet, homeAt: [0, 0] });
   }
   const GR = mode === "trees" ? R + 40 : R + 16;
   const groundPart = await buildGround({ base, R: GR, hAt, lanes, walls, trees: spots.slice(0, nearSpots), phone, flat: mode === "trees", fronts: houses.fronts || [], lots, muds: houses.muds || [], keep: mode === "trees" ? null : (x, y) => edgeDist(area, x, y) > -14, core: CORE });

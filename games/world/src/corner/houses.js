@@ -112,7 +112,7 @@ function rectOf(w, roof) {
   return { c: [u[0] * sc + v[0] * tc, u[1] * sc + v[1] * tc], u, a, b, h: w.h, r: Math.min(a, b) * 0.9 };
 }
 
-export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse = () => false, far = [], landmark = null, core = 1e9, edge = null, lanes = null, lots = [], trunks = [] }) {
+export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse = () => false, far = [], landmark = null, core = 1e9, edge = null, lanes = null, lots = [], trunks = [], homeAt = null }) {
   const group = new THREE.Group(); group.name = "houses";
   const KEYS = ["stone", "plaster", "oak", "clay", "slate", "thatch", "shutter", "glass"];
   const meshSet = () => Object.fromEntries(KEYS.map((k) => [k, new Mesh()]));
@@ -197,6 +197,14 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     if (!(touches(i, 2) >= 0 || touches(i, 3) >= 0) || hash(r.w.g * 0.53 + i * 2.9) > 0.55) return;
     rects[i] = { ...r, u: [-r.u[1], r.u[0]], a: r.b, b: r.a, turned: true };
   });
+  // the player's home (interior.js): the plain house at, or else nearest, homeAt; two storeys, a
+  // stack on an end wall, no dormers, and its openings recorded so the inside matches the outside
+  let home = null;
+  if (homeAt) {
+    let best = -1, bd = 1e9;
+    rects.forEach((r, i) => { if (r.castle || r.style) return; const dx = homeAt[0] - r.c[0], dy = homeAt[1] - r.c[1], s = Math.abs(dx * r.u[0] + dy * r.u[1]) - r.a, t = Math.abs(-dx * r.u[1] + dy * r.u[0]) - r.b, d = Math.hypot(Math.max(s, 0), Math.max(t, 0)) + Math.min(0, Math.max(s, t)) * 0.01; if (d < bd && r.a > 2.2 && r.b > 2.2) { bd = d; best = i; } });
+    if (best >= 0) rects[best] = { ...rects[best], home: true };
+  }
   // each house's storeys and eave first, so a taller house can show its wall above a lower one
   const GF = 2.6, UF = 2.4;
   const plan = rects.map((r, hi) => {
@@ -204,7 +212,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const cs = [[-r.a, -r.b], [r.a, -r.b], [r.a, r.b], [-r.a, r.b]].map(([s, t]) => [r.c[0] + r.u[0] * s - r.u[1] * t, r.c[1] + r.u[1] * s + r.u[0] * t]);
     const gs = cs.map(([x, y]) => hAt(x, y)), g0 = Math.min(...gs), gTop = Math.max(...gs);
     const kind = r.kind || r.w.kind || (H(1) < 0.4 ? "jetty" : H(1) < 0.68 ? "frame" : H(1) < 0.86 ? "stone" : "cottage");   // (w.kind: an editor's choice)
-    const storeys = r.storeys ?? (kind === "cottage" ? 1 : r.h > 8.5 || H(40) < 0.3 ? 3 : 2);
+    const storeys = r.home ? 2 : r.storeys ?? (kind === "cottage" ? 1 : r.h > 8.5 || H(40) < 0.3 ? 3 : 2);
     // houses built one by one: each its own eave, so a row never prints as a regular sawtooth
     const eave = r.eaveH != null ? gTop + r.eaveH : gTop + 0.35 + GF + UF * (storeys - 1) + (kind === "cottage" ? 0.6 : 0) + (H(41) - 0.5) * 1.3;
     return { H, seed, g0, gTop, kind, storeys, eave };
@@ -261,6 +269,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     if (!LITE) yardsTodo.push({ r, hi, frontSide, H, u, v });
     const jet = kind === "jetty" && !gableFront ? 0.45 : 0;
     const L = (s, t) => [r.c[0] + u[0] * s + v[0] * t, r.c[1] + u[1] * s + v[1] * t];
+    const rec = r0.home && !LITE ? (home = { hi, unit: hi, c: r.c, u, v, a: r.a, b: r.b, g0, gTop, floor1, eave, storeys, kind, frontSide, front, gableFront, jet, ops: [], gables: [], chimney: null }) : null;
 
     // ---- a wall face from (s0,t0) to (s1,t1) in house coordinates, z from z0 to z1, with openings ----
     function face(mat, col, s0, t0, s1, t1, z0, z1, openings, tile, frameCol) {
@@ -269,6 +278,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       const uo = hash(A[0] * 1.7 + A[1]) * 5;
       const rect = (x0, x1, za, zb) => { if (x1 - x0 < 1e-3 || zb - za < 1e-3) return; mat.quad(at(x0, za), at(x1, za), at(x1, zb), at(x0, zb), n, [[uo + x0 / tile, za / tile], [uo + x1 / tile, za / tile], [uo + x1 / tile, zb / tile], [uo + x0 / tile, zb / tile]], col); };
       const ops = openings.filter((o) => o.x0 > 0.2 && o.x1 < len - 0.2).sort((a, b) => a.x0 - b.x0);
+      if (rec) for (const o of ops) rec.ops.push({ p0: at(o.x0, 0).slice(0, 2), p1: at(o.x1, 0).slice(0, 2), z0: o.z0, z1: o.z1, door: !!o.door, shut: !!o.shut });
       if (LITE) {
         // the cheap version: the wall whole, its windows and doors laid on its face
         rect(0, len, z0, z1);
@@ -455,6 +465,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const pitch = Math.tan(THREE.MathUtils.degToRad((r.turned || r.b > 4.5 ? 32 + 10 * H(42) : 40 + 18 * H(42)) + (roofK === "thatch" ? 5 : 0)));
     const ridgeZ = eave + Math.min(bF, bB) * pitch;
     plan[hi].ridge = ridgeZ; plan[hi].front = front;
+    if (rec) Object.assign(rec, { ridge: ridgeZ, pitch, bF: r.b + (front === 1 ? jet && two ? jet : 0 : 0), bB: r.b + (front === -1 ? jet && two ? jet : 0 : 0), roofK, nbr: nbr.slice() });
     const ov = roofK === "thatch" ? 0.55 : 0.38, th = roofK === "thatch" ? 0.35 : 0.13;
     const freeE = [nbr[1] < 0, nbr[0] < 0];   // ends at -a, +a: between houses the roofs butt
     const hipP = roofK === "thatch" ? 0.8 : roofK === "slate" ? 0.4 : 0.3;
@@ -467,6 +478,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     // they share what length there is, leaving a short ridge)
     { const room = Math.max(0, sB - sA - 0.3), sum = hipD[0] + hipD[1]; if (sum > room) { const k = room / sum; hipD[0] *= k; hipD[1] *= k; } }
     const rsA = sA + hipD[0], rsB = sB - hipD[1];   // the ridge's ends
+    if (rec) Object.assign(rec, { hip: hipF.slice(), sA, sB, rsA, rsB });
     // old clay mostly dark rust-brown, some weathered to grey-brown; few bright
     const rOld = H(24), rDk = 0.6 + 0.36 * H(25), rm = M[roofK];
     const rt = roofK === "clay" ? (H(77) < 0.14 ? [0.52 * rDk + 0.08, 0.38 * rDk + 0.06, 0.3 * rDk + 0.05, Math.min(1, 0.5 + rOld * 0.5)]
@@ -539,6 +551,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
         const nw = rise > 3.2 && wide > 5.5 ? 2 : 1;
         for (let k = 0; k < nw; k++) {
           const t = nw === 1 ? (H(61) - 0.5) * 0.6 : (k ? 1 : -1) * wide * 0.17, z0 = eave + 0.45, z1 = z0 + Math.min(1.1, rise * 0.4), ww = 0.36;
+          if (rec) rec.gables.push({ e, t: t + (bF - bB) / 2 * 0, z0, z1, ww });
           const g = (tt, z) => { const q = L(s + e * 0.01, tt); return [q[0], q[1], z]; };
           M.glass.quad(...(e === 1 ? [g(t - ww, z0), g(t + ww, z0), g(t + ww, z1), g(t - ww, z1)] : [g(t + ww, z0), g(t - ww, z0), g(t - ww, z1), g(t + ww, z1)]), n, [[0, 0], [1, 0], [1, 1], [0, 1]], [1, 1, 1, 1]);
           for (const x of [-ww - 0.05, ww + 0.05]) M.oak.box(...pr(t + x, (z0 + z1) / 2), 0.05, 0.05, (z1 - z0) / 2 + 0.06, [v[0], v[1]], [u[0], u[1]], 1.2, ot);
@@ -580,10 +593,10 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     // a front cross-gable or dormers on the street slope
     const fsd = front, fb = fsd === 1 ? bF : bB;
     const roofAt = (t) => ridgeZ - Math.abs(t) * pitch;
-    if (kind !== "cottage" && !gableFront && H(50) < 0.3 && r.a > 2.3) {
+    if (kind !== "cottage" && !gableFront && H(50) < 0.3 && r.a > 2.3 && !r0.home) {
       const hw = Math.min(r.a * 0.62, 2.4), cs = (H(51) - 0.5) * Math.max(0, r.a - hw - 0.4) * 2, p2 = pitch * 1.05;
       gable(cs, fsd * fb, 0, hw, eave, p2, rm, rt, upMat, upCol, upTile, eave, fsd, roofAt, ot, true);
-    } else if (!LITE && !gableFront && (roofK !== "thatch" || H(52) < 0.5)) {
+    } else if (!LITE && !gableFront && !r0.home && (roofK !== "thatch" || H(52) < 0.5)) {
       const nd = r.a > 3.4 && H(53) < 0.5 ? 2 : r.a > 2.2 && H(54) < 0.75 ? 1 : 0;
       for (let d = 0; d < nd; d++) {
         const cs = nd === 1 ? (H(55) - 0.5) * r.a * 0.6 : (d ? 1 : -1) * r.a * 0.45, tq = fb * 0.42, zb = roofAt(tq);
@@ -592,9 +605,10 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     }
     // chimney: a stone stack through the ridge or up a gable
     const atParty = nbr[0] >= 0 ? 1 : nbr[1] >= 0 ? -1 : 0;
-    if (atParty || H(30) < 0.7) {
-      // stacks stand on the party walls, where the hearths back onto each other
-      const e = atParty || (H(31) < 0.5 ? -1 : 1), s = atParty ? e * (r.a - 0.3) : e * (r.a - 0.6 - H(32) * 1.5), P = L(s, (H(33) - 0.5) * 0.6);
+    if (atParty || H(30) < 0.7 || r0.home) {
+      // stacks stand on the party walls, where the hearths back onto each other (the home's on an end wall, away from a gable front)
+      const e = atParty || (r0.home && gableFront ? (frontSide === 0 ? -1 : 1) : H(31) < 0.5 ? -1 : 1), s = atParty || r0.home ? e * (r.a - 0.3) : e * (r.a - 0.6 - H(32) * 1.5), P = L(s, (H(33) - 0.5) * 0.6);
+      if (rec) rec.chimney = { e, s, t: (H(33) - 0.5) * 0.6, x: P[0], y: P[1] };
       if (!LITE) chimneys.push([P[0], P[1], ridgeZ + 1.9]);
       const ch = ridgeZ + 0.9 + H(34) * 0.8;
       const zb = ridgeZ - 1.6, hz = (ch - zb) / 2;
@@ -1835,5 +1849,5 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   }
   const kinds = {}; for (const r of rects) { const k = r.use || r.castle || r.style; if (k && (!r.k || (r.use && !r.style))) kinds[k] = (kinds[k] || 0) + 1; }
   const structList = rects.map((r, i) => ((r.castle || r.style || r.use) && (!r.k || (r.use && !r.style))) ? { t: r.use || r.castle || r.style, u: i, c: r.c.map((v) => Math.round(v)), a: Math.round(r.a), b: Math.round(r.b) } : null).filter(Boolean);
-  return { group, update, structList, stats: () => ({ structures: kinds, houseTris: tris, liteTris, cellTris, cellsOn: cellList.filter((C) => C.on).length, cells: cellList.length, houseUnits: rects.length }), rects, occBoxes, doors, chimneys, glass: mats.glass, fronts, propSpots, inFront, paved, mats, edge: edgeInfo, muds, hedges, fieldGates };
+  return { group, update, structList, stats: () => ({ structures: kinds, houseTris: tris, liteTris, cellTris, cellsOn: cellList.filter((C) => C.on).length, cells: cellList.length, houseUnits: rects.length }), rects, occBoxes, doors, chimneys, home, glass: mats.glass, fronts, propSpots, inFront, paved, mats, edge: edgeInfo, muds, hedges, fieldGates };
 }
