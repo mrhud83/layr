@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Tekton • Potter’s Quarter</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171822;color:#ffe6bb;font:16px Georgia,serif;user-select:none;overscroll-behavior:none}
+canvas,#pad{position:fixed;touch-action:none}canvas{inset:0;width:100%;height:100%;cursor:grab}
+nav,aside,#pad,#hint,#status{position:fixed}
+nav{top:max(14px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));display:flex;gap:9px}
+button,aside,select,input{border:1px solid #ffdc9499;background:#17161aed;color:inherit;font:inherit}
+button{border-radius:50%;width:45px;height:45px;cursor:pointer;display:grid;place-items:center}
+svg{width:24px;height:24px;stroke:currentColor;stroke-width:1.5;fill:none}
+aside{right:max(16px,env(safe-area-inset-right));top:calc(max(14px,env(safe-area-inset-top)) + 53px);max-height:calc(100dvh - 115px);overflow:auto;padding:19px;width:min(295px,92vw);border-radius:12px}
+h1{font:22px Georgia;margin:0 0 14px}label{display:flex;justify-content:space-between;align-items:center;margin:8px 0}
+input,select,aside button{width:55%;padding:6px;border-radius:5px;height:36px}aside button{width:100%;margin-top:10px}
+p{font:14px/1.4 system-ui;margin-bottom:0}
+#pad{left:max(28px,env(safe-area-inset-left));bottom:max(28px,env(safe-area-inset-bottom));border:1px solid #ffeabbab;width:108px;height:108px;border-radius:50%;background:#15151a55;display:grid;place-items:center}
+#stick{width:39px;height:39px;border-radius:50%;border:1px solid #fff0c9;background:#fce2aa99}
+#hint,#status{background:#151419dd;left:50%;transform:translateX(-50%);padding:10px 15px;border-radius:9px;text-align:center;pointer-events:none}
+#hint{bottom:18%;animation:hide 1s 5s both;white-space:nowrap;font:14px system-ui}
+#status{top:44%}@keyframes hide{to{opacity:0}}
+@media(pointer:fine){#pad{opacity:.42}}
+</style></head><body>
+<canvas aria-label="Walkable Potter’s Quarter"></canvas><div id="pad"><span id="stick"></span></div>
+<nav>
+<button id="home" title="Return to workshop" aria-label="Return to workshop"><svg viewBox="0 0 24 24"><path d="M5 10v10h14V10M2 12l10-9 10 9M10 20v-7h4v7"/></svg></button>
+<button id="view" title="Switch height" aria-label="Switch height"><svg viewBox="0 0 24 24"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="4"/></svg></button>
+<button id="settings" title="Customize" aria-label="Customize"><svg viewBox="0 0 24 24"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></button>
+</nav>
+<aside hidden><h1>Potter’s Quarter</h1>
+<label>Light<select id="light"><option value="morning">Morning</option><option value="stormbreak">Stormbreak</option><option value="dusk">Dusk</option></select></label>
+<label>Seed<input id="seed" type="number" min="1" max="99999"></label>
+<label>Lane width<input id="width" type="number" min="5" max="9" step="0.5"></label>
+<label>Passersby<input id="crowd" type="number" min="0" max="16"></label>
+<label>Canopies<select id="cloth"><option value="red">Madder</option><option value="blue">Indigo</option></select></label>
+<button id="shuffle">New street</button><button id="share">Copy street link</button>
+<p>Move with the left circle or WASD. Drag to look. Pinch or scroll to zoom. Tap the eye for a rooftop view.</p></aside>
+<div id="hint" hidden>Left circle to walk · Drag to look</div>
+<div id="status">Opening the quarter…</div>
+<script type="module" src="./main.js"></script></body></html>
