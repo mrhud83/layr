@@ -245,14 +245,14 @@ const VS = `
     float sN = 1.0 - smoothstep(uStyleN, uStyleF, dist);
     float a = pr > 2.5 ? mix(uResid * (1.0 - smoothstep(500.0, 1400.0, dist)), 1.0, sN)
             : pr > 1.5 ? 1.0 - smoothstep(uStyleN * 0.8, uStyleF, dist)
-            : pr > 0.5 ? 1.0 - smoothstep(uStyleN * 0.4, uStyleN * 1.3, dist) : 1.0 - smoothstep(8.0, 22.0, dist);
+            : pr > 0.5 ? 1.0 - smoothstep(uStyleN * 0.6, uStyleN * 1.25, dist) : 1.0 - smoothstep(10.0, 26.0, dist);
     // weight: heavier near, on the house's mass, and on the side away from the sun
     // a pencil-like line: medium-fine and fairly even; the house's mass lines a little heavier,
     // members, frames and texture finer (the outer silhouette is the screen-space outline)
     float w = (pr > 2.5 ? 1.3 : pr > 1.5 ? 1.0 : pr > 0.5 ? 0.72 : 0.62) * mix(0.55, clamp(22.0 / dist, 0.75, 1.45), sN);
     float lit = smoothstep(-0.1, 0.45, dot(normalize(aN), uSunW));
-    w *= 1.0 + 0.3 * (1.0 - lit) - 0.15 * lit;                         // a little heavier in shade, finer in the light
-    if (pr < 1.5) a *= 1.0 - 0.85 * lit;                               // texture is drawn only where the shade is
+    w *= 1.0 + 0.3 * (1.0 - lit) - 0.05 * lit;                         // a little heavier in shade, finer in the light
+    if (pr < 0.5) a *= 1.0 - 0.6 * lit;                                // stone joints and pebbles mostly where the shade is
     w *= 0.8 + 0.45 * n3(Wp * 0.9 + seed * 17.0);                         // the pen's pressure
     w *= smoothstep(0.0, 0.16, t) * smoothstep(1.0, 0.84, t) * 0.75 + 0.25 * step(0.01, t) * step(t, 0.99);   // tapered ends
     w *= uScale;
@@ -262,7 +262,7 @@ const VS = `
     vec2 off = nrm * (side * max(w, 0.5) * 0.5 + bow * uScale);
     cp.xy += off * 2.0 / uRes * cp.w;
     cp.z -= 0.0015 * cp.w;
-    gl_Position = cp; vSide = side; vA = a * (w < 0.5 ? w / 0.5 : 1.0); vZ = dist; vT = tt; vLen = len; vSeed = seed; vLit = lit * step(1.5, pr);
+    gl_Position = cp; vSide = side; vA = a * (w < 0.5 ? w / 0.5 : 1.0); vZ = dist; vT = tt; vLen = len; vSeed = seed; vLit = lit * step(1.5, pr) * (1.0 - 0.85 * sN);   // lost-and-found mostly in the middle distance: up close every house is drawn
   }`;
 const FS = `
   uniform sampler2D tDepth; uniform mat4 uProj; uniform vec2 uRes; varying float vSide, vA, vZ, vT, vLen, vSeed, vLit;
@@ -272,16 +272,16 @@ const FS = `
     if (vA < 0.01) discard;
     float zs = zLin(texture2D(tDepth, gl_FragCoord.xy / uRes).r);
     // hidden behind something nearer: gone (a little tolerance, the stroke lies on the surface)
-    float tol = 0.012 + zs * 0.0012 + fwidth(zs) * 1.5;
+    float tol = 0.012 + zs * 0.0015 + fwidth(zs) * 3.0;   // (walls seen edge-on change depth fast across a pixel)
     float vis = 1.0 - smoothstep(zs + tol, zs + tol * 2.5 + 0.03, vZ);
     float cov = 1.0 - smoothstep(0.55, 1.0, abs(vSide));
     // lost and found: where strong light falls on an edge the line breaks up and goes
     float x = vT * vLen * 1.3 + vSeed * 37.0, i = floor(x), f = fract(x);
     float g = mix(fract(sin(i * 91.7 + vSeed) * 4375.5), fract(sin((i + 1.0) * 91.7 + vSeed) * 4375.5), f * f * (3.0 - 2.0 * f));
-    float lost = 1.0 - vLit * (1.0 - smoothstep(0.42, 0.62, g));
+    float lost = 1.0 - vLit * (1.0 - smoothstep(0.25, 0.45, g));
     // pencil grain along the stroke (fixed to the stroke, so it does not swim), and 70-85 % ink
-    float grain = 0.78 + 0.22 * hs(vec2(floor(vT * vLen * 60.0), vSeed * 97.0 + floor(vSide * 2.0)));
-    float a = vA * vis * cov * lost * grain * (0.72 + 0.13 * vSeed); if (a < 0.01) discard;
+    float grain = 1.0 + 0.0 * hs(vec2(floor(vT * vLen * 60.0), vSeed * 97.0 + floor(vSide * 2.0)));
+    float a = vA * vis * cov * lost * grain * (0.82 + 0.12 * vSeed); if (a < 0.01) discard;
     gl_FragColor = vec4(a, 0.0, 0.0, 1.0);
   }`;
 
@@ -336,11 +336,47 @@ export function strokeMesh(strokes, shared) {
     const e = camera.position; let drawn = 0;
     for (const p of parts) {
       const d = p.box.distanceToPoint(e);
-      const lvl = p.fine ? (d > near * 1.3 ? -1 : 3) : d > far ? 0 : 1;
+      const lvl = p.fine ? (d > near * 1.3 ? -1 : 3) : d > far ? 0 : 1;   // (fine: priority 0-1 fade out by 1.25 near)
       p.m.visible = lvl >= 0 && p.ends[lvl] > 0; if (!p.m.visible) continue;
       p.m.geometry.setDrawRange(0, p.ends[lvl]); drawn += p.ends[lvl] / 3;
     }
     return drawn;
   }
   return { mesh, tris, material: mat, update, cells: parts.length };
+}
+
+/// The worn ways drawn as a pen would: two broken cart ruts down each lane, and here and there a
+/// stone at the lane's edge (pebbles of three short strokes). Laid on the ground (hAt), in world
+/// metres with y up and z = -map y, as the house strokes are. lanes: lanes.js's list.
+export function laneStrokes(lanes, hAt) {
+  const out = [], up = [0, 1, 0], P = (x, y) => [x, hAt(x, y) + 0.05, -y];
+  for (const [li, ln] of lanes.entries()) {
+    const p = ln.p; if (!p || p.length < 2) continue;
+    let run = 0;
+    for (let i = 1; i < p.length; i++) {
+      const [x0, y0] = p[i - 1], [x1, y1] = p[i], L = Math.hypot(x1 - x0, y1 - y0); if (L < 0.05) continue;
+      const fx = (x1 - x0) / L, fy = (y1 - y0) / L, ex = -fy, ey = fx;
+      const hw = (ln.hw ? (ln.hw[i - 1] + ln.hw[i]) / 2 : ln.w / 2) || 1.5;
+      // ruts: pieces of 1.5-4 m with gaps, each wandering a little off the line
+      for (const s of hw > 1.2 ? [-1, 1] : [0]) {
+        const off = s * Math.min(0.8, hw * 0.38);
+        for (let t = 0; t < L; ) {
+          const h = hash1(li * 13.1 + i * 7.7 + t * 1.3 + s * 3.1), len = 1.5 + h * 2.5, gap = 0.6 + hash1(h * 91.3) * 2.2;
+          const a = Math.min(L, t + len), j0 = (hash1(h * 17.1) - 0.5) * 0.25, j1 = (hash1(h * 23.9) - 0.5) * 0.25;
+          if (a - t > 0.4) out.push({ a: P(x0 + fx * t + ex * (off + j0), y0 + fy * t + ey * (off + j0)), b: P(x0 + fx * a + ex * (off + j1), y0 + fy * a + ey * (off + j1)), n: up, p: 2 });
+          t = a + gap;
+        }
+      }
+      // stones near the edges, one every few metres
+      for (let t = 0; t < L; t += 1.3) {
+        const h = hash1(li * 5.3 + i * 11.9 + (run + t) * 0.77); if (h > 0.32) continue;
+        const sd = (hash1(h * 41.7) < 0.5 ? -1 : 1) * hw * (0.55 + 0.4 * hash1(h * 7.3)), r = 0.07 + 0.09 * hash1(h * 13.7);
+        const cx = x0 + fx * t + ex * sd, cy = y0 + fy * t + ey * sd, a0 = hash1(h * 3.3) * 6.28;
+        const q = [0, 1, 2].map((k) => { const a = a0 + k * 2.2 + hash1(h * 5 + k) * 0.5; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.75]; });
+        for (let k = 0; k < 3; k++) if (k < 2 || hash1(h * 9.1) < 0.6) out.push({ a: P(...q[k]), b: P(...q[(k + 1) % 3]), n: up, p: 0 });
+      }
+      run += L;
+    }
+  }
+  return out;
 }
