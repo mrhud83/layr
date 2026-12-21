@@ -188,6 +188,7 @@ export async function openTerritory({ q, base = "/art/real/", say = () => {}, ph
     // the true origin goes to the you-are-here marker only (in memory, never written anywhere)
     const origin = scene.place && isFinite(scene.place.lat) && isFinite(scene.place.lng) ? { lat: scene.place.lat, lng: scene.place.lng } : null;
     const locate = offline || source === "packed" ? "off" : source === "here" ? "ask" : "granted";
+    loading("Opening the map");
     current = await runCorner({ scene: s, q, base, say: tell, phoneTier, placeField: panelField.box, origin, locate });
     state.source = source;
     loading(null);

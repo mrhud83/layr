@@ -22,8 +22,20 @@ async function limestone(base, phone, renderer) {
   const path = window.TOWN_BASIS_BASE || "/node_modules/three/examples/jsm/libs/basis/";
   const loader = new KTX2Loader().setTranscoderPath(path).setWorkerLimit(phone ? 1 : 2).detectSupport(renderer);
   const prefix = base + "tex/" + (phone ? "tekton-small-" : "tekton-");
+  let timer, expired = false;
   try {
-    const maps = await Promise.allSettled(["c", "n", "a"].map(k => loader.loadAsync(prefix + k + ".ktx2")));
+    // A worker killed by memory pressure can leave an unresolved decode.
+    const pending = Promise.allSettled(["c","n","a"].map(k =>
+      loader.loadAsync(prefix + k + ".ktx2").then(t => {
+        if (expired) t.dispose();
+        return t;
+      })));
+    const maps = await Promise.race([pending, new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        expired = true;
+        reject(new Error("Stone decoder timeout"));
+      }, phone ? 6000 : 12000);
+    })]);
     const error = maps.find(t => t.status === "rejected");
     if (error) {
       for (const t of maps) t.value?.dispose();
@@ -35,12 +47,13 @@ async function limestone(base, phone, renderer) {
       return t;
     });
     return {c,n,a,h:null};
-  } finally { loader.dispose(); }
+  } finally { clearTimeout(timer); loader.dispose(); }
 }
 
 export async function loadHouseArt(base, tekton = false, phone = false, renderer = null) {
   const names = ["clay", "slate", "plaster", "stone", "oak", "thatch", "shutter"];
   const sets = await Promise.all(names.map(async n => {
+    if (tekton && n === "stone" && globalThis.TOWN_WEBP_STONE) return loadSet(base,"tekton-small");
     if (tekton && n === "stone" && renderer && typeof Worker !== "undefined") {
       try { return await limestone(base, phone, renderer); }
       catch (error) { console.warn("Using standard masonry", error); }
@@ -316,7 +329,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
 
     if (tekton) {
       return buildAegeanHouse({ M, r, base, gTop, floor1, eave, H, frontSide,
-        nbr: [0,1,2,3].map(sd => touches(hi,sd)), rec, lite: LITE, phone, doors,
+        nbr: [0,1,2,3].map(sd => touches(hi,sd)), rec, lite: LITE, primary: Mesh.cc === -1, phone, doors,
         occBoxes, blobs: laterBlobs, hAt, onRoad, hi });
     }
     // ---- a wall face from (s0,t0) to (s1,t1) in house coordinates, z from z0 to z1, with openings ----
@@ -670,6 +683,18 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       if (r0.castle) castleBody({ M, r: r0, hAt, phone, lines: edge?.lines || [], blob: lite ? null : (x, y, rx, ry, ang, k) => laterBlobs.push([x, y, rx, ry, ang, k, hi]), occ: occBoxes, lite });
       else { houseBody(r0, hi); if (r0.style === "hall" || r0.style === "barn") buttresses(M, r0, plan[hi].g0, plan[hi].eave, r0.style); if (!tekton && (r0.use || r0.bell)) useExtras(M, r0, plan[hi], lite); }
     };
+    // Distant homes on phones need one permanent mesh, not a detailed
+    // copy for every block. Keep them out of the cell collapse mask.
+    if (tekton && phone && !r0.home && Math.hypot(...r0.c) > 90) {
+      Object.assign(M, Mlite);
+      Mesh.cu = hi;
+      Mesh.cc = -1;
+      Mesh.small = .36;
+      LITE = true;
+      body(true);
+      routeEnd();
+      return;
+    }
     route(...r0.c); Mesh.cu = hi; body(false);
     if (route(...r0.c, true)) body(true);
     routeEnd();

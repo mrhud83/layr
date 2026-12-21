@@ -43,7 +43,7 @@ export async function buildGround({ tekton = false, base, R, hAt, lanes, walls, 
   // ---- A: distance to the nearest lane's centre line (r), that lane's half width (g), puddles (b) ----
   // computed exactly at 25 cm, so ruts and lane edges can be shaped in the shader
   // (about 3 texels a metre on the phone, 4 on a computer, whatever the territory's size)
-  const NA = Math.min(phone ? (tekton ? 1280 : 2048) : 2560, Math.max(1024, Math.ceil((2 * R * (phone ? 3.0 : 3.6)) / 256) * 256)), ca = NA / (2 * R), DMAX = 12;
+  const NA = Math.min(phone ? (tekton ? 896 : 2048) : 2560, Math.max(1024, Math.ceil((2 * R * (phone ? 3.0 : 3.6)) / 256) * 256)), ca = NA / (2 * R), DMAX = 12;
   const dist = new Float32Array(NA * NA).fill(DMAX), half = new Float32Array(NA * NA), pud = new Float32Array(NA * NA);
   // the lanes as lanes.js shaped them: worn curves, swelling and narrowing, ragged at the edges
   if (!flat && lanes) {
@@ -76,7 +76,7 @@ export async function buildGround({ tekton = false, base, R, hAt, lanes, walls, 
     g.putImageData(im, 0, 0); }
 
   // ---- B: r = trodden yard (round houses), g = shade (wall feet, crowns), b = long grass ----
-  const N = Math.min(phone ? (tekton ? 1024 : 1536) : 2048, Math.max(768, Math.ceil((2 * R * (phone ? 2.3 : 2.9)) / 256) * 256)), px = N / (2 * R);
+  const N = Math.min(phone ? (tekton ? 768 : 1536) : 2048, Math.max(768, Math.ceil((2 * R * (phone ? 2.3 : 2.9)) / 256) * 256)), px = N / (2 * R);
   const toPx = (x, y) => [(x + R) * px, (R - y) * px];
   const cB = document.createElement("canvas"); cB.width = cB.height = N; const gB = cB.getContext("2d");
   gB.fillStyle = "#000"; gB.fillRect(0, 0, N, N);

@@ -51,7 +51,7 @@ function textile(m,P,x,y,z,width,drop,reach,col,phone) {
   }
 }
 
-export function buildAegeanHouse({M,r,base,gTop,floor1,eave,H,frontSide,nbr,rec,lite,phone,
+export function buildAegeanHouse({M,r,base,gTop,floor1,eave,H,frontSide,nbr,rec,lite,primary,phone,
   doors,occBoxes,blobs,hAt,onRoad,hi}) {
   const civic=r.style!==undefined, shrine=r.style==="sanctuary", healing=r.style==="asclepeion";
   const medium=!rec && !civic && Math.hypot(...r.c)>(phone ? 115 : 215);
@@ -69,7 +69,7 @@ export function buildAegeanHouse({M,r,base,gTop,floor1,eave,H,frontSide,nbr,rec,
     if(Math.min(w,d,h)>.001)m.box(...p,w/2,d/2,h/2,e,n,tile,col,false);
   };
   if(rec)Object.assign(rec,{nbr,ridge:top+.035*r.b,pitch:.035,bF:r.b,bB:r.b,roofK:"clay",hip:[0,0],sA:-r.a,sB:r.a,rsA:-r.a,rsB:r.a});
-  if(!lite)occBoxes.push({c:r.c,u:axis,a:r.a,b:r.b,eave:top+.42,ridge:top+.42+rise,alb:.46});
+  if(primary)occBoxes.push({c:r.c,u:axis,a:r.a,b:r.b,eave:top+.42,ridge:top+.42+rise,alb:.46});
   const corner=(s,t)=>[r.c[0]+s*axis[0]+t*V[0],r.c[1]+s*axis[1]+t*V[1]];
   const rect=[corner(-r.a,-r.b),corner(r.a,-r.b),corner(r.a,r.b),corner(-r.a,r.b)];
   // Keep a bent footprint's perimeter instead of roofing across the missing corner.
@@ -158,6 +158,10 @@ export function buildAegeanHouse({M,r,base,gTop,floor1,eave,H,frontSide,nbr,rec,
         if(!lite && (!medium||door))inset(x0,x1,bot,end,d);
         panel(door?M.oak:shut?M.shutter:M.glass,x0,x1,bot,end,-d,door?cedar:shade);
         if(rec)rec.ops.push({p0:P(x0,0,0).slice(0,2),p1:P(x1,0,0).slice(0,2),z0:bot,z1:end,door,shut});
+        if (door && lite && primary) {
+          const [px,py]=P(x,0,0);
+          doors.push({x:px,y:py,nx:n[0],ny:n[1],ex:e[0],ey:e[1]});
+        }
         if(lite || (medium && !door))continue;
         if(door){
           const [px,py]=P(x,0,0);
@@ -201,8 +205,10 @@ export function buildAegeanHouse({M,r,base,gTop,floor1,eave,H,frontSide,nbr,rec,
       panel(M.oak,mid-ww,mid+ww,b,t-1,-recess,cedar);panel(S,mid-ww,mid+ww,t-1,t,-recess,buff);
       const count=Math.max(2,Math.min(16,Math.round((L-1.9)/3)+1)),R=Math.min(.43,L*.054);
       for(let i=0;i<count;i++)post(.96+(L-1.92)*i/(count-1),-.33,b,t-b,R);
-      if(front && !lite){
+      if(front && primary){
         const [x,y]=P(mid,0,0);doors.push({x,y,nx:n[0],ny:n[1],ex:e[0],ey:e[1]});
+      }
+      if(front && !lite){
         for(let i=0;i<5;i++)block(S,mid,.19+.38*i,b-.14-i*.16,L-.75+.15*i,.4,.28,pale);
         if(L>7)for(const side of [-1,1])textile(M.linen,P,mid+side*ww*1.32,-recess+.09,t-.1,.92,t-b-1,.14,paint,phone);
       }

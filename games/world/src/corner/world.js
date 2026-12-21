@@ -162,7 +162,12 @@ export function fullestView({ walls, lines, spots, landmark, R, aspect = 393 / 8
   return best && { target: [best.x, best.y], heading: best.hd, pitch, dist, score: best.sc };
 }
 
-export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees: treeArt, mode, renderer, tekton = false, coastline = false }) {
+export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees: treeArt, mode, renderer, tekton = false, coastline = false, progress = () => {} }) {
+  const stage = async label => {
+    progress(label);
+    if (phone && !new URLSearchParams(location.search).has("shot"))
+      await new Promise(resolve => setTimeout(resolve, 32));
+  };
   const scene = scene0;
   const group = new THREE.Group();
   // The territory is pass five's walled square (town.js playArea): everything inside the wall is
@@ -289,6 +294,7 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
     // Begin above the actual anchor looking diagonally out over the bay.
     Object.assign(view, {target:[0,0],heading:158,pitch:+(q.get("vp")||16),dist:+(q.get("vd")||(phone?154:210))});
   }
+  await stage("Growing the groves");
   const trees = buildTrees(treeArt, spots, U, { phone, renderer });
   group.add(trees.group);
 
@@ -297,14 +303,17 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
   let props = { stats: () => ({}) }, plants = { stats: () => ({}), update: null }, life = null;
   let art, propArt, plantArt;
   if (mode !== "trees") {
+    await stage("Loading stone and timber");
     [art, propArt, plantArt] = await Promise.all([loadHouseArt(base, tekton, phone, renderer), loadProps(base), loadPlants(base)]);
     // yard clutter keeps clear of the big trees' trunks and roots
     const feet = spots.slice(0, nearSpots).filter((t) => t.h > 7);
     const footAt = grid(feet, (t) => { const r = t.h * 0.12 + 3.6; return [t.x - r, t.y - r, t.x + r, t.y + r]; });
     const clutterHouse = (x, y, pad = 0) => onHouse(x, y, pad) || (pad > 3 ? feet : footAt(x, y)).some((t) => Math.hypot(t.x - x, t.y - y) < t.h * 0.12 + 0.6 + pad);
+    await stage("Building the city");
     houses = buildHouses({ tekton, walls, roofs, hAt, art, phone, U, onRoad, onHouse: clutterHouse, landmark, core: CORE, edge: { area, gates, lines: scene.lines }, lanes, lots, trunks: feet, homeAt: [0, 0] });
   }
   const GR = mode === "trees" ? R + 40 : R + 16;
+  await stage("Laying out streets and coast");
   const groundPart = await buildGround({ tekton, base, R: GR, hAt, lanes, walls, trees: spots.slice(0, nearSpots), phone, flat: mode === "trees", fronts: houses.fronts || [], lots, muds: houses.muds || [], keep: mode === "trees" ? null : (x, y) => edgeDist(area, x, y) > -14, core: CORE });
   group.add(groundPart.group);
   // past the wall: the cliffs and the wild country far below (wall.js)
@@ -326,11 +335,12 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
     group.add(life.group);
   }
 
+  await stage("Lighting the landscape");
   // ---- computed light: sky seen and light thrown back over the ground, traced once (bake.js) ----
   let bake = null;
   // (the occluders are kept, so the editor can change them before a re-bake: edit.js)
   const occ = { boxes: houses.occBoxes || [], crowns: spots.slice(0, nearSpots).map((t) => ({ x: t.x, y: t.y, z: t.z + t.h * (t.wide ? 0.58 : 0.6), r: t.h * 0.42 * (t.wide || 1), h: t.h * 0.36 })) };
-  if (mode !== "trees" && q.get("bake") !== "0") bake = buildBake({ occ, hAt, S: GR, texelsPerM: +(q.get("bakek") || (phone ? 2 : 3)), core: 70, renderer, progressive: !q.has("shot") || q.has("bakelater") });
+  if (mode !== "trees" && q.get("bake") !== "0") bake = buildBake({ occ, hAt, S: GR, texelsPerM: +(q.get("bakek") || (phone ? (tekton ? 1 : 2) : 3)), core: phone && tekton ? 22 : 70, renderer, progressive: !q.has("shot") || q.has("bakelater") });
 
   // ---- how low the eye may go: over roofs and crowns, with room to spare ----
   const CS = 1, CN = Math.ceil((2 * (R + 60)) / CS), clearMap = new Float32Array(CN * CN).fill(0);

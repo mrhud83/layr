@@ -37,7 +37,7 @@ const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 export async function runCorner({ scene, q, base = "/art/real/", say = () => {}, phoneTier, placeField = null, origin = null, locate = "off" }) {
   let alive = true;   // false once dispose() has run (a new territory replaces this one)
   const shot = q.has("shot");
-  const phone = phoneTier;
+  const phone = phoneTier || !!window.TOWN_PHONE;
   const canvas = document.getElementById("town");
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: shot });
   renderer.shadowMap.enabled = true;
@@ -45,7 +45,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.info.autoReset = false;
-  say("Loading");
+  say("Loading sky and trees");
 
   // the territory: pass five's rounded square inside the fetched ground (or the scene's own
   // boundary), walled all round; past the wall the land falls away in cliffs (town.js terrain)
@@ -74,7 +74,9 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
 
   say("Building your territory");
   await wait(16);
-  const world = await buildCorner({ tekton, coastline, scene, R, hAt, U, phone, base, trees, mode: q.get("corner") || "", renderer });
+  const world = await buildCorner({ progress: say, tekton, coastline, scene, R, hAt, U, phone, base, trees, mode: q.get("corner") || "", renderer });
+  say("Preparing the first view");
+  if (phone && !shot) await wait(32);
   three.add(world.group);
 
   // the sun: low, from ahead and to the right of the first view, so the house fronts catch it,
@@ -102,7 +104,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const envI = +(q.get("envi") || 0.72), sunI = +(q.get("suni") || 8.5);
   const sun = new THREE.DirectionalLight(0xffffff, sunI);
   sun.castShadow = true;
-  const ss = phone ? 2048 : 4096;
+  const ss = phone ? (tekton ? 1024 : 2048) : 4096;
   sun.shadow.mapSize.set(ss, ss);
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
   three.add(sun, sun.target);
@@ -367,7 +369,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const W = () => (shot ? +q.get("w") : innerWidth), H = () => (shot ? +q.get("h") : innerHeight);
   // Limit the total cost of HDR, bloom and AO even on very dense screens.
   const ratio = () => shot ? 1 : Math.min(devicePixelRatio || 1, tekton && phone ? 1.55 : 2,
-    tekton ? Math.sqrt((phone ? 960000 : 4150000) / Math.max(1,W()*H())) : 2);
+    tekton ? Math.sqrt((phone ? 650000 : 4150000) / Math.max(1,W()*H())) : 2);
   function size() {
     renderer.setPixelRatio(ratio());
     renderer.setSize(W(), H(), !shot);
@@ -529,7 +531,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
 
   fitShadow(true);
   world.update(camera, true, seconds());
-  draw(); draw();
+  draw(); if (!phone || shot) draw();
   document.body.classList.add("ready", "corner");
   say("");
   requestAnimationFrame(tick);

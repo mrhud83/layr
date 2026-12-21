@@ -87,3 +87,16 @@ test("bent footprint keeps its missing corner and a courtyard void",async()=>{
   assert.equal(THREE.ShapeUtils.area(ring(site.polygon)),136);
   assert.equal(THREE.ShapeUtils.area(ring(site.holes[0])),-9);
 });
+
+test("phone keeps a distant home visible and collidable without two building meshes",()=>{
+  const w={p:[[156,-6],[164,-6],[164,6],[156,6],[156,-6]],h:7,g:64};
+  const tex={c:new THREE.Texture(),n:new THREE.Texture(),a:new THREE.Texture()};
+  const art=Object.fromEntries(["clay","slate","plaster","stone","oak","thatch","shutter"].map(n=>[n,tex]));
+  const h=buildHouses({walls:[w],roofs:[],hAt:()=>0,onRoad:()=>false,art,phone:true,core:40,U:{},tekton:true});
+  assert.ok(h.occBoxes.length && h.doors.length);
+  assert.equal(h.stats().cellTris,0);
+  assert.ok(h.stats().liteTris>0);
+  h.group.traverse(m=>{
+    if(m.userData.lite) assert.ok(m.geometry.attributes.aCell.array.every(v=>v<0));
+  });
+});

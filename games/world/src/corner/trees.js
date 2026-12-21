@@ -49,12 +49,15 @@ function loadTex(url, srgb = true, flipY = true) {
 export async function loadTrees(base, names = Object.keys(KINDS)) {
   const loader = new GLTFLoader(), out = {};
   names = [...new Set(names.map(kindOf))].filter((n) => KINDS[n]?.scan);
+  const sharedBark = names.length ? [
+    loadTex(base + "shade-bark.webp"), loadTex(base + "shade-bark-n.webp", false)
+  ] : [];
   await Promise.all(names.map(async (n) => {
     const f = KINDS[n].scan;
     const [gltf, crown, fr, leaf, leafN, bark, barkN] = await Promise.all([
       loader.loadAsync(`${base}${f}-wood.glb`), fetch(`${base}${f}-crown.json`).then((r) => r.json()), fetch(`${base}${f}-fronds.bin`).then((r) => r.arrayBuffer()),
       loadTex(`${base}${f}-leaf.webp`, true, false), loadTex(`${base}${f}-leaf-n.webp`, false, false),
-      loadTex(`${base}shade-bark.webp`), loadTex(`${base}shade-bark-n.webp`, false),   // one bark for all kinds
+      ...sharedBark,
     ]);
     // wood: "trunk"/"branch" near, "...1" middle distance, "...2" far
     const wood = [[], [], []];
@@ -240,15 +243,16 @@ function scanBark(map, nmap, F, depth = false) {
 // premultiplied by coverage), and in a second picture at half the size the bent
 // normal (octahedral), the light reaching in and the depth along the view, also premultiplied.
 // Baked once per renderer and kind and kept (an added tree reuses it).
-const IMP_N = 8;
+
 const OCT_GLSL = `vec2 octEnc(vec3 n){ n /= abs(n.x) + abs(n.y) + abs(n.z); vec2 p = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0); return p * 0.5 + 0.5; }
   vec3 octDec(vec2 e){ e = e * 2.0 - 1.0; vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y)); if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0); return normalize(n); }`;
 const hemiDecode = (u, v) => { const ex = u * 2 - 1, ey = v * 2 - 1, px = (ex + ey) / 2, pz = (ex - ey) / 2; return new THREE.Vector3(px, Math.max(0, 1 - Math.abs(px) - Math.abs(pz)), pz).normalize(); };
 const impCache = new WeakMap();
-function bakeImpostor(renderer, a, kind) {
+function bakeImpostor(renderer, a, kind, phone) {
+  const IMP_N = phone ? 4 : 8;
   let byR = impCache.get(renderer); if (!byR) impCache.set(renderer, byR = new Map());
   if (byR.has(a)) return byR.get(a);
-  const F = KINDS[kind].h > 10 ? 288 : 160, S = IMP_N * F, SN = S / 2;
+  const F = phone ? 144 : KINDS[kind].h > 10 ? 288 : 160, S = IMP_N * F, SN = S / 2;
   const opt = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: true };
   const rtA = new THREE.WebGLRenderTarget(S, S, opt), rtN = new THREE.WebGLRenderTarget(SN, SN, opt);
   const scene = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 10);
@@ -308,11 +312,11 @@ function bakeImpostor(renderer, a, kind) {
     rt.scissorTest = false; rt.viewport.set(0, 0, rt.width, rt.height); rt.scissor.set(0, 0, rt.width, rt.height);
   }
   renderer.setRenderTarget(prev.rt); renderer.autoClear = prev.auto; renderer.setClearColor(prev.cc, prev.ca);
-  const imp = { A: rtA.texture, N: rtN.texture, c, R, F, bytes: (S * S + SN * SN) * 4 * 4 / 3 };
+  const imp = { grid: IMP_N, A: rtA.texture, N: rtN.texture, c, R, F, bytes: (S * S + SN * SN) * 4 * 4 / 3 };
   byR.set(a, imp);
   return imp;
 }
-const IMP_GLSL = `vec2 hemiEnc(vec3 d){ d.y = max(d.y, 0.0); d /= abs(d.x) + abs(d.y) + abs(d.z); return vec2(d.x + d.z, d.x - d.z) * 0.5 + 0.5; }
+const impostorGLSL = IMP_N => `vec2 hemiEnc(vec3 d){ d.y = max(d.y, 0.0); d /= abs(d.x) + abs(d.y) + abs(d.z); return vec2(d.x + d.z, d.x - d.z) * 0.5 + 0.5; }
   vec3 hemiDec(vec2 f){ vec2 e = f / ${IMP_N - 1}.0 * 2.0 - 1.0; float px = (e.x + e.y) * 0.5, pz = (e.x - e.y) * 0.5; return normalize(vec3(px, max(0.0, 1.0 - abs(px) - abs(pz)), pz)); }
   vec3 impRight(vec3 v){ vec3 r = vec3(v.z, 0.0, -v.x); float l = length(r); return l < 1e-4 ? vec3(1.0, 0.0, 0.0) : r / l; }`;
 /// A far tree: one quad facing the eye. For each of the three pictures nearest the view, the eye
@@ -320,6 +324,7 @@ const IMP_GLSL = `vec2 hemiEnc(vec3 d){ d.y = max(d.y, 0.0); d /= abs(d.x) + abs
 /// depth found there (so the pictures line up instead of ghosting), and the three are blended by
 /// their barycentric weights; then lit like the leaves.
 function impostorMaterial(imp, U, F, depth) {
+  const IMP_N = imp.grid, IMP_GLSL = impostorGLSL(IMP_N);
   const uni = { tImpA: { value: imp.A }, tImpN: { value: imp.N }, uC: { value: imp.c }, uR: { value: imp.R }, ...F };
   const mat = depth ? new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }) : new THREE.MeshStandardMaterial({ roughness: 0.68, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide });
   if (!depth) mat.alphaToCoverage = true;
@@ -395,7 +400,7 @@ function impostorMaterial(imp, U, F, depth) {
 function tuning(phone) {
   const D0 = phone ? 4.0 : 4.5, E = 1.6, FMIN = LEAF_LEVELS[LEAF_LEVELS.length - 1];
   const q = typeof location !== "undefined" ? new URLSearchParams(location.search).get("treeimp") : null;
-  const [I0, I1] = q ? q.split(",").map(Number) : [118, 138];
+  const [I0, I1] = q ? q.split(",").map(Number) : phone ? [74,92] : [118,138];
   // where each leaf draw hands on to the next (in units of the tree's size factor), and where the
   // wood steps: at a fifth of the leaves and at the fewest
   const sl = LEAF_LEVELS.slice(1).map((f) => D0 * Math.pow(f, -1 / E));
@@ -416,7 +421,7 @@ export function buildTrees(assets, list, U, { phone = false, renderer } = {}) {
   const sets = []; let impBytes = 0;
   for (const kind of kinds) {
     const items = byKind[kind], a = assets[kind], K = KINDS[kind];
-    const imp = renderer ? bakeImpostor(renderer, a, kind) : null; if (imp) impBytes += imp.bytes;
+    const imp = renderer ? bakeImpostor(renderer, a, kind, phone) : null; if (imp) impBytes += imp.bytes;
     const FF = (fade, abs) => ({ uEye: eye, uFade: { value: new THREE.Vector4(...fade) }, uAbs: { value: new THREE.Vector4(...abs) }, uKindH: { value: K.h }, uKeep: { value: new THREE.Vector3(T.D0, T.FMIN, T.E) } });
     const far = imp ? [I0, I1] : [0, 0];
     const inst = (geo, mat, depthMat) => {

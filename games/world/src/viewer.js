@@ -51,7 +51,31 @@ async function main() {
     for (const id of ["dock", "skypanel", "tray", "placepanel", "grip"]) $(id)?.remove();
     document.querySelector(".bar")?.remove();
     const { openTerritory } = await import("./corner/locate.js");
-    return openTerritory({ q, base: window.TOWN_REAL_BASE || q.get("real") || "/art/real/", say, phoneTier: phone });
+    const canvas = $("town");
+    const failed = message => {
+      const overlay = document.querySelector(".yt-load");
+      if (!overlay) { say(message); return; }
+      overlay.classList.remove("off");
+      const panel = overlay.querySelector(".yt-in");
+      const msg = document.createElement("p");
+      msg.textContent = message;
+      const retry = document.createElement("button");
+      retry.textContent = "Reload";
+      retry.style.cssText = "padding:12px 22px;margin-top:16px;background:#dec38c;color:#21190d;border:0";
+      retry.onclick = () => location.reload();
+      panel.replaceChildren(msg,retry);
+    };
+    canvas.addEventListener("webglcontextlost", () => {
+      // A location change intentionally retires the old context.
+      if (canvas.isConnected) failed("The graphics session stopped. Close other tabs and reload.");
+    });
+    try {
+      return await openTerritory({ q, base: window.TOWN_REAL_BASE || q.get("real") || "/art/real/", say, phoneTier: phone });
+    } catch (e) {
+      const step = document.querySelector(".yt-load p")?.textContent || "Opening the map";
+      failed(step + " failed. " + (e?.message || "Open this page in a browser with WebGL 2."));
+      throw e;
+    }
   }
   const canvas = $("town");
   let renderer;
