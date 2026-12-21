@@ -77,6 +77,7 @@ export function resolveBody(x, y, boxes, trunks, r = BODY) {
   for (let it = 0; it < 4; it++) {
     let moved = false;
     for (const b of boxes) {
+      if (b.over) continue;   // a roof on posts (a market hall): walked under
       const R0 = b.a + b.b + r; if (Math.abs(x - b.c[0]) > R0 || Math.abs(y - b.c[1]) > R0) continue;
       const ux = b.u[0], uy = b.u[1], ul = Math.hypot(ux, uy) || 1, cu = ux / ul, su = uy / ul;
       const dx = x - b.c[0], dy = y - b.c[1], lx = dx * cu + dy * su, ly = -dx * su + dy * cu;
@@ -102,6 +103,7 @@ export function resolveBody(x, y, boxes, trunks, r = BODY) {
 /// True if the point (with the body's room) is inside a house box.
 export function inBox(x, y, boxes, r = 0) {
   for (const b of boxes) {
+    if (b.over) continue;
     const ul = Math.hypot(b.u[0], b.u[1]) || 1, cu = b.u[0] / ul, su = b.u[1] / ul, dx = x - b.c[0], dy = y - b.c[1];
     if (Math.abs(dx * cu + dy * su) < b.a + r && Math.abs(-dx * su + dy * cu) < b.b + r) return true;
   }

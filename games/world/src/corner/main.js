@@ -10,7 +10,7 @@
 // day, the looks and the place (locate.js).
 import * as THREE from "three";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
-import { terrain } from "../town.js";
+import { terrain, playArea, edgeDist } from "../town.js";
 import { loadTrees, buildTrees } from "./trees.js";
 import { Post } from "./post.js";
 import { buildCorner } from "./world.js";
@@ -43,8 +43,11 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   renderer.info.autoReset = false;
   say("Loading");
 
-  const R = +(q.get("r") || 120);
-  const ground = terrain(scene);
+  // the territory: pass five's rounded square inside the fetched ground (or the scene's own
+  // boundary), walled all round; past the wall the land falls away in cliffs (town.js terrain)
+  const area = playArea(scene);
+  const R = Math.ceil(Math.max(...area.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)))));
+  const ground = terrain(scene, { area });
   const hAt = (x, y) => ground.at(x, y);
   const three = new THREE.Scene();
   const U = { uTime: { value: 0 }, uWind: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() }, uNight: { value: 0 }, uSunW: { value: new THREE.Vector3() }, uSunEl: { value: 18 }, uWindDir: { value: new THREE.Vector2(0.8, 0.6) }, uRain: { value: 0 } };
@@ -304,7 +307,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const home = { x: view0.target[0], y: view0.target[1], heading: view0.heading, pitch: view0.pitch, dist: view0.dist };
   const now = { ...home }, want = { ...home }; let aimAt = null;
   for (const k of ["x", "y", "dist", "pitch", "heading"]) if (q.has(k)) now[k] = want[k] = +q.get(k);
-  const limits = { dist: [2.5, 420], pitch: [2, 89] };
+  const limits = { dist: [2.5, 900], pitch: [2, 89] };
   /// Keep the eye out of crowns and roofs: the lowest an eye may be at any spot (world.clear).
   // keeping the eye clear: aloft the view tilts up over what is in the way (lift, degrees); near the
   // street the eye and what it looks at rise together instead (rise, metres), so a zoom that ends
@@ -312,7 +315,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   let lift = 0, rise = 0;
   function place(c, smooth = false) {
     c.dist = THREE.MathUtils.clamp(c.dist, ...limits.dist); c.pitch = THREE.MathUtils.clamp(c.pitch, ...limits.pitch);
-    const r = Math.hypot(c.x, c.y); if (r > R * 0.8) { c.x *= R * 0.8 / r; c.y *= R * 0.8 / r; }
+    // what the view looks at stays inside the wall
+    if (edgeDist(area, c.x, c.y) < 12) { let k = 1; while (k > 0.05 && edgeDist(area, c.x * k, c.y * k) < 12) k -= 0.01; c.x *= k; c.y *= k; }
     const h = THREE.MathUtils.degToRad(c.heading);
     const fx = Math.sin(h), fy = Math.cos(h);
     const gz = hAt(c.x, c.y);
@@ -427,9 +431,9 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     return ray.ray.intersectPlane(ground0, hit) ? [hit.x, -hit.z] : null;
   }
   // street view (street.js): its button flies down to a lane and back; while there it has the touches
-  const street = attachStreet({ canvas, camera, hAt, lanes: world.parts.lanes, boxes: () => world.parts.occ.boxes, trunks: world.parts.spots.slice(0, world.parts.nearSpots), bound: R * 0.8, groundAt, heading: () => now.heading, base, buttons: !shot });
+  const street = attachStreet({ canvas, camera, hAt, lanes: world.parts.lanes, boxes: () => world.parts.occ.boxes, trunks: world.parts.spots.slice(0, world.parts.nearSpots), bound: R * 1.25, groundAt, heading: () => now.heading, base, buttons: !shot });
   if (q.get("bob") === "1") street.bob(true);
-  const nav = attachGestures({ canvas, want, limits, bound: R * 0.8, groundAt, height: H, enabled: () => !street.active() });
+  const nav = attachGestures({ canvas, want, limits, bound: R, groundAt, height: H, enabled: () => !street.active() });
   // building and changing the territory (edit.js): its touches are taken before the map's
   let ui = null, edit = null;
   try {
@@ -438,7 +442,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   } catch (e) { console.error("building is not available:", e); edit = null; }
 
   // where the visitor is (marker.js) and the real map over the ground (mapover.js)
-  const marker = attachMarker({ three, camera, hAt, R, bound: R * 0.8, origin, mode: shot || window.TOWN_OFFLINE ? "off" : locate, street, want, U, buttons: !shot,
+  const marker = attachMarker({ three, camera, hAt, R, bound: Math.min(...area.map(([x, y]) => Math.hypot(x, y))) - 12, inside: (x, y) => edgeDist(area, x, y) > 8, origin, mode: shot || window.TOWN_OFFLINE ? "off" : locate, street, want, U, buttons: !shot,
     open: (x, y) => !world.parts.onHouse(x, y, 1.5), lane: (x, y) => world.parts.onRoad(x, y, 0) });
   const mapOver = makeMapOverlay({ three, scene, ground: world.parts.ground.mesh, S: Math.min(world.parts.groundR, R + 40), renderer, phone });
 

@@ -10,7 +10,7 @@ import { VectorTile } from "@mapbox/vector-tile";
 export const SOURCE = "https://tiles.openfreemap.org/planet";
 export const CREDIT = "© OpenStreetMap contributors · OpenMapTiles · OpenFreeMap";
 const Z = 14, R = 6371000, D2R = Math.PI / 180;
-const LAYERS = ["building", "transportation", "water", "waterway", "landcover", "landuse", "park"];
+const LAYERS = ["building", "transportation", "water", "waterway", "landcover", "landuse", "park", "poi"];
 
 const tileX = (lng) => ((lng + 180) / 360) * 2 ** Z;
 const tileY = (lat) => ((1 - Math.log(Math.tan(lat * D2R) + 1 / Math.cos(lat * D2R)) / Math.PI) / 2) * 2 ** Z;
@@ -77,7 +77,10 @@ export function decodeTile(bytes, { x, y }, origin, centre = [0, 0]) {
     };
     for (let i = 0; i < layer.length; i++) {
       const f = layer.feature(i), geom = f.loadGeometry().map((ring) => ring.map((p) => [p.x, p.y]));
-      if (f.type === 2) {
+      if (f.type === 1) {
+        // points: kept only for the places of note (what a building is used for, place.js)
+        if (name === "poi") for (const ring of geom) for (const [px, py] of ring) if (px >= 0 && py >= 0 && px <= E && py <= E) list.push({ pt: metres([px, py]), props: f.properties });
+      } else if (f.type === 2) {
         for (const line of geom) for (const part of clipLine(line, 0, 0, E, E)) list.push({ line: part.map(metres), props: f.properties });
       } else if (f.type === 3) {
         // Outer rings and holes turn opposite ways; a ring turning the same way as the first starts a new shape.

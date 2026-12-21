@@ -93,12 +93,12 @@ export class Post {
         void main(){ vec3 s = vec3(0.0); float w = 0.0; for (int i = -6; i <= 6; i++) { float k = exp(-float(i * i) / 14.0); s += texture2D(tIn, vUv + uDir * float(i) * 1.5).rgb * k; w += k; } gl_FragColor = vec4(s / w, 1.0); }`,
     });
     this.finalMat = new THREE.ShaderMaterial({
-      uniforms: { ...common, ...this.air, tBloom: { value: this.bloomA.texture }, uBloom: { value: 0.22 }, uTimeA: { value: 0 },
+      uniforms: { ...common, ...this.air, uInk: { value: +(new URLSearchParams(location.search).get("ink") ?? 0) }, uInkD: { value: new THREE.Vector2(120, 330) }, uFull: { value: new THREE.Vector2(1, 1) }, tBloom: { value: this.bloomA.texture }, uBloom: { value: 0.22 }, uTimeA: { value: 0 },
         tScene: { value: this.main.texture }, tAO: { value: this.aoA.texture }, tRays: { value: this.rays.texture }, uExposure: { value: 1.0 }, uAO: { value: 0.6 }, uSun: { value: this.sunUV }, uAspect: { value: 1 }, uRays: { value: 0.5 }, uTime: { value: 0 },
         uLookN: { value: 0 }, uTorch: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uTorchN: { value: 0 }, uMoonAmb: { value: 0.05 }, uSnow: { value: 0 }, uTorchK: { value: 0 }, uRain: { value: 0 }, uSnowFall: { value: 0 }, uWet: { value: 0 }, uFlash: { value: 0 }, uSlant: { value: 0.1 }, uShade: { value: 0 }, uMood: { value: 1 }, uFocus: { value: 60 } },
       vertexShader: FULL, depthTest: false, depthWrite: false,
       fragmentShader: `uniform sampler2D tScene, tAO, tRays, tBloom; uniform float uExposure, uAO, uAspect, uRays, uTime, uBloom, uTimeA; uniform vec3 uSun; varying vec2 vUv;
-        uniform float uLookN, uTorchN, uMoonAmb, uSnow, uTorchK, uRain, uSnowFall, uWet, uFlash, uSlant, uShade, uMood, uFocus; uniform vec4 uTorch[8];
+        uniform float uInk; uniform vec2 uInkD, uFull; uniform float uLookN, uTorchN, uMoonAmb, uSnow, uTorchK, uRain, uSnowFall, uWet, uFlash, uSlant, uShade, uMood, uFocus; uniform vec4 uTorch[8];
         ${VIEWPOS}
         uniform mat4 uViewInv; uniform vec3 uCamPos, uSunW, uSunC, uFogC; uniform float uFogD, uFogH, uFogBase, uMist, uCloud; uniform vec2 uWindT;
         float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -127,6 +127,30 @@ export class Post {
           vec3 rd = normalize(Wp - uCamPos);
           float dist = dz >= 1.0 ? 2500.0 : length(P);
           float y1 = dz >= 1.0 ? uCamPos.y + rd.y * 2500.0 : Wp.y;
+          // Far off, where the detail is cheaper, the picture turns by degrees into an inked
+          // drawing: contour lines where depth jumps or surfaces fold (thinner further off),
+          // hatching in the shade, anchored to the world in octaves of its own spacing so it
+          // neither swims nor shimmers; the colour flattens a little toward warm paper (below).
+          float inkK = dz < 1.0 ? smoothstep(uInkD.x, uInkD.y, dist) * uInk : 0.0;
+          if (inkK > 0.001) {
+            float wpx = mix(1.4, 0.8, smoothstep(250.0, 650.0, dist));
+            vec2 ox = vec2(uFull.x * wpx, 0.0), oy = vec2(0.0, uFull.y * wpx);
+            vec3 Pr = viewAt(vUv + ox), Pl = viewAt(vUv - ox), Pu = viewAt(vUv + oy), Pd = viewAt(vUv - oy);
+            float z = max(0.5, -P.z);
+            float dd = abs(Pr.z + Pl.z - 2.0 * P.z) + abs(Pu.z + Pd.z - 2.0 * P.z);
+            float de = smoothstep(0.012, 0.045, dd / z);
+            vec3 na = normalize(cross(Pr - P, Pu - P)), nb2 = normalize(cross(Pl - P, Pd - P));
+            float ce = smoothstep(0.18, 0.5, 1.0 - dot(na, nb2)) * (1.0 - de);
+            float line = max(de, ce * 0.8) * mix(0.85, 0.5, smoothstep(300.0, 800.0, dist));
+            // hatching where it is in shade: two directions in the deep shade
+            float pxm = 2.0 * z * uFull.y / uProj[1][1], o = log2(pxm * 5.0), fo = fract(o), sp = exp2(floor(o));
+            float s1 = dot(Wp, vec3(0.62, 0.48, 0.62)), s2 = dot(Wp, vec3(-0.62, 0.48, 0.62));
+            #define HL(t) (smoothstep(0.38, 0.47, abs(fract(t) - 0.5)))
+            float h1 = mix(HL(s1 / sp), HL(s1 / (sp * 2.0)), fo), h2 = mix(HL(s2 / sp), HL(s2 / (sp * 2.0)), fo);
+            float sh = 1.0 - smoothstep(0.05, 0.32, lum), deep2 = 1.0 - smoothstep(0.02, 0.12, lum);
+            float hatch = max(h1 * sh, h2 * deep2);
+            c *= 1.0 - inkK * clamp(line * 0.78 + hatch * 0.42, 0.0, 0.85);
+          }
           if (dz < 1.0) {
             // slow cloud shadows crossing the land
             float cl = n2(Wp.xz / 85.0 + uWindT) * 0.65 + n2(Wp.xz / 31.0 + uWindT * 1.6) * 0.35;
@@ -170,9 +194,9 @@ export class Post {
           float sunAmt = max(dot(rd, uSunW), 0.0);
           vec3 inscat = uFogC * (1.0 + 0.25 * rd.y) + uSunC * (pow(sunAmt, 2.0) * 0.3 + pow(sunAmt, 6.0) * 0.8 + pow(sunAmt, 48.0) * 0.9);
           // the first 45 m of air stay clear: haze gathers beyond, over the far town
-          float fog = hazeAlong(max(dist - max(32.0, min(uFocus * 1.15, 420.0)), 0.0), uCamPos.y, y1, uFogD, uFogH, uFogBase);
+          float fog = hazeAlong(max(dist - max(32.0, min(uFocus * 1.15, 420.0)), 0.0), uCamPos.y, max(y1, uFogBase - 18.0), uFogD * mix(1.0, 0.32, smoothstep(uFogBase - 25.0, uFogBase - 110.0, y1)), uFogH, uFogBase);   // (the land far below the cliffs is hazed by its distance, not by the depth of air over it)
           if (dz >= 1.0) fog *= 0.55;
-          float mist = dz < 1.0 ? hazeAlong(max(dist - 40.0, 0.0), uCamPos.y, y1, 0.02 * uMist, 1.6, uFogBase + 0.3) * (1.0 - smoothstep(uFogBase - 0.5, uFogBase + 4.0, Wp.y)) : 0.0;
+          float mist = dz < 1.0 ? hazeAlong(max(dist - 40.0, 0.0), uCamPos.y, max(y1, uFogBase - 1.5), 0.02 * uMist, 1.6, uFogBase + 0.3) * (1.0 - smoothstep(uFogBase - 0.5, uFogBase + 4.0, Wp.y)) * smoothstep(uFogBase - 20.0, uFogBase - 6.0, Wp.y) : 0.0;
           c = mix(c, inscat, clamp(fog, 0.0, 1.0));
           // shafts of low sun through the haze, fanning out from the sun (on or off the picture):
           // stripes in angle round the sun's place on screen, as deep as the air is thick
@@ -227,6 +251,10 @@ export class Post {
           c = c * 0.965 + 0.012;
           float sat = mix(1.12, 1.0, uMood); float g = dot(c, vec3(0.3, 0.59, 0.11)); c = mix(vec3(g), c, sat);
           vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0); c *= mix(1.0 - 0.28 * smoothstep(0.35, 0.95, length(q)), mix(0.42, 1.0, smoothstep(0.85, 0.2, length(q) / max(uAspect, 1.0))), uMood);
+          if (inkK > 0.001) {   // flatter, warmer colour far off, as a wash on paper
+            vec3 q = floor(c * 7.0 + 0.5) / 7.0; c = mix(c, q, 0.3 * inkK);
+            c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.1, 0.98, 0.8) + vec3(0.03, 0.025, 0.015), 0.28 * inkK);
+          }
           c = srgb(c);
           // the town's grade: warm highlights, brown lifted shadows, a little less colour, an S curve
           { float l2 = dot(c, vec3(0.299, 0.587, 0.114)); vec3 g = mix(vec3(l2), c, 0.9);
@@ -254,6 +282,7 @@ export class Post {
     this.ldr.setSize(w, h); for (const t of [this.hA, this.hB, this.hC]) t.setSize(hw, hh);
     for (const m of [this.aoMat, this.blurMat]) m.uniforms.uPx.value.set(1 / hw, 1 / hh);
     this.finalMat.uniforms.uAspect.value = this.raysMat.uniforms.uAspect.value = w / h;
+    this.finalMat.uniforms.uFull.value.set(1 / w, 1 / h);
   }
   pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.flat, this.cam); }
   render(scene, camera, t = 0, sunWorld = null) {
@@ -272,7 +301,7 @@ export class Post {
       this.sunUV.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, p.z < 1 ? 1 : 0); this.finalMat.uniforms.uTimeA.value = t;
       this.pass(this.raysMat, this.rays);
     }
-    this.finalMat.uniforms.uTime.value = t % 7; this.finalMat.uniforms.uFocus.value = this.focus;
+    this.finalMat.uniforms.uTime.value = t % 7; this.finalMat.uniforms.uFocus.value = this.focus; { const k0 = Math.max(170, (this.focus || 0) * 1.25); this.finalMat.uniforms.uInkD.value.set(k0, k0 + 240); }
     const lp = this.looks && this.looks.passes[this.look];
     this.pass(this.finalMat, lp ? this.ldr : null);
     if (lp) lp(this.ldr.texture, this.focus);

@@ -171,6 +171,7 @@ export function attachEdit({ world, three, camera, canvas, renderer, scene, U, s
   function extract(u, pivot, z0) {
     const group = new THREE.Group(); group.name = "unit-" + u;
     for (const [mi, tris] of unitTris.get(u) || []) {
+      if (merged[mi].userData.lite) continue;   // (a far house's cheap version: its whole one is lifted)
       const m = merged[mi], g = m.geometry, idx0 = m.userData.idx0, map = new Map(), names = Object.keys(g.attributes), out = {}, I = [];
       for (const n of names) out[n] = [];
       for (const t of tris) for (let k = 0; k < 3; k++) {

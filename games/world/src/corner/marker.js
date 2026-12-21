@@ -119,7 +119,7 @@ function glow(frag, U) {
   });
 }
 
-export function attachMarker({ three, camera, hAt, R, bound, origin, mode = "off", street, want, U: SU, buttons = true, open = () => true, lane = () => false }) {
+export function attachMarker({ three, camera, hAt, R, bound, origin, mode = "off", street, want, U: SU, buttons = true, open = () => true, lane = () => false, inside = null }) {
   const S = {
     on: false, fix: null, x: 0, y: 0, acc: 0, have: false, inside: false, seen: 0,
     heading: null, headingTo: null, headSrc: "", lastCompass: -1e9, travel: null, anchor: null,
@@ -255,7 +255,7 @@ export function attachMarker({ three, camera, hAt, R, bound, origin, mode = "off
       // ease toward the latest fix: a walk is smooth, a GPS wobble softened
       const k = 1 - Math.exp(-dt / 0.7);
       S.x += (S.fix.x - S.x) * k; S.y += (S.fix.y - S.y) * k; S.acc += (S.fix.acc - S.acc) * k;
-      S.inside = Math.hypot(S.fix.x, S.fix.y) <= R;
+      S.inside = inside ? inside(S.fix.x, S.fix.y) : Math.hypot(S.fix.x, S.fix.y) <= R;   // (inside the territory's wall)
     }
     // the heading: the compass if it spoke in the last 3 s, else the way of travel (for 30 s)
     let hTo = null;
