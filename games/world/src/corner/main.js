@@ -351,6 +351,9 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     post.finalMat.uniforms.uTorchN.value = picked.length;
   }
   post.setLook(look);
+  const collectHouseMeshes = () => { const l = []; world.group.traverse((o) => { if (o.isMesh && /^house-(?!glass)/.test(o.name)) l.push(o); }); return l; };
+  if (q.has("ink")) post.setInk(q.get("ink") === "" ? 1 : +q.get("ink"));   // ink and wash (ink.js), off unless asked
+  if (q.get("inklines") === "1") { post.setInk(post.ink ? post.ink.k : 1); post.ink.setStrokes(collectHouseMeshes()); }   // authored pen strokes (inklines.js)
   setSun(sunEl);
   const baseExp = +(q.get("exp") || 0.82); let expo = baseExp, shadeLift = 0, frameN = 0;
   post.finalMat.uniforms.uExposure.value = baseExp;
@@ -542,6 +545,10 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     applyEdits: (l) => { const n = edit ? edit.applyEdits(l) : 0; draw(); return n; },
     edit: edit && Object.assign(Object.create(edit), { open: (on) => ui.open(on), knobsNow: () => { ui.knobs(edit.step()); return true; } }),
     looks: () => LOOKS.map((l) => ({ ...l })),
+    /// Authored ink strokes on the houses and the church (inklines.js): inkLines(true|false).
+    inkLines(on) { if (!post.ink) post.setInk(1); const r = on && post.ink.strokes ? post.ink.useStrokes(true) : on ? post.ink.setStrokes(collectHouseMeshes()) : post.ink.useStrokes(false); if (shot) draw(); return r; },
+    /// Ink and wash (ink.js): ink() reads the strength, ink(k) sets it (0 off, 1 medium); dbg 3 shows the drawing alone.
+    ink(k, dbg) { if (k === undefined) return post.ink ? post.ink.k : 0; post.setInk(k); if (post.ink) post.ink.inkMat.uniforms.uDbg.value = dbg || 0; if (shot) draw(); return true; },
     /// You are here (marker.js): state() in metres from the origin, find() flies the view there.
     you: { state: () => marker.state(), find: () => marker.findMe(), mode: (m) => marker.mode(m) },
     /// The real map over the ground (mapover.js): map() reads, map(on, opacity 0..1) sets.

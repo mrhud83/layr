@@ -5,6 +5,7 @@
 // curve that keeps the shadows open, a warm/cool grade and soft corners.
 import * as THREE from "three";
 import { makeLooks } from "./looks.js";
+import { Ink } from "./ink.js";
 
 const FULL = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -243,8 +244,14 @@ export class Post {
     this.look = id;
     this.finalMat.uniforms.uLookN.value = id === "raid" ? 1 : id === "winter" ? 2 : 0;
   }
+  /// Ink and wash over the frame (ink.js): 0 off (the default), 1 the medium hand.
+  setInk(k) {
+    if (!this.ink) { if (!(k > 0)) return; this.ink = new Ink(this, { phone: this.phone }); if (this.w) this.ink.setSize(this.w, this.h); }
+    this.ink.set(k);
+  }
   setSize(w, h) {
     this.w = w; this.h = h;
+    if (this.ink) this.ink.setSize(w, h);
     this.main.setSize(w, h);
     const hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1);
     this.aoA.setSize(hw, hh); this.aoB.setSize(hw, hh);
@@ -274,7 +281,9 @@ export class Post {
     }
     this.finalMat.uniforms.uTime.value = t % 7; this.finalMat.uniforms.uFocus.value = this.focus;
     const lp = this.looks && this.looks.passes[this.look];
-    this.pass(this.finalMat, lp ? this.ldr : null);
+    const ink = !lp && this.ink && this.ink.on;
+    this.pass(this.finalMat, lp || ink ? this.ldr : null);
     if (lp) lp(this.ldr.texture, this.focus);
+    else if (ink) this.ink.render(this.ldr.texture, this.focus, camera);
   }
 }
