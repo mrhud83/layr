@@ -9,6 +9,8 @@ import * as THREE from "three";
 import { HEX_GLSL } from "./hex.js";
 import { loadSet } from "./ground.js";
 import { BAKE, BAKE_GLSL } from "./bake.js";
+import { buildWall } from "./wall.js";
+import { classify, rectsFor, styleOpenings, buttresses, castleBody, partUse, useExtras } from "./castles.js";
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
@@ -23,9 +25,13 @@ export async function loadHouseArt(base) {
 // church or a piece of clutter - kept in geometry.userData.unit so the editor can lift one out)
 export class Mesh {
   static cu = -1;
-  constructor() { this.p = []; this.n = []; this.uv = []; this.c = []; this.i = []; this.b = []; this.u = []; this.cb = -1e4; }
+  // cc: the detail cell of the house being built (houses.js cells), -1 for always drawn;
+  // small: in a house's cheap far version, boxes smaller than this are left out
+  static cc = -1;
+  static small = 0;
+  constructor() { this.p = []; this.n = []; this.uv = []; this.c = []; this.i = []; this.b = []; this.u = []; this.cl = []; this.cb = -1e4; }
   // cb: the ground height at the house being built (for damp rising from the ground in the shader)
-  v(x, y, z, nx, ny, nz, u, w, c) { this.p.push(x, z, -y); this.n.push(nx, nz, -ny); this.uv.push(u, w); this.c.push(c[0], c[1], c[2], c[3] ?? 1); this.b.push(this.cb); this.u.push(Mesh.cu); return this.p.length / 3 - 1; }
+  v(x, y, z, nx, ny, nz, u, w, c) { this.p.push(x, z, -y); this.n.push(nx, nz, -ny); this.uv.push(u, w); this.c.push(c[0], c[1], c[2], c[3] ?? 1); this.b.push(this.cb); this.u.push(Mesh.cu); this.cl.push(Mesh.cc); return this.p.length / 3 - 1; }
   /// quad a-b-c-d (counter-clockwise seen from outside), uv per corner, normal n
   quad(a, b, c, d, n, uvs, col) {
     // wind every face to its normal, whatever order its corners came in, so no face is culled
@@ -47,6 +53,7 @@ export class Mesh {
     const i0 = this.v(...a, ...n, ...uvs[0], col), i1 = this.v(...b, ...n, ...uvs[1], col), i2 = this.v(...c, ...n, ...uvs[2], col); this.i.push(i0, i1, i2); }
   /// an oriented box: centre, half sizes along axes ex, ey (2D, unit, in plan) and z; uv scale s (m per tile)
   box(cx, cy, cz, hx, hy, hz, ex, ey, s, col, skipBottom = true) {
+    if (Mesh.small) { const lo = Math.min(hx, hy, hz), hi = Math.max(hx, hy, hz); if (hi < Mesh.small || (lo < 0.07 && hx + hy + hz - lo - hi < 0.15)) return; }
     if (ex[0] * ey[1] - ex[1] * ey[0] < 0) ey = [-ey[0], -ey[1]];   // keep the axes right-handed
     const ax = [ex[0] * hx, ex[1] * hx], ay = [ey[0] * hy, ey[1] * hy];
     const P = (i, j, k) => [cx + ax[0] * i + ay[0] * j, cy + ax[1] * i + ay[1] * j, cz + hz * k];
@@ -86,6 +93,7 @@ export class Mesh {
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2)); g.setAttribute("color", new THREE.Float32BufferAttribute(this.c, 4));
     g.setAttribute("aBase", new THREE.Float32BufferAttribute(this.b, 1));
+    g.setAttribute("aCell", new THREE.Float32BufferAttribute(this.cl.length === this.b.length ? this.cl : new Array(this.b.length).fill(-1), 1));
     g.setIndex(this.i); g.computeBoundingSphere(); g.userData.unit = Float32Array.from(this.u); return g;
   }
 }
@@ -104,17 +112,49 @@ function rectOf(w, roof) {
   return { c: [u[0] * sc + v[0] * tc, u[1] * sc + v[1] * tc], u, a, b, h: w.h, r: Math.min(a, b) * 0.9 };
 }
 
-export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse = () => false, far = [], landmark = null }) {
+export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse = () => false, far = [], landmark = null, core = 1e9, edge = null }) {
   const group = new THREE.Group(); group.name = "houses";
-  const M = { stone: new Mesh(), plaster: new Mesh(), oak: new Mesh(), clay: new Mesh(), slate: new Mesh(), thatch: new Mesh(), shutter: new Mesh(), glass: new Mesh() };
+  const KEYS = ["stone", "plaster", "oak", "clay", "slate", "thatch", "shutter", "glass"];
+  const meshSet = () => Object.fromEntries(KEYS.map((k) => [k, new Mesh()]));
+  // Detail by distance. Houses within `core` of the middle are drawn whole, always. Further out
+  // each house is built twice: whole, into the meshes of its 64 m cell (drawn only while the eye
+  // is within reach of the cell), and as a cheap version (the same walls, roofs, windows and
+  // stacks, without the small pieces), into one set of meshes for all of them. The cheap version
+  // of a cell is collapsed in its vertex shader while the cell's whole houses are drawn.
+  const M = meshSet(), Mcore = { ...M }, Mlite = meshSet();
+  const CS = 64; let CR = 0;
+  for (const w of walls) for (const [x, y] of w.p) CR = Math.max(CR, Math.abs(x), Math.abs(y));
+  const CN = Math.max(1, Math.ceil((2 * CR + 2) / CS)), cells = new Map();
+  const cellOf = (x, y) => Math.hypot(x, y) < core ? -1 : Math.min(CN - 1, Math.max(0, Math.floor((y + CR + 1) / CS))) * CN + Math.min(CN - 1, Math.max(0, Math.floor((x + CR + 1) / CS)));
+  let LITE = false;
+  /// Point M at the meshes a house at x, y is built into (lite: its cheap version).
+  function route(x, y, lite = false) {
+    const c = cellOf(x, y);
+    LITE = lite && c >= 0; Mesh.small = LITE ? 0.36 : 0;
+    Mesh.cc = lite ? c : -1;   // (only the cheap version carries its cell: it is the one collapsed)
+    if (c < 0) { if (lite) return false; Object.assign(M, Mcore); return true; }
+    if (lite) { Object.assign(M, Mlite); return true; }
+    let C = cells.get(c); if (!C) cells.set(c, C = { m: meshSet(), i: c % CN, j: Math.floor(c / CN) });
+    Object.assign(M, C.m); return true;
+  }
+  let edgeInfo = null; const laterBlobs = [];
+  function routeEnd() { Object.assign(M, Mcore); LITE = false; Mesh.small = 0; Mesh.cc = -1; }
   const roofOf = new Map(roofs.map((r) => [r.g, r]));
   // A map outline is often a whole terrace row. Each row is split into houses 5-8 m wide,
   // each with its own storeys, eave and ridge, roof pitch and covering, so a row reads as
   // houses built one by one against each other, not as one long shed.
   const rects = [];
+  // big and long footprints become castles, halls, manors, barns (castles.js)
+  const isChurch = (w) => landmark && Math.floor(w.g / 64) === landmark.block;
+  const cls = classify(walls, (w) => rectOf(w, roofOf.get(w.g)), (w) => isChurch(w) || w.kind);
   walls.forEach((w, wi) => {
-    if (landmark && Math.floor(w.g / 64) === landmark.block) return;   // the church stands here
+    if (isChurch(w)) return;   // the church stands here
     const r0 = rectOf(w, roofOf.get(w.g));
+    const cq = cls.get(wi);
+    if (cq) {
+      const rs = rectsFor(cq, w, r0.b > r0.a ? { ...r0, u: [-r0.u[1], r0.u[0]], a: r0.b, b: r0.a } : r0);
+      if (rs) { rs.forEach((q, k) => rects.push({ ...q, w, wi, k, n: rs.length })); return; }
+    }
     // narrow deep plots stand gable-on to the street, as town houses on burgage plots do: the
     // ridge runs the long way, over a narrow span, so roofs stay steep but not vast
     const r = r0.b > r0.a ? { ...r0, u: [-r0.u[1], r0.u[0]], a: r0.b, b: r0.a } : r0;
@@ -127,6 +167,20 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       rects.push({ ...r, c: [r.c[0] + r.u[0] * sc, r.c[1] + r.u[1] * sc], a: (s1 - s0) / 2, w, wi, k, n });
     }
   });
+  // a footprint with a use the map gives (an inn, a shop...) that stays a row of houses: the house
+  // at the place of note takes it
+  const byWall = new Map(); rects.forEach((r) => { if (!byWall.has(r.wi)) byWall.set(r.wi, []); byWall.get(r.wi).push(r); });
+  for (const [wi, rs] of byWall) {
+    const w = walls[wi]; if (!w.use || rs.some((r) => r.use || r.castle)) continue;
+    const pu = partUse(w.use); if (!pu) continue;
+    const at = w.useAt || rs[0].c;
+    let best = rs[0], bd = 1e9; for (const r of rs) { const d = Math.hypot(r.c[0] - at[0], r.c[1] - at[1]); if (d < bd) { bd = d; best = r; } }
+    if (pu === "chapel") Object.assign(best, { use: "chapel", bell: "cote", roof: "slate", kind: "stone" });
+    else if (pu === "college") Object.assign(best, { use: "college", bell: "lantern", kind: "stone" });
+    else if (pu === "watch") Object.assign(best, { use: "watch", kind: "stone" });
+    else if (pu === "smithy") Object.assign(best, { use: "smithy", kind: "stone" });
+    else best.use = pu;
+  }
   const occBoxes = [];   // house masses for the light bake (bake.js)
   const doors = [];   // where the doors are, for what stands outside them (props.js)
   // which sides touch a neighbour (party walls get no windows)
@@ -139,7 +193,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   // a row of narrow plots, each gable-on to the street, prints as a regular sawtooth: about half
   // of them are turned to run their ridge along the street, so a row mixes eaves and gables
   rects.forEach((r, i) => {
-    if (r.a < 1.45 * r.b || r.n > 1) return;
+    if (r.a < 1.45 * r.b || r.n > 1 || r.style || r.castle) return;
     if (!(touches(i, 2) >= 0 || touches(i, 3) >= 0) || hash(r.w.g * 0.53 + i * 2.9) > 0.55) return;
     rects[i] = { ...r, u: [-r.u[1], r.u[0]], a: r.b, b: r.a, turned: true };
   });
@@ -149,10 +203,10 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const seed = r.w.g * 0.37 + r.wi * 1.13 + r.k * 5.31, H = (k) => hash(seed + k * 7.1);
     const cs = [[-r.a, -r.b], [r.a, -r.b], [r.a, r.b], [-r.a, r.b]].map(([s, t]) => [r.c[0] + r.u[0] * s - r.u[1] * t, r.c[1] + r.u[1] * s + r.u[0] * t]);
     const gs = cs.map(([x, y]) => hAt(x, y)), g0 = Math.min(...gs), gTop = Math.max(...gs);
-    const kind = r.w.kind || (H(1) < 0.4 ? "jetty" : H(1) < 0.68 ? "frame" : H(1) < 0.86 ? "stone" : "cottage");   // (w.kind: an editor's choice)
-    const storeys = kind === "cottage" ? 1 : r.h > 8.5 || H(40) < 0.3 ? 3 : 2;
+    const kind = r.kind || r.w.kind || (H(1) < 0.4 ? "jetty" : H(1) < 0.68 ? "frame" : H(1) < 0.86 ? "stone" : "cottage");   // (w.kind: an editor's choice)
+    const storeys = r.storeys ?? (kind === "cottage" ? 1 : r.h > 8.5 || H(40) < 0.3 ? 3 : 2);
     // houses built one by one: each its own eave, so a row never prints as a regular sawtooth
-    const eave = gTop + 0.35 + GF + UF * (storeys - 1) + (kind === "cottage" ? 0.6 : 0) + (H(41) - 0.5) * 1.3;
+    const eave = r.eaveH != null ? gTop + r.eaveH : gTop + 0.35 + GF + UF * (storeys - 1) + (kind === "cottage" ? 0.6 : 0) + (H(41) - 0.5) * 1.3;
     return { H, seed, g0, gTop, kind, storeys, eave };
   });
 
@@ -174,7 +228,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const e1 = nrm(sub(b, a)), e2 = crs(n, e1), pu = (p) => [dot3(sub(p, a), e1) / tile + a[0] * 0.1, dot3(sub(p, a), e2) / tile + a[2] / tile];
     m.tri(a, b, c, n, [pu(a), pu(b), pu(c)], col);
   }
-  rects.forEach((r0, hi) => {
+  function houseBody(r0, hi) {
     const { H, g0, gTop, kind, storeys, eave } = plan[hi];
     const u = r0.u, v = [-u[1], u[0]];
     // inside its own footprint each house stands a little forward or back of its neighbours and
@@ -188,7 +242,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     for (const m of Object.values(M)) m.cb = g0;
     Mesh.cu = hi;
     const floors = []; for (let f = 1; f < storeys; f++) floors.push([floor1 + UF * (f - 1), f === storeys - 1 ? eave : floor1 + UF * f, f]);
-    const roofK = r0.w.roof || ((kind === "cottage" && H(2) < 0.3) || H(2) < 0.03 ? "thatch" : H(3) < 0.9 ? "clay" : "slate");
+    const roofK = r0.roof || r0.w.roof || ((kind === "cottage" && H(2) < 0.3) || H(2) < 0.03 ? "thatch" : H(3) < 0.9 ? "clay" : "slate");
     const tint = [0.86 + 0.22 * H(4), 0.84 + 0.2 * H(5), 0.8 + 0.18 * H(6), H(7)];   // a = dirt / age
     const limeTint = [[0.74, 0.7, 0.62], [0.69, 0.67, 0.63], [0.76, 0.7, 0.6], [0.66, 0.65, 0.62], [0.72, 0.68, 0.6]][Math.floor(H(8) * 5)];   // dirty grey-buff lime
     const pt = [limeTint[0] * tint[0], limeTint[1] * tint[1], limeTint[2] * tint[2], tint[3]];
@@ -204,7 +258,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     if (frontSide < 0) frontSide = [0, 1, 2, 3].find((sd) => touches(hi, sd) < 0) ?? 2;
     const gableFront = frontSide < 2;
     if (!gableFront) front = frontSide === 2 ? 1 : -1;
-    yardsTodo.push({ r, hi, frontSide, H, u, v });
+    if (!LITE) yardsTodo.push({ r, hi, frontSide, H, u, v });
     const jet = kind === "jetty" && !gableFront ? 0.45 : 0;
     const L = (s, t) => [r.c[0] + u[0] * s + v[0] * t, r.c[1] + u[1] * s + v[1] * t];
 
@@ -215,6 +269,13 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       const uo = hash(A[0] * 1.7 + A[1]) * 5;
       const rect = (x0, x1, za, zb) => { if (x1 - x0 < 1e-3 || zb - za < 1e-3) return; mat.quad(at(x0, za), at(x1, za), at(x1, zb), at(x0, zb), n, [[uo + x0 / tile, za / tile], [uo + x1 / tile, za / tile], [uo + x1 / tile, zb / tile], [uo + x0 / tile, zb / tile]], col); };
       const ops = openings.filter((o) => o.x0 > 0.2 && o.x1 < len - 0.2).sort((a, b) => a.x0 - b.x0);
+      if (LITE) {
+        // the cheap version: the wall whole, its windows and doors laid on its face
+        rect(0, len, z0, z1);
+        for (const o of ops) { const q = (x, z) => [A[0] + ex[0] * x + n[0] * 0.03, A[1] + ex[1] * x + n[1] * 0.03, z], sh = o.door || o.shut;
+          (sh ? M.shutter : M.glass).quad(q(o.x0, o.z0), q(o.x1, o.z0), q(o.x1, o.z1), q(o.x0, o.z1), n, [[0, 0], [1, 0], [1, 1], [0, 1]], o.door ? [0.62, 0.5, 0.4, 1] : sh ? [0.6, 0.5, 0.42, 1] : [1, 1, 1, 1]); }
+        return { A, B, ex, n, len };
+      }
       // bands between opening tops and bottoms
       const cuts = [...new Set([z0, z1, ...ops.flatMap((o) => [o.z0, o.z1])])].filter((z) => z >= z0 && z <= z1).sort((a, b) => a - b);
       for (let k = 0; k < cuts.length - 1; k++) {
@@ -243,7 +304,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
         M.oak.box(...pr(o.x0 - fw / 2, (o.z0 + o.z1) / 2), fw / 2, fo, (o.z1 - o.z0) / 2 + fw, ex, [n[0], n[1]], 1.2, fc);
         M.oak.box(...pr(o.x1 + fw / 2, (o.z0 + o.z1) / 2), fw / 2, fo, (o.z1 - o.z0) / 2 + fw, ex, [n[0], n[1]], 1.2, fc);
         M.oak.box(...pr(cx, o.z1 + fw / 2), (o.x1 - o.x0) / 2 + fw, fo, fw / 2, ex, [n[0], n[1]], 1.2, fc);
-        if (o.door) doors.push({ x: A[0] + ex[0] * cx, y: A[1] + ex[1] * cx, nx: n[0], ny: n[1], ex: ex[0], ey: ex[1] });
+        if (o.door && !LITE) doors.push({ x: A[0] + ex[0] * cx, y: A[1] + ex[1] * cx, nx: n[0], ny: n[1], ex: ex[0], ey: ex[1] });
         if (!o.door) {
           M.stone.box(...pr(cx, o.z0 - 0.05), (o.x1 - o.x0) / 2 + 0.12, 0.09, 0.05, ex, [n[0], n[1]], 1.0, [0.95, 0.92, 0.88, 1]);
           if (!o.shut && ws > 0.6) M.oak.box(...pr(cx, (o.z0 + o.z1) / 2).map((q, i) => (i < 2 ? q - n[i] * (WALL_T * 0.8 + fo) : q)), 0.025, 0.025, hs / 2, ex, [n[0], n[1]], 1.2, fc);  // mullion
@@ -256,6 +317,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     }
     // openings in rhythm along a facade
     function openingsFor(len, zA, zB, floorKind, isFront, k0) {
+      const so = r0.style && styleOpenings(r0.style, len, zA, zB, floorKind, isFront, H); if (so) return so;
       const out = [], bay = 2.3 + H(k0) * 0.9, nb = Math.max(1, Math.floor((len - 0.8) / bay)), pad = (len - nb * bay) / 2;
       for (let b = 0; b < nb; b++) {
         const cx = pad + bay * (b + 0.5) + (H(k0 + b) - 0.5) * 0.25;
@@ -302,7 +364,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
         const ops = openingsFor(Math.hypot(s1 - s0, T1 - T0), floor1, eave, "upper", false, hi * 17 + k * 3);
         const f = face(upMat, upCol, s0, T0, s1, T1, floor1, eave, ops, upTile, ot);
         // oak framing on timber floors: posts, a mid rail, braces near the corners
-        if (upMat === M.plaster) {
+        if (upMat === M.plaster && !LITE) {
           const nn = [f.n[0], f.n[1]], pr = (x, z, o = 0.04) => [f.A[0] + f.ex[0] * x + f.n[0] * o, f.A[1] + f.ex[1] * x + f.n[1] * o, z];
           const hz = eave - floor1;
           M.oak.box(...pr(f.len / 2, floor1 + 0.1), f.len / 2 + 0.02, 0.06, 0.11, f.ex, nn, 1.2, ot);            // sole plate / bressumer
@@ -336,7 +398,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           }
         }
         // jetty: joist ends under the oversail, and its soffit
-        if (j && fi === 1) {
+        if (j && fi === 1 && !LITE) {
           const nj = Math.max(3, Math.round(f.len / 0.45));
           for (let q = 0; q <= nj; q++) M.oak.box(...[f.A[0] + f.ex[0] * (f.len * q / nj) - f.n[0] * j * 0.5, f.A[1] + f.ex[1] * (f.len * q / nj) - f.n[1] * j * 0.5, floor1 - 0.08], 0.06, j * 0.5 + 0.04, 0.08, f.ex, [f.n[0], f.n[1]], 1.2, ot);
           const S0 = L(s0, t0), S1 = L(s1, t1), Q1 = L(s1, T1), Q0 = L(s0, T0);
@@ -387,6 +449,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const bF = r.b + (front === 1 ? jetMax : 0), bB = r.b + (front === -1 ? jetMax : 0);
     const pitch = Math.tan(THREE.MathUtils.degToRad((r.turned || r.b > 4.5 ? 32 + 10 * H(42) : 40 + 18 * H(42)) + (roofK === "thatch" ? 5 : 0)));
     const ridgeZ = eave + Math.min(bF, bB) * pitch;
+    plan[hi].ridge = ridgeZ; plan[hi].front = front;
     const ov = roofK === "thatch" ? 0.55 : 0.38, th = roofK === "thatch" ? 0.35 : 0.13;
     const freeE = [nbr[1] < 0, nbr[0] < 0];   // ends at -a, +a: between houses the roofs butt
     const hipP = roofK === "thatch" ? 0.8 : roofK === "slate" ? 0.4 : 0.3;
@@ -404,8 +467,8 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const tileS = roofK === "clay" ? 4.0 : roofK === "slate" ? 6.0 : 2.5;   // so a clay tile is ~25 cm across, a slate ~23 cm
     const sag = 0.07 + 0.2 * H(24) * H(24) + 0.08 * rOld;   // old ridges sag in the middle
     const belly = 0.04 + 0.1 * H(76) + (roofK === "thatch" ? 0.08 : 0);   // and the slopes dip between ridge and eave
-    occBoxes.push({ c: r.c, u: r.u, a: r.a + 0.2, b: Math.max(bF, bB) + 0.3, eave, ridge: ridgeZ, alb: roofK === "clay" ? 0.3 : roofK === "slate" ? 0.18 : 0.25 });
-    const ns = 8, nf = 2, dz = th / Math.cos(Math.atan(pitch));
+    if (!LITE) occBoxes.push({ c: r.c, u: r.u, a: r.a + 0.2, b: Math.max(bF, bB) + 0.3, eave, ridge: ridgeZ, alb: roofK === "clay" ? 0.3 : roofK === "slate" ? 0.18 : 0.25 });
+    const ns = LITE ? 2 : 8, nf = LITE ? 1 : 2, dz = th / Math.cos(Math.atan(pitch));
     for (const sd of [1, -1]) {
       const run = runOf(sd), drop = run * pitch, slopeL = Math.hypot(run, drop);
       const nv = new THREE.Vector3(v[0] * sd * pitch, v[1] * sd * pitch, 1).normalize(), n = [nv.x, nv.y, nv.z], un = [-n[0], -n[1], -n[2]];
@@ -419,7 +482,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           const f0 = j / nf, f1 = (j + 1) / nf;
           rm.oquad(P(k, f1), P(k + 1, f1), P(k + 1, f0), P(k, f0), n, [UV(k, f1), UV(k + 1, f1), UV(k + 1, f0), UV(k, f0)], rt);
           // underside (seen under the eaves): boarding
-          M.oak.oquad(P(k, f0, dz), P(k + 1, f0, dz), P(k + 1, f1, dz), P(k, f1, dz), un, [[k, f0 * slopeL], [k + 1, f0 * slopeL], [k + 1, f1 * slopeL], [k, f1 * slopeL]], [0.5, 0.45, 0.4, 1]);
+          if (!LITE) M.oak.oquad(P(k, f0, dz), P(k + 1, f0, dz), P(k + 1, f1, dz), P(k, f1, dz), un, [[k, f0 * slopeL], [k + 1, f0 * slopeL], [k + 1, f1 * slopeL], [k, f1 * slopeL]], [0.5, 0.45, 0.4, 1]);
         }
         // eave edge: the thickness of the roof
         const e0 = UV(k, 1)[0], e1 = UV(k + 1, 1)[0];
@@ -478,7 +541,11 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       // walls between plinth and eave at the gable ends, where the jetty widened the upper floor
     }
     // ridge: a row of half-round tiles
-    if (roofK !== "thatch") {
+    if (roofK !== "thatch" && LITE) {
+      const P = L((rsA + rsB) / 2, 0); Mesh.small = 0;
+      M[roofK === "clay" ? "clay" : "slate"].box(P[0], P[1], ridgeZ - sag * 0.6 + 0.04, (rsB - rsA) / 2, 0.14, 0.07, u, v, 0.5, [rt[0] * 0.85, rt[1] * 0.8, rt[2] * 0.8, rt[3]]);
+      Mesh.small = 0.36;
+    } else if (roofK !== "thatch") {
       const rl = rsB - rsA, nr = Math.max(3, Math.round(rl / 0.4));
       for (let k = 0; k < nr; k++) {
         const s = rsA + (rl * (k + 0.5)) / nr, sg = sag * Math.sin(Math.PI * ((k + 0.5) / nr)), tk = 0.7 + 0.35 * hash(s * 2.3 + hi * 1.7);
@@ -508,7 +575,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     if (kind !== "cottage" && !gableFront && H(50) < 0.3 && r.a > 2.3) {
       const hw = Math.min(r.a * 0.62, 2.4), cs = (H(51) - 0.5) * Math.max(0, r.a - hw - 0.4) * 2, p2 = pitch * 1.05;
       gable(cs, fsd * fb, 0, hw, eave, p2, rm, rt, upMat, upCol, upTile, eave, fsd, roofAt, ot, true);
-    } else if (!gableFront && (roofK !== "thatch" || H(52) < 0.5)) {
+    } else if (!LITE && !gableFront && (roofK !== "thatch" || H(52) < 0.5)) {
       const nd = r.a > 3.4 && H(53) < 0.5 ? 2 : r.a > 2.2 && H(54) < 0.75 ? 1 : 0;
       for (let d = 0; d < nd; d++) {
         const cs = nd === 1 ? (H(55) - 0.5) * r.a * 0.6 : (d ? 1 : -1) * r.a * 0.45, tq = fb * 0.42, zb = roofAt(tq);
@@ -520,15 +587,25 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     if (atParty || H(30) < 0.7) {
       // stacks stand on the party walls, where the hearths back onto each other
       const e = atParty || (H(31) < 0.5 ? -1 : 1), s = atParty ? e * (r.a - 0.3) : e * (r.a - 0.6 - H(32) * 1.5), P = L(s, (H(33) - 0.5) * 0.6);
-      chimneys.push([P[0], P[1], ridgeZ + 1.9]);
+      if (!LITE) chimneys.push([P[0], P[1], ridgeZ + 1.9]);
       const ch = ridgeZ + 0.9 + H(34) * 0.8;
       const zb = ridgeZ - 1.6, hz = (ch - zb) / 2;
       M.stone.box(P[0], P[1], zb + hz, 0.42, 0.32, hz, u, v, 3.5, [st[0] * 0.95, st[1] * 0.92, st[2] * 0.9, 0.8 + tint[3] * 0.2]);
-      M.stone.box(P[0], P[1], ch + 0.06, 0.5, 0.4, 0.06, u, v, 3.5, [0.7, 0.68, 0.66, 1]);
-      for (let k = 0; k < 1 + Math.floor(H(35) * 2); k++) M.clay.box(P[0] + u[0] * (k - 0.5) * 0.3, P[1] + u[1] * (k - 0.5) * 0.3, ch + 0.25, 0.09, 0.09, 0.17, u, v, 0.5, [0.75, 0.5, 0.4, 1]);
+      if (!LITE) M.stone.box(P[0], P[1], ch + 0.06, 0.5, 0.4, 0.06, u, v, 3.5, [0.7, 0.68, 0.66, 1]);
+      if (!LITE) for (let k = 0; k < 1 + Math.floor(H(35) * 2); k++) M.clay.box(P[0] + u[0] * (k - 0.5) * 0.3, P[1] + u[1] * (k - 0.5) * 0.3, ch + 0.25, 0.09, 0.09, 0.17, u, v, 0.5, [0.75, 0.5, 0.4, 1]);
     }
+  }
+  rects.forEach((r0, hi) => {
+    const body = (lite) => {
+      if (r0.castle) castleBody({ M, r: r0, hAt, phone, lines: edge?.lines || [], blob: lite ? null : (x, y, rx, ry, ang, k) => laterBlobs.push([x, y, rx, ry, ang, k, hi]), occ: occBoxes, lite });
+      else { houseBody(r0, hi); if (r0.style === "hall" || r0.style === "barn") buttresses(M, r0, plan[hi].g0, plan[hi].eave, r0.style); if (r0.use || r0.bell) useExtras(M, r0, plan[hi], lite); }
+    };
+    route(...r0.c); Mesh.cu = hi; body(false);
+    if (route(...r0.c, true)) body(true);
+    routeEnd();
   });
   Mesh.cu = -1;
+  if (edge) { Mesh.cc = -1; edgeInfo = buildWall({ M, area: edge.area, gates: edge.gates, hAt, phone }); occBoxes.push(...edgeInfo.boxes); }
 
   // ---- back yards: fenced with pales or post and rail, a woodpile against the house, a
   // trough; nothing is put on a road, a path or in a house ----
@@ -537,6 +614,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   // contact shadows: a soft dark patch on the ground under everything that stands on it
   const blobs = [];
   const blob = (x, y, rx, ry = rx, ang = 0, k = 0.75) => blobs.push([x, y, rx, ry, ang, k, Mesh.cu]);
+  blobs.push(...laterBlobs);
   /// a round log (eight-sided) or split billet (five-sided): grey-brown barked body, and at both
   /// ends the sawn face, on round logs in rings: a dark bark rim, pale sapwood, a warmer heart (the
   /// plank picture is dark, so the tints lift it to the colour of cut timber)
@@ -599,6 +677,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   });
   const inFront = (x, y) => fronts.some((f) => { const dx = x - f.c[0], dy = y - f.c[1], t = dx * f.n[0] + dy * f.n[1], a = dx * f.e[0] + dy * f.e[1]; return t > -0.6 && ((t < f.M + 0.8 && Math.abs(a) < f.hw + 0.8) || (t < f.D + 1 && Math.abs(a - f.track) < 1.6)); });
   for (const { r, hi, frontSide, H, u, v } of yardsTodo) {
+    route(...rects[hi].c);
     const nb = [0, 1, 2, 3].map((sd) => touches(hi, sd));
     // the yard runs out from the side opposite the street
     const back = frontSide === 0 ? 1 : frontSide === 1 ? 0 : frontSide === 2 ? 3 : 2;
@@ -657,15 +736,22 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     }
     M.oak.obox([Q[0], Q[1], z + r], sc(X, 0.86), [ey[0] * 0.04, ey[1] * 0.04, 0], [0, 0, 0.04], 1.2, c);                                  // axle
   }
+  routeEnd();
   // ---- the frontage: the open ground between the house fronts and the road is a working lane,
   // trodden to mud (ground.js draws it from `fronts`), with plank walks to the doors and the clutter
   // of daily work: benches and ladders against the walls, woodpiles, carts with their load, a
   // trestle, troughs, straw heaps, loose stones and boards. Barrels, crates, buckets and baskets are
   // listed in `propSpots` for the scanned props (props.js). Nothing is put on a road or in a house.
   for (const m of Object.values(M)) m.cb = -1e4;
-  const propSpots = [], taken = [];
-  const clear = (x, y, r) => free(x, y, r) && taken.every((t) => Math.hypot(t[0] - x, t[1] - y) > t[2] + r);
-  const take = (x, y, r) => taken.push([x, y, r]);
+  // what is already set down, in 8 m cells (looked up in the 3 x 3 round a spot: every r is small)
+  const propSpots = [], taken = new Map(), TK = 8, tkey = (i, j) => i * 8192 + j;
+  const clear = (x, y, r) => {
+    if (!free(x, y, r)) return false;
+    const i0 = Math.floor(x / TK), j0 = Math.floor(y / TK);
+    for (let j = j0 - 1; j <= j0 + 1; j++) for (let i = i0 - 1; i <= i0 + 1; i++) { const a = taken.get(tkey(i, j)); if (a) for (const t of a) if (Math.hypot(t[0] - x, t[1] - y) <= t[2] + r) return false; }
+    return true;
+  };
+  const take = (x, y, r) => { const k = tkey(Math.floor(x / TK), Math.floor(y / TK)); let a = taken.get(k); if (!a) taken.set(k, (a = [])); a.push([x, y, r]); };
   const prop = (k, x, y, rot, sc = 1, z = null) => { if (z === null && !clear(x, y, 0.4 * sc)) return false; if (z === null) take(x, y, 0.4 * sc); propSpots.push({ k, x, y, z, rot, s: sc }); if (z === null) blob(x, y, 0.42 * sc); return true; };
   const stoneC = (k) => [0.72 + 0.2 * hash(k), 0.7 + 0.18 * hash(k), 0.66 + 0.16 * hash(k), 0.9];
   // a well where the lanes open out: a stone ring with a cap course, two posts, a windlass with
@@ -833,6 +919,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     if (hash(k + 5) < 0.6) sack([Q[0] + ey[0] * 0.9, Q[1] + ey[1] * 0.9], ex, ey, z, k, 1);
   }
   yardsTodo.forEach(({ hi, H }, fi) => {
+    route(...rects[hi].c);
     const { c, n, e, hw, M: D } = fronts[fi];
     const F = (a, t) => [c[0] + n[0] * t + e[0] * a, c[1] + n[1] * t + e[1] * a];
     const myDoors = doors.filter((d) => Math.abs((d.x - c[0]) * n[0] + (d.y - c[1]) * n[1]) < 0.8 && Math.abs((d.x - c[0]) * e[0] + (d.y - c[1]) * e[1]) < hw + 0.3);
@@ -888,6 +975,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     // (no loose stones: flat boxes read as dark tiles lying on the mud at street level)
     if (H(111) < 0.5) { const P = F((H(112) - 0.5) * hw, 1.5 + H(113) * Math.max(0.5, D - 2)); if (free(P[0], P[1], 0.6)) heap(P, 0.35 + H(114) * 0.25, hi * 23, M.thatch, [0.55, 0.45, 0.3, 1]); }
   });
+  routeEnd();
   // the roads near the first view: stones worked up out of the mud, straw on the
   // verges, the odd barrel or crate set down at the roadside
   {
@@ -1375,13 +1463,53 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const mat = new THREE.MeshBasicMaterial({ color: 0x140d07, map: tx, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const mesh = new THREE.Mesh(g, mat); mesh.name = "contact-shadows"; mesh.renderOrder = 1; group.add(mesh);
   }
-  let tris = 0;
-  for (const [k, m] of Object.entries(M)) {
-    if (!m.i.length) continue;
-    const mesh = new THREE.Mesh(m.geometry(), mats[k]);
-    mesh.castShadow = k !== "glass"; mesh.receiveShadow = true; mesh.name = "house-" + k;
-    tris += m.i.length / 3;
-    group.add(mesh);
+  // the cheap far versions of the houses in a cell fold away (to one point) while the cell's
+  // whole houses are drawn: one texel a cell says which
+  const cellData = new Uint8Array(CN * CN * 4), tCells = new THREE.DataTexture(cellData, CN, CN, THREE.RGBAFormat);
+  tCells.magFilter = tCells.minFilter = THREE.NearestFilter; tCells.needsUpdate = true;
+  for (const m of Object.values(mats)) {
+    const prev = m.onBeforeCompile, key = m.customProgramCacheKey;
+    m.onBeforeCompile = (sh, r) => {
+      if (prev) prev.call(m, sh, r);
+      Object.assign(sh.uniforms, { tCells: { value: tCells }, uCellN: { value: CN } });
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aCell; uniform sampler2D tCells; uniform float uCellN;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\n  if (aCell >= 0.0 && textureLod(tCells, (vec2(mod(aCell, uCellN), floor(aCell / uCellN)) + 0.5) / uCellN, 0.0).r > 0.5) transformed = vec3(0.0);");
+    };
+    m.customProgramCacheKey = () => (key ? key.call(m) : "house-glass") + "-cells";
   }
-  return { group, update: () => false, stats: () => ({ houseTris: tris, houseUnits: rects.length }), rects, occBoxes, doors, chimneys, glass: mats.glass, fronts, propSpots, inFront, mats };
+  let tris = 0, liteTris = 0, cellTris = 0;
+  const add = (set, kind) => {
+    const out = [];
+    for (const [k, m] of Object.entries(set)) {
+      if (!m.i.length) continue;
+      const mesh = new THREE.Mesh(m.geometry(), mats[k]);
+      mesh.castShadow = k !== "glass" && kind !== "cell"; mesh.receiveShadow = true; mesh.name = "house-" + k;
+      if (kind === "lite") { mesh.userData.lite = true; liteTris += m.i.length / 3; } else if (kind === "cell") cellTris += m.i.length / 3; else tris += m.i.length / 3;
+      group.add(mesh); out.push(mesh);
+    }
+    return out;
+  };
+  add(Mcore, "core"); add(Mlite, "lite");
+  const cellList = [...cells.values()];
+  for (const C of cellList) { C.meshes = add(C.m, "cell"); C.on = false; for (const mm of C.meshes) mm.visible = false; C.m = null; }
+  const D0 = phone ? 95 : 125;
+  /// Each cell's whole houses on while the eye is within reach of it (with a little hysteresis).
+  function update(camera) {
+    const ex = camera.position.x, ey = -camera.position.z, ez = camera.position.y - hAt(ex, ey);
+    let changed = false;
+    for (const C of cellList) {
+      const x0 = -CR - 1 + C.i * CS, y0 = -CR - 1 + C.j * CS;
+      const dx = Math.max(x0 - ex, 0, ex - x0 - CS), dy = Math.max(y0 - ey, 0, ey - y0 - CS), d = Math.hypot(dx, dy, Math.max(0, ez - 20));
+      const on = C.on ? d < D0 + 15 : d < D0;
+      if (on === C.on) continue;
+      C.on = on; changed = true;
+      for (const mm of C.meshes) mm.visible = on;
+      cellData[4 * (C.j * CN + C.i)] = on ? 255 : 0;
+    }
+    if (changed) tCells.needsUpdate = true;
+    return changed;
+  }
+  const kinds = {}; for (const r of rects) { const k = r.use || r.castle || r.style; if (k && (!r.k || (r.use && !r.style))) kinds[k] = (kinds[k] || 0) + 1; }
+  const structList = rects.map((r, i) => ((r.castle || r.style || r.use) && (!r.k || (r.use && !r.style))) ? { t: r.use || r.castle || r.style, u: i, c: r.c.map((v) => Math.round(v)), a: Math.round(r.a), b: Math.round(r.b) } : null).filter(Boolean);
+  return { group, update, structList, stats: () => ({ structures: kinds, houseTris: tris, liteTris, cellTris, cellsOn: cellList.filter((C) => C.on).length, cells: cellList.length, houseUnits: rects.length }), rects, occBoxes, doors, chimneys, glass: mats.glass, fronts, propSpots, inFront, mats, edge: edgeInfo };
 }

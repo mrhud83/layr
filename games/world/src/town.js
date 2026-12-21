@@ -216,7 +216,7 @@ function tex(img, { repeat = true, srgb = true, aniso = 8 } = {}) {
 }
 
 /// Smooth noise that repeats every `n` pixels, three sizes in three channels.
-function noiseCanvas(n = 256, seed = 9) {
+export function noiseCanvas(n = 256, seed = 9) {
   const c = canvas(n), x = c.getContext("2d"), im = x.createImageData(n, n), r = rng(seed);
   const layer = (cells) => {
     const g = new Float32Array(cells * cells);

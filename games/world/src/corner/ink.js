@@ -1,5 +1,5 @@
 // Ink and wash: up close the frame is drawn as an illustrator would ink and paint it; far off it
-// stays the photograph, with only a faint fine ink on the outlines. Behind a flag: ?ink=1 (or 0.6 /
+// stays the photograph, with only a faint fine ink on the outlines. Behind a flag: ?inkwash=1 (or 0.6 /
 // 1.4 for a lighter or heavier hand) and ?inklines=1 for the authored strokes; off by default.
 //
 // The blend is per pixel, by distance from the eye: full treatment nearer than uStyleN (30 m),
@@ -19,7 +19,7 @@
 // Cost per full-size pixel, desktop: wash ~3.5 reads (13 taps + depth at 1/4 the pixels); ink
 // 14 depth + 1 frame + 2 wash + 1 strokes = ~18 reads (+5 wash taps without authored strokes),
 // ALU noise. Targets added: the strokes picture (full, RGBA8), the wash (half, RGBA8); the finished
-// frame goes through the existing LDR target. Phone tier: wash at 1/16 the pixels, ink 8 depth +
+// frame (full, RGBA8). Phone tier: wash at 1/16 the pixels, ink 8 depth +
 // 3 = ~11 reads, no bleed or colour-step lines, strokes of priority 2-3 only.
 import * as THREE from "three";
 import { featureStrokes, strokeMesh } from "./inklines.js";
@@ -189,6 +189,7 @@ const INK = (phone) => `${COMMON}
 export class Ink {
   constructor(post, { phone = false } = {}) {
     this.post = post; this.phone = phone; this.k = 0; this.on = false;
+    this.src = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false });   // the finished frame
     this.linesRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false });
     this.strokes = null; this.strokeScene = new THREE.Scene();
     this.wash = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
@@ -216,7 +217,7 @@ export class Ink {
   /// Turn the authored strokes on or off without building them again.
   useStrokes(on) { this.inkMat.uniforms.uAuth.value = on && this.strokes ? 1 : 0; return { on: !!this.inkMat.uniforms.uAuth.value }; }
   setSize(w, h) {
-    this.linesRT.setSize(w, h);
+    this.linesRT.setSize(w, h); this.src.setSize(w, h);
     const sh = this.phone ? 2 : 1;
     this.wash.setSize(Math.max(1, w >> sh), Math.max(1, h >> sh));
     this.washMat.uniforms.uSrcPx.value.set(1 / w, 1 / h);

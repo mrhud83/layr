@@ -35,13 +35,14 @@ function vnoise(x, y) {
 /// and lets the puddles spread; frost freezes them over.
 export const groundWeather = { uWet: { value: 0 }, uFrost: { value: 0 }, uSnowG: { value: 0 } };
 
-export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, flat, farLines = [], farR = 0, fronts = [] }) {
+export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, flat, farLines = [], farR = 0, fronts = [], keep = null, core = 150 }) {
   const group = new THREE.Group(); group.name = "ground";
   const [grass, path, mud] = await Promise.all([loadSet(base, "grass"), loadSet(base, "path"), loadSet(base, "wetmud")]);
 
   // ---- A: distance to the nearest lane's centre line (r), that lane's half width (g), puddles (b) ----
   // computed exactly at 25 cm, so ruts and lane edges can be shaped in the shader
-  const NA = phone ? 1024 : 1280, ca = NA / (2 * R), DMAX = 12;
+  // (about 3 texels a metre on the phone, 4 on a computer, whatever the territory's size)
+  const NA = Math.min(phone ? 2048 : 2560, Math.max(1024, Math.ceil((2 * R * (phone ? 3.0 : 3.6)) / 256) * 256)), ca = NA / (2 * R), DMAX = 12;
   const dist = new Float32Array(NA * NA).fill(DMAX), half = new Float32Array(NA * NA), pud = new Float32Array(NA * NA);
   // the lanes as lanes.js shaped them: worn curves, swelling and narrowing, ragged at the edges
   if (!flat && lanes) {
@@ -73,7 +74,7 @@ export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, fl
     g.putImageData(im, 0, 0); }
 
   // ---- B: r = trodden yard (round houses), g = shade (wall feet, crowns), b = long grass ----
-  const N = phone ? 768 : 1024, px = N / (2 * R);
+  const N = Math.min(phone ? 1536 : 2048, Math.max(768, Math.ceil((2 * R * (phone ? 2.3 : 2.9)) / 256) * 256)), px = N / (2 * R);
   const toPx = (x, y) => [(x + R) * px, (R - y) * px];
   const cB = document.createElement("canvas"); cB.width = cB.height = N; const gB = cB.getContext("2d");
   gB.fillStyle = "#000"; gB.fillRect(0, 0, N, N);
@@ -116,11 +117,25 @@ export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, fl
   const tA = new THREE.CanvasTexture(cA), tB = new THREE.CanvasTexture(cB);
   for (const t of [tA, tB]) { t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; t.needsUpdate = true; }
 
-  // ---- mesh: a grid on the land, finer in the middle ----
-  const step = phone ? 2 : 1.5, n = Math.ceil((2 * R) / step);
-  const geo = new THREE.PlaneGeometry(2 * R, 2 * R, n, n); geo.rotateX(-Math.PI / 2);
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = -p.getZ(i); p.setY(i, flat ? 0 : hAt(x, y)); }
+  // ---- mesh: a grid on the land, finer in the middle (within `core` of it), coarser out to the
+  // wall; squares wholly outside keep(x, y) (past the wall's foot) are left out ----
+  const s0 = phone ? 2 : 1.5, s1 = phone ? 5 : 3.5, xs = [];
+  for (let x = -R; x < R - 0.01;) { xs.push(x); const ax = Math.abs(x); x += ax < core ? s0 : ax < core + 40 ? s0 + (s1 - s0) * (ax - core) / 40 : s1; }
+  xs.push(R);
+  const NX = xs.length, gp = new Float32Array(NX * NX * 3), gin = new Uint8Array(NX * NX), gi = [];
+  for (let j = 0; j < NX; j++) for (let i = 0; i < NX; i++) {
+    const x = xs[i], y = -xs[j], o = j * NX + i;
+    gp[3 * o] = x; gp[3 * o + 1] = flat ? 0 : hAt(x, y); gp[3 * o + 2] = -y; gin[o] = !keep || keep(x, y) ? 1 : 0;
+  }
+  for (let j = 0; j < NX - 1; j++) for (let i = 0; i < NX - 1; i++) {
+    const a = j * NX + i, b = a + NX;
+    if (gin[a] || gin[a + 1] || gin[b] || gin[b + 1]) gi.push(a, b, a + 1, a + 1, b, b + 1);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(gp, 3));
+  const guv = new Float32Array(NX * NX * 2); for (let o = 0; o < NX * NX; o++) { guv[2 * o] = (gp[3 * o] + R) / (2 * R); guv[2 * o + 1] = (R - gp[3 * o + 2] * -1) / (2 * R); }
+  geo.setAttribute("uv", new THREE.BufferAttribute(guv, 2));
+  geo.setIndex(new THREE.Uint32BufferAttribute(gi, 1));
   geo.computeVertexNormals();
 
   const mat = new THREE.MeshStandardMaterial({ map: path.c, normalMap: path.n, roughness: 1, metalness: 0 });
@@ -353,7 +368,7 @@ export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, fl
   mesh.receiveShadow = true; mesh.name = "ground";
   group.add(mesh);
   if (farR > R) group.add(farGround({ R, farR, hAt, farLines, grass, path, phone }));
-  return { group, mesh, maskA: tA, maskB: tB };
+  return { group, mesh, maskA: tA, maskB: tB, sets: { grass, path, mud } };
 }
 
 // ---- the land beyond the corner, out to the haze: the same grass and earth, roads drawn from

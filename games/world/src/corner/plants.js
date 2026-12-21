@@ -124,11 +124,11 @@ export function buildPlants({ art, spots, hAt, U }) {
 
 /// Where things grow, from the map: wall feet, road verges, open yards; never on a road, a
 /// path, in a house or a doorway, or under a prop.
-export function plantSpots({ R, walls, lanes, doors, onHouse, hAt, blockedProp, mud = () => false, focus = [0, 0] }) {
+export function plantSpots({ R, inside = null, walls, lanes, doors, onHouse, hAt, blockedProp, mud = () => false, focus = [0, 0] }) {
   const out = { tuft: [], sward: [], nettle: [], weed: [], shrub: [], bush: [] };
   const laneD = (x, y) => lanes.edge(x, y);   // past the lane's edge (lanes.js)
   const nearDoor = (x, y) => doors.some((d) => Math.hypot(d.x - x, d.y - y) < 1.4);
-  const ok = (x, y, pad) => Math.hypot(x, y) < R && !onHouse(x, y, pad) && !nearDoor(x, y) && laneD(x, y) > 0.15 && !(blockedProp && blockedProp(x, y));
+  const ok = (x, y, pad) => (inside ? inside(x, y) : Math.hypot(x, y) < R) && !onHouse(x, y, pad) && !nearDoor(x, y) && laneD(x, y) > 0.15 && !(blockedProp && blockedProp(x, y));
   // on the trodden mud only weeds hug the wall feet; no grass grows where feet and wheels go
   const add = (k, x, y, s, i, wallFoot = false) => { if (mud(x, y) && !(wallFoot && k !== "tuft" && k !== "sward")) return; out[k].push({ x, y, s, rot: hash(i * 1.37 + x) * 6.283 }); };
   let i = 0;

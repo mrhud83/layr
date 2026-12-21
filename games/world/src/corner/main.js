@@ -7,15 +7,15 @@
 // Looking (gestures.js): as in a maps app. Drag to move, pinch or scroll to zoom from the sky down
 // to the street, twist with two fingers (or right-drag) to turn, two fingers up or down to tilt,
 // double tap to zoom in. The one small control at the bottom opens the sheet with the time of
-// day, the looks and the place (locate.js).
+// day, the real map and the place (locate.js). There is one look: the true one. Snow shows only when
+// the real weather brings it (live.js), never as a style.
 import * as THREE from "three";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
-import { terrain } from "../town.js";
+import { terrain, playArea, edgeDist } from "../town.js";
 import { loadTrees, buildTrees } from "./trees.js";
 import { Post } from "./post.js";
 import { buildCorner } from "./world.js";
 import { makeSheet } from "./sheet.js";
-import { LOOKS } from "./looks.js";
 import { sky, guessPlace, STATES, fetchWeather, fromOpenMeteo } from "./live.js";
 import { groundWeather } from "./ground.js";
 import { BAKE } from "./bake.js";
@@ -43,8 +43,11 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   renderer.info.autoReset = false;
   say("Loading");
 
-  const R = +(q.get("r") || 120);
-  const ground = terrain(scene);
+  // the territory: pass five's rounded square inside the fetched ground (or the scene's own
+  // boundary), walled all round; past the wall the land falls away in cliffs (town.js terrain)
+  const area = playArea(scene);
+  const R = Math.ceil(Math.max(...area.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)))));
+  const ground = terrain(scene, { area });
   const hAt = (x, y) => ground.at(x, y);
   const three = new THREE.Scene();
   const U = { uTime: { value: 0 }, uWind: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() }, uNight: { value: 0 }, uSunW: { value: new THREE.Vector3() }, uSunEl: { value: 18 }, uWindDir: { value: new THREE.Vector2(0.8, 0.6) }, uRain: { value: 0 } };
@@ -103,9 +106,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   /// The hour, as the sun's height in degrees: colour and strength follow it (low = deep gold).
   function setSun(elIn) {
     let el = elIn;
-    if (look === "raid") el = 34; else if (look === "winter") el = Math.min(Math.max(el, 4), 10);
     // below the horizon the day light holds its last state while the night takes over
-    const night = look === "raid" ? 0 : THREE.MathUtils.smoothstep(-el, -3, 7);
+    const night = THREE.MathUtils.smoothstep(-el, -3, 7);
     el = Math.max(el, 2);
     const e = THREE.MathUtils.degToRad(el);
     sunDir.set(Math.sin(sunAz) * Math.cos(e), Math.sin(e), -Math.cos(sunAz) * Math.cos(e)).normalize();
@@ -148,7 +150,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
       }
     }
     // the weather: cloud dims and softens the sun and greys the air; fog closes in; rain wets
-    if (look !== "raid") {
+    {
       const cl = wx.cloud;
       sun.intensity *= 1 - 0.95 * Math.pow(cl, 1.2);
       three.environmentIntensity *= 1 + 0.9 * cl * (1 - night);
@@ -169,51 +171,20 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     U.uWind.value = wx.wind; U.uRain.value = wx.rain;
     { const b = THREE.MathUtils.degToRad(wx.windDir + 180); U.uWindDir.value.set(Math.sin(b), -Math.cos(b)); }
     groundWeather.uWet.value = wet;
-    groundWeather.uFrost.value = look === "winter" ? 1 : (wx.temp < 0 ? 1 : 0);
+    groundWeather.uFrost.value = wx.temp < 0 ? 1 : 0;
     if (post) {
       const F = post.finalMat.uniforms;
-      F.uMood.value = look === "raid" || look === "winter" ? 0 : 1 - night;
-      F.uSnow.value = look === "winter" ? 1 : snowCover; groundWeather.uSnowG.value = F.uSnow.value;
-      F.uTorchK.value = look === "raid" ? 1 : night;
-      if (look === "raid") { F.uRain.value = 0; F.uSnowFall.value = 0; F.uWet.value = 0; }
+      F.uMood.value = 1 - night;
+      // snow lies only when the real weather has brought it (snowCover builds while it snows)
+      F.uSnow.value = snowCover; groundWeather.uSnowG.value = F.uSnow.value;
+      F.uTorchK.value = night;
     }
-    skyNight.value = look === "raid" ? 1 : night;
-    skyOver.value = look === "winter" ? 0.75 : Math.min(1, wx.cloud * 0.95 + wx.fog * 0.3);
-    if (look === "raid") {
-      // the moon: cool, weak, from high; the sky dark; windows lit; a thin mist on the ground
-      sun.color.setRGB(0.55, 0.68, 1.0); sun.intensity = 1.9;
-      three.environmentIntensity = 0.11;
-      bounce.intensity = 0;
-      U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity); U.uNight.value = 1;
-      if (post) {
-        const A = post.air;
-        A.uSunC.value.setRGB(0.06, 0.08, 0.14); A.uFogC.value.setRGB(0.028, 0.04, 0.075);
-        A.uFogD.value = 0.0028; A.uFogH.value = 26; A.uMist.value = 0.7;
-        skyFog.copy(A.uFogC.value);
-      }
-    } else if (look === "winter") {
-      // a low pale sun through cold air, a white sky, a breath of frost in the haze
-      sun.color.setRGB(1.0, 0.9, 0.78); sun.intensity = sunI * 0.85;
-      three.environmentIntensity = envI * 1.05;
-      bounce.color.setRGB(0.8, 0.86, 1.0); bounce.intensity = sun.intensity * 0.22;
-      U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
-      if (post) {
-        const A = post.air;
-        A.uSunC.value.setRGB(0.95, 0.85, 0.72); A.uFogC.value.setRGB(0.6, 0.66, 0.76);
-        A.uFogD.value = 0.0026; A.uFogH.value = 30; A.uMist.value = 0.45;
-        skyFog.copy(A.uFogC.value);
-      }
-    }
+    skyNight.value = night;
+    skyOver.value = Math.min(1, wx.cloud * 0.95 + wx.fog * 0.3);
     // light thrown back by sunlit walls and ground: follows the sun's strength and height
     BAKE.uBounce.value.copy(sun.color).multiplyScalar(sun.intensity * +(q.get("bounce") || 0.08) * Math.sin(THREE.MathUtils.degToRad(Math.max(el, 2))));
   }
   let sunEl = +(q.get("sunel") || 34);
-  // the look (looks.js): from the address, else the last one chosen
-  const lookIds = LOOKS.map((l) => l.id);
-  let look = "true";
-  try { look = localStorage.getItem("corner.look") || "true"; } catch { /* private mode */ }
-  if (q.has("look")) look = q.get("look");
-  if (!lookIds.includes(look)) look = "true";
   const skyNight = { value: 0 }, skyOver = { value: 0 };
 
   // the sky itself: the photograph, drawn behind everything
@@ -304,7 +275,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const home = { x: view0.target[0], y: view0.target[1], heading: view0.heading, pitch: view0.pitch, dist: view0.dist };
   const now = { ...home }, want = { ...home }; let aimAt = null;
   for (const k of ["x", "y", "dist", "pitch", "heading"]) if (q.has(k)) now[k] = want[k] = +q.get(k);
-  const limits = { dist: [2.5, 420], pitch: [2, 89] };
+  const limits = { dist: [2.5, 900], pitch: [2, 89] };
   /// Keep the eye out of crowns and roofs: the lowest an eye may be at any spot (world.clear).
   // keeping the eye clear: aloft the view tilts up over what is in the way (lift, degrees); near the
   // street the eye and what it looks at rise together instead (rise, metres), so a zoom that ends
@@ -312,7 +283,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   let lift = 0, rise = 0;
   function place(c, smooth = false) {
     c.dist = THREE.MathUtils.clamp(c.dist, ...limits.dist); c.pitch = THREE.MathUtils.clamp(c.pitch, ...limits.pitch);
-    const r = Math.hypot(c.x, c.y); if (r > R * 0.8) { c.x *= R * 0.8 / r; c.y *= R * 0.8 / r; }
+    // what the view looks at stays inside the wall
+    if (edgeDist(area, c.x, c.y) < 12) { let k = 1; while (k > 0.05 && edgeDist(area, c.x * k, c.y * k) < 12) k -= 0.01; c.x *= k; c.y *= k; }
     const h = THREE.MathUtils.degToRad(c.heading);
     const fx = Math.sin(h), fy = Math.cos(h);
     const gz = hAt(c.x, c.y);
@@ -350,10 +322,10 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     picked.forEach((d, i) => post.finalMat.uniforms.uTorch.value[i].set(d.x + d.nx * 0.45 + d.ex * 0.9, hAt(d.x, d.y) + 2.3, -(d.y + d.ny * 0.45 + d.ey * 0.9), 15));
     post.finalMat.uniforms.uTorchN.value = picked.length;
   }
-  post.setLook(look);
+  // ink and wash up close (ink.js), off unless asked: ?inkwash=1 (0.6 light, 1.4 heavy), ?inklines=1 the authored pen strokes (inklines.js)
   const collectHouseMeshes = () => { const l = []; world.group.traverse((o) => { if (o.isMesh && /^house-(?!glass)/.test(o.name)) l.push(o); }); return l; };
-  if (q.has("ink")) post.setInk(q.get("ink") === "" ? 1 : +q.get("ink"));   // ink and wash (ink.js), off unless asked
-  if (q.get("inklines") === "1") { post.setInk(post.ink ? post.ink.k : 1); post.ink.setStrokes(collectHouseMeshes()); }   // authored pen strokes (inklines.js)
+  if (q.has("inkwash")) post.setInk(q.get("inkwash") === "" ? 1 : +q.get("inkwash"));
+  if (q.get("inklines") === "1") { post.setInk(post.ink ? post.ink.k : 1); post.ink.setStrokes(collectHouseMeshes()); }
   setSun(sunEl);
   const baseExp = +(q.get("exp") || 0.82); let expo = baseExp, shadeLift = 0, frameN = 0;
   post.finalMat.uniforms.uExposure.value = baseExp;
@@ -410,7 +382,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     post.focus = (street.focus() || now).dist;
     // a view mostly in shade by day is let up a little, as the eye would
     if (++frameN % 12 === 1 || shot) {
-      const day = THREE.MathUtils.smoothstep(sunEl, 2, 8) * (1 - Math.min(1, wx.cloud * 1.2)) * (look === "raid" || look === "winter" ? 0 : 1);
+      const day = THREE.MathUtils.smoothstep(sunEl, 2, 8) * (1 - Math.min(1, wx.cloud * 1.2));
       shadeLift = day > 0.01 ? day * (1 - litFraction(now, now.heading)) : 0;
     }
     expo += ((baseExp * (1 + 0.3 * shadeLift)) - expo) * (shot ? 1 : 0.08);
@@ -430,9 +402,9 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     return ray.ray.intersectPlane(ground0, hit) ? [hit.x, -hit.z] : null;
   }
   // street view (street.js): its button flies down to a lane and back; while there it has the touches
-  const street = attachStreet({ canvas, camera, hAt, lanes: world.parts.lanes, boxes: () => world.parts.occ.boxes, trunks: world.parts.spots.slice(0, world.parts.nearSpots), bound: R * 0.8, groundAt, heading: () => now.heading, base, buttons: !shot });
+  const street = attachStreet({ canvas, camera, hAt, lanes: world.parts.lanes, boxes: () => world.parts.occ.boxes, trunks: world.parts.spots.slice(0, world.parts.nearSpots), bound: R * 1.25, groundAt, heading: () => now.heading, base, buttons: !shot });
   if (q.get("bob") === "1") street.bob(true);
-  const nav = attachGestures({ canvas, want, limits, bound: R * 0.8, groundAt, height: H, enabled: () => !street.active() });
+  const nav = attachGestures({ canvas, want, limits, bound: R, groundAt, height: H, enabled: () => !street.active() });
   // building and changing the territory (edit.js): its touches are taken before the map's
   let ui = null, edit = null;
   try {
@@ -441,9 +413,9 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   } catch (e) { console.error("building is not available:", e); edit = null; }
 
   // where the visitor is (marker.js) and the real map over the ground (mapover.js)
-  const marker = attachMarker({ three, camera, hAt, R, bound: R * 0.8, origin, mode: shot || window.TOWN_OFFLINE ? "off" : locate, street, want, U, buttons: !shot,
+  const marker = attachMarker({ three, camera, hAt, R, bound: Math.min(...area.map(([x, y]) => Math.hypot(x, y))) - 12, inside: (x, y) => edgeDist(area, x, y) > 8, origin, mode: shot || window.TOWN_OFFLINE ? "off" : locate, street, want, U, buttons: !shot,
     open: (x, y) => !world.parts.onHouse(x, y, 1.5), lane: (x, y) => world.parts.onRoad(x, y, 0) });
-  const mapOver = makeMapOverlay({ three, scene, ground: world.parts.ground.mesh, S: Math.min(world.parts.groundR, R + 40), renderer, phone });
+  const mapOver = makeMapOverlay({ three, scene, ground: world.parts.ground.mesh, S: Math.min(world.parts.groundR, R + 40), renderer, phone, camera, hAt, clear: world.clear, U });
 
   let lastTick = performance.now();
   function tick() {
@@ -533,7 +505,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
       if (st === "live") { manualWx = false; setWeather({}, "clear", "clock", opts.instant ?? shot); lastFetch = -1e9; if (shot) { setSun(sunEl); fitShadow(true); draw(); } return true; }
       if (st && typeof st === "object") { const r = fromOpenMeteo(st); manualWx = false; setWeather(r.w, r.state, "live", opts.instant ?? shot); }
       else if (STATES[st]) { manualWx = true; setWeather({}, st, "manual", opts.instant ?? shot); } else return false;
-      if (shot) { setSun(sunEl); fitShadow(true); draw(); }
+      setSun(sunEl);   // (an instant change leaves nothing for the next frames to fade, so the light is set now)
+      if (shot) { fitShadow(true); draw(); }
       return true;
     },
     /// The place for the live sky ({lat, lng}); the weather is asked for again.
@@ -544,7 +517,6 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     edits: () => (edit ? edit.edits() : []),
     applyEdits: (l) => { const n = edit ? edit.applyEdits(l) : 0; draw(); return n; },
     edit: edit && Object.assign(Object.create(edit), { open: (on) => ui.open(on), knobsNow: () => { ui.knobs(edit.step()); return true; } }),
-    looks: () => LOOKS.map((l) => ({ ...l })),
     /// Authored ink strokes on the houses and the church (inklines.js): inkLines(true|false).
     inkLines(on) { if (!post.ink) post.setInk(1); const r = on && post.ink.strokes ? post.ink.useStrokes(true) : on ? post.ink.setStrokes(collectHouseMeshes()) : post.ink.useStrokes(false); if (shot) draw(); return r; },
     /// Ink and wash (ink.js): ink() reads the strength, ink(k) sets it (0 off, 1 medium); dbg 3 shows the drawing alone.
@@ -553,14 +525,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     you: { state: () => marker.state(), find: () => marker.findMe(), mode: (m) => marker.mode(m) },
     /// The real map over the ground (mapover.js): map() reads, map(on, opacity 0..1) sets.
     map(on, op) { if (on === undefined && op === undefined) return mapOver.state(); const r = mapOver.set(on, op); if (shot) draw(); return r; },
-    look(id) {
-      if (id === undefined) return look;
-      if (!lookIds.includes(id)) return false;
-      look = id; post.setLook(id);
-      try { localStorage.setItem("corner.look", id); } catch { /* private mode */ }
-      setSun(sunEl); fitShadow(true); if (shot) draw();
-      return true;
-    },
+    /// The street names drawn now over the picture ({ name, x, y, ang, size, a }), for checks.
+    mapLabels: () => mapOver.labels(),
   };
   window.__town = { ready: true, stats: () => window.__corner.stats(), draw: () => draw() };
 

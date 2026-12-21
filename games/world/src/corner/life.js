@@ -168,12 +168,14 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
       void main(){ vec2 d = vUv - 0.5; float r = length(d) * 2.0;
         float puff = (n(vUv * 4.0 + vSeed * 17.0) * 0.6 + n(vUv * 9.0 - vSeed * 9.0) * 0.4);
-        float a = smoothstep(1.0, 0.25, r + (puff - 0.5) * 0.7) * smoothstep(0.0, 0.08, vAge) * (1.0 - smoothstep(0.35, 1.0, vAge)) * 0.1 * smoothstep(4.0, 12.0, distance(vWp, cameraPosition));   // none in the eye's face
+        // (edges always low to high: smoothstep with them reversed is undefined in GLSL; alpha held in 0..1)
+        float a = (1.0 - smoothstep(0.25, 1.0, r + (puff - 0.5) * 0.7)) * smoothstep(0.0, 0.08, vAge) * (1.0 - smoothstep(0.35, 1.0, vAge)) * 0.1 * smoothstep(4.0, 12.0, distance(vWp, cameraPosition));   // none in the eye's face
+        a = clamp(a, 0.0, 1.0);
         vec3 cam = normalize(vWp - cameraPosition);
         float toward = pow(max(dot(cam, uSunW), 0.0), 4.0);
         vec3 shade = vec3(0.36, 0.37, 0.41), lit = uSunCol * 0.16 * (0.6 + 0.4 * (1.0 - d.y));
         vec3 col = shade * (1.0 - 0.6 * uNight) + lit * (0.55 + 1.6 * toward) * (1.0 - uNight);
-        gl_FragColor = vec4(col, a * (1.0 - 0.5 * uNight)); }`,
+        gl_FragColor = vec4(clamp(col, 0.0, 4.0), a * (1.0 - 0.5 * uNight)); }`,
   });
   const smoke = new THREE.Mesh(sg, sm); smoke.frustumCulled = false; smoke.renderOrder = 5; smoke.name = "smoke";
   if (NS) group.add(smoke);
@@ -196,7 +198,6 @@ export function buildLife({ chimneys, hAt, U, glass, R, center = [0, 0] }) {
         gl_PointSize = (vBig > 0.5 ? 2.6 : 1.5) * clamp(30.0 / d, 0.6, 3.0); }`,
     fragmentShader: `uniform vec3 uSunW, uSunCol; uniform float uNight; varying float vA; varying float vBig;
       void main(){ vec2 d = gl_PointCoord - 0.5; float r = length(d); if (r > 0.5) discard;
-        vec3 V = normalize(vec3(0.0));
         gl_FragColor = vec4(uSunCol * (vBig > 0.5 ? 0.05 : 0.07) * smoothstep(0.5, 0.0, r) * vA * (1.0 - uNight), 1.0); }`,
   });
   const motes = new THREE.Points(mg, mm); motes.frustumCulled = false; motes.renderOrder = 6; motes.name = "motes";

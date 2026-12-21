@@ -67,3 +67,16 @@ test("houses that touch share a roof line; a house alone keeps its own", () => {
   const alone = s.roofs.find((r) => r.c[0] > 50);
   assert.ok(Math.abs(alone.a - 5.5) < 0.2 && Math.abs(alone.b - 4) < 0.2 && Math.abs(Math.abs(alone.u[1]) - 1) < 0.01);
 });
+
+test("road lines take their street names from the map's name layer", () => {
+  const s = makeScene(layers(), 400);
+  assert.equal(s.v, 2);
+  const named = s.lines.filter((l) => l.name);
+  assert.ok(named.length > s.lines.filter((l) => l.k !== "trail").length * 0.3, `named: ${named.length} of ${s.lines.length}`);
+  for (const l of named) assert.equal(typeof l.name, "string");
+  // a made-up road under a made-up name; a line beside it but 10 m off stays unnamed
+  const empty = { building: [], water: [], waterway: [], landcover: [], landuse: [], park: [] };
+  const t = makeScene({ ...empty, transportation: [{ line: [[0, 0], [100, 0]], props: { class: "minor" } }, { line: [[0, 40], [100, 40]], props: { class: "minor" } }],
+    transportation_name: [{ line: [[-5, 0.8], [105, 0.8]], props: { name: "Mill Lane", class: "minor" } }, { line: [[0, 30], [100, 30]], props: { name: "Far Road" } }] }, 200);
+  assert.deepEqual(t.lines.map((l) => l.name || null).sort(), ["Mill Lane", null]);
+});

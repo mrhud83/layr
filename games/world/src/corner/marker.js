@@ -1,13 +1,14 @@
 // You are here: where the visitor stands, drawn on the territory as part of the world.
 //
-// A warm ember pool on the mud with a soft ring pulsing out of it, a small wrought-iron torch
-// stake with a glowing coal in its cage, and a faint column of warm light rising from it so it can
-// be found from the sky (the decals and the column grow with the eye's distance, so they read
-// from 400 m up down to about 15 m). A soft cone of light on the ground shows which way the
-// device faces (the compass: webkitCompassHeading on iOS, the absolute alpha elsewhere; with no
-// compass, the direction of travel from recent fixes; with neither, no cone). When the fix is
-// rough a faint wider halo shows how far off it may be. Everything is drawn into the scene (lit
-// and hazed with it, never a flat sticker) and fades out as the camera goes down into street view.
+// A small ember a hand's height off the ground with a modest pool of warm light round it (a few
+// metres across), a thin ring breathing gently round that, and a narrow soft wedge of light on
+// the ground showing which way the device faces. Near, everything is drawn at true size; from
+// the sky the ring keeps a small floor of about 13 px across the screen (the pool and ember
+// smaller still, the pool dimming as it grows), so it can be found without a big glow. No column,
+// no pillar, no smoke. The wedge follows the compass (webkitCompassHeading on iOS, the absolute
+// alpha elsewhere; with no compass, the direction of travel from recent fixes; with neither, no
+// wedge). When the fix is rough a faint wider halo shows how far off it may be. Everything is
+// drawn into the scene (hazed with it, never a flat sticker) and fades out as the camera goes down into street view.
 // Outside the territory, a pointer of light at its edge shows the way instead.
 //
 // One small round control, with the other round buttons, flies the view to the marker.
@@ -88,13 +89,14 @@ function decal(shape, mat, hAt) {
   geo.setIndex(shape.idx);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false; mesh.renderOrder = 5;
-  let last = "";
+  const last = new Float64Array(6).fill(NaN);
   return {
     mesh,
     /// Lay it at (cx, cy) metres, turned to compass bearing b (degrees), sized sx across, sy along.
+    /// (Only when one of them has changed enough to see: no work and no upload on a still frame.)
     place(cx, cy, b, sx, sy, lift) {
-      const key = `${cx.toFixed(2)}|${cy.toFixed(2)}|${b.toFixed(1)}|${sx.toFixed(2)}|${sy.toFixed(2)}`;
-      if (key === last) return; last = key;
+      if (Math.abs(cx - last[0]) < 0.005 && Math.abs(cy - last[1]) < 0.005 && Math.abs(b - last[2]) < 0.05 && Math.abs(sx - last[3]) < 0.005 && Math.abs(sy - last[4]) < 0.005 && Math.abs(lift - last[5]) < 0.002) return;
+      last[0] = cx; last[1] = cy; last[2] = b; last[3] = sx; last[4] = sy; last[5] = lift;
       const c = Math.cos(b * D2R), s = Math.sin(b * D2R);
       for (let i = 0; i < n; i++) {
         const lx = shape.unit[2 * i] * sx, ly = shape.unit[2 * i + 1] * sy;
@@ -119,7 +121,7 @@ function glow(frag, U) {
   });
 }
 
-export function attachMarker({ three, camera, hAt, R, bound, origin, mode = "off", street, want, U: SU, buttons = true, open = () => true, lane = () => false }) {
+export function attachMarker({ three, camera, hAt, R, bound, origin, mode = "off", street, want, U: SU, buttons = true, open = () => true, lane = () => false, inside = null }) {
   const S = {
     on: false, fix: null, x: 0, y: 0, acc: 0, have: false, inside: false, seen: 0,
     heading: null, headingTo: null, headSrc: "", lastCompass: -1e9, travel: null, anchor: null,
@@ -131,67 +133,45 @@ export function attachMarker({ three, camera, hAt, R, bound, origin, mode = "off
   const group = new THREE.Group(); group.name = "you-are-here"; group.visible = false;
   three.add(group);
   const uni = (col, extra = {}) => ({ uFade: { value: 0 }, uTime: SU.uTime, uGain: { value: 1 }, uK: { value: 0 }, uCol: { value: new THREE.Color(...col) }, ...extra });
-  // the ember pool: hot in the middle, a wide soft warmth round it, breathing a little
-  const poolU = uni([1.0, 0.44, 0.13]);
-  const pool = decal(polar(10, 40, 0, Math.PI * 2), glow(`float r = vA.y;
-      k = (exp(-r * r * 12.0) * 0.75 + exp(-r * r * 3.2) * 0.3) * flick(uTime) * smoothstep(1.0, 0.8, r);`, poolU), hAt);
-  // the ring: a soft band going out from the pool, every 2.6 s
-  const ringU = uni([1.0, 0.72, 0.36]);
-  const ring = decal(polar(14, 48, 0, Math.PI * 2), glow(`float r = vA.y, ph = fract(uTime / 2.6), at = 0.18 + 0.82 * ph;
-      float w = 0.04 + 0.06 * ph; k = exp(-pow((r - at) / w, 2.0)) * (1.0 - ph) * (1.0 - ph) * 0.55;`, ringU), hAt);
-  // the heading: a cone of warm light on the ground, brightest near the feet
-  const wedgeU = uni([1.0, 0.7, 0.36]);
-  const WEDGE = 34 * D2R;
-  const wedge = decal(polar(10, 18, -WEDGE, WEDGE), glow(`float r = vA.y, s = abs(vA.x);
-      k = pow(1.0 - r, 1.8) * smoothstep(1.0, 0.35, s) * smoothstep(0.05, 0.22, r) * 0.26;`, wedgeU), hAt);
+  // (every falloff below is written as exp(-q * q), never pow() of a value that can go negative:
+  // pow(x, 2.0) with x < 0 is undefined in GLSL and some GPUs return NaN, which the lens's bloom
+  // then spreads into black squares)
+  // the ember's pool: a small warm patch of light on the ground, a few metres across
+  const poolU = uni([1.0, 0.5, 0.18]);
+  const pool = decal(polar(8, 32, 0, Math.PI * 2), glow(`float r = vA.y;
+      k = (exp(-r * r * 14.0) * 0.55 + exp(-r * r * 4.0) * 0.22) * flick(uTime) * (1.0 - smoothstep(0.75, 1.0, r));`, poolU), hAt);
+  // the ring: thin, round the ember, breathing gently (a slow swell in width and strength)
+  const ringU = uni([1.0, 0.8, 0.5]);
+  const ring = decal(polar(10, 64, 0, Math.PI * 2), glow(`float r = vA.y, ph = 0.5 + 0.5 * sin(uTime * 2.4);
+      float q = (r - (0.84 + 0.04 * ph)) / (0.035 + 0.012 * ph); k = exp(-q * q) * (0.5 + 0.25 * ph) * uK;`, ringU), hAt);
+  // the heading: a narrow soft wedge of light reaching out past the ring
+  const wedgeU = uni([1.0, 0.76, 0.44]);
+  const WEDGE = 17 * D2R;
+  const wedge = decal(polar(10, 12, -WEDGE, WEDGE), glow(`float r = vA.y, s = vA.x, f = 1.0 - r;
+      k = f * f * exp(-s * s * 2.6) * smoothstep(0.08, 0.32, r) * 0.95;`, wedgeU), hAt);
   // how far off the fix may be: a faint rim and a fainter fill
-  const haloU = uni([0.95, 0.78, 0.52]);
-  const halo = decal(polar(16, 56, 0, Math.PI * 2), glow(`float r = vA.y;
-      k = (smoothstep(0.8, 0.97, r) * smoothstep(1.0, 0.97, r) * 0.32 + 0.022 * smoothstep(1.0, 0.55, r)) * uK;`, haloU), hAt);
-  // outside the territory: two chevrons of light at its edge, sliding outward
-  const arrowU = uni([1.0, 0.7, 0.32]);
+  const haloU = uni([0.95, 0.8, 0.58]);
+  const halo = decal(polar(12, 56, 0, Math.PI * 2), glow(`float r = vA.y;
+      k = (smoothstep(0.86, 0.97, r) * (1.0 - smoothstep(0.97, 1.0, r)) * 0.16 + 0.01 * (1.0 - smoothstep(0.55, 1.0, r))) * uK;`, haloU), hAt);
+  // outside the territory: two small chevrons of light at its edge, sliding outward
+  const arrowU = uni([1.0, 0.72, 0.36]);
   const arrow = decal(rect(8, 14), glow(`float u = abs(vA.x), v = vA.y, ph = fract(uTime / 1.8);
-      float c1 = v - (0.18 + 0.38 * ph) + u * 0.45, c2 = c1 + 0.32;
-      float band = exp(-pow(c1 / 0.07, 2.0)) * (1.0 - ph) + exp(-pow(c2 / 0.07, 2.0)) * ph;
-      k = band * smoothstep(1.0, 0.7, u) * smoothstep(1.0, 0.85, v) * 0.9;`, arrowU), hAt);
+      float c1 = (v - (0.18 + 0.38 * ph) + u * 0.45) / 0.07, c2 = c1 + 0.32 / 0.07;
+      float band = exp(-c1 * c1) * (1.0 - ph) + exp(-c2 * c2) * ph;
+      k = band * (1.0 - smoothstep(0.7, 1.0, u)) * (1.0 - smoothstep(0.85, 1.0, v)) * 0.6;`, arrowU), hAt);
   for (const d of [halo, wedge, pool, ring, arrow]) group.add(d.mesh);
 
-  // the column of light: an open tube, bright down its middle as seen, thinning upward
-  const colU = { uFade: { value: 0 }, uGain: { value: 1 }, uCol: { value: new THREE.Color(1.0, 0.66, 0.3) } };
-  const colGeo = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true); colGeo.translate(0, 0.5, 0);
-  const column = new THREE.Mesh(colGeo, new THREE.ShaderMaterial({
-    uniforms: colU,
-    vertexShader: `varying vec3 vN, vV; varying float vH; void main(){ vH = position.y; vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = -mv.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * mv; }`,
-    fragmentShader: `uniform float uFade, uGain; uniform vec3 uCol; varying vec3 vN, vV; varying float vH;
-      void main(){ float e = abs(dot(normalize(vN), normalize(vV)));
-        float k = pow(e, 2.0) * pow(1.0 - vH, 1.5) * smoothstep(0.0, 0.04, vH) * 0.7;
-        gl_FragColor = vec4(uCol * k * uGain * uFade, 1.0); }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
-  }));
-  column.frustumCulled = false; column.renderOrder = 6;
-  group.add(column);
-
-  // the torch stake: wrought iron, lit by the scene's sun and sky, a coal glowing in its cage
-  const stake = new THREE.Group();
-  const iron = new THREE.MeshStandardMaterial({ color: 0x2a2622, roughness: 0.62, metalness: 0.55, transparent: true });
-  const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.042, 1.42, 7), iron); rod.position.y = 0.71;
-  const foot = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.12, 7), iron); foot.position.y = 0.04;
-  const cupR = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.012, 5, 14), iron); cupR.rotation.x = Math.PI / 2; cupR.position.y = 1.58;
-  const cupB = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 5, 12), iron); cupB.rotation.x = Math.PI / 2; cupB.position.y = 1.43;
-  stake.add(rod, foot, cupR, cupB);
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2 + 0.4, bar = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.2, 4), iron);
-    bar.position.set(Math.cos(a) * 0.068, 1.51, Math.sin(a) * 0.068); bar.rotation.z = Math.cos(a) * -0.28; bar.rotation.x = Math.sin(a) * 0.28;
-    stake.add(bar);
-  }
-  const coalMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 1.25, 0.32), transparent: true });
-  const coal = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 8), coalMat); coal.position.y = 1.53;
-  const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.0, 1.9, 0.55), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-  const flameGeo = new THREE.SphereGeometry(0.05, 10, 8); flameGeo.scale(1, 2.2, 1); flameGeo.translate(0, 0.1, 0);
-  const flame = new THREE.Mesh(flameGeo, flameMat); flame.position.y = 1.55;
-  stake.add(coal, flame);
-  for (const m of stake.children) { m.castShadow = false; m.receiveShadow = true; }
-  group.add(stake);
+  // the ember itself: a small glowing coal with a lick of flame, a hand's height off the ground
+  const ember = new THREE.Group();
+  const coalMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.0, 1.2, 0.3), transparent: true, depthWrite: false });
+  const coal = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 6), coalMat);
+  const flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.25, 0.4), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  const flameGeo = new THREE.SphereGeometry(0.045, 8, 6); flameGeo.scale(1, 2.0, 1); flameGeo.translate(0, 0.08, 0);
+  const flame = new THREE.Mesh(flameGeo, flameMat);
+  ember.add(coal, flame);
+  for (const m of ember.children) { m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false; m.renderOrder = 6; }
+  group.add(ember);
+  const RING = 2.0, POOL = 1.6;   // metres: the ring's radius and the pool's, at true size
 
   // ---- the find-me control ----
   addStyles(CSS);
@@ -247,6 +227,8 @@ export function attachMarker({ three, camera, hAt, R, bound, origin, mode = "off
 
   // ---- each frame ----
   const camG = new THREE.Vector3(), last = { t: performance.now() };
+  const pic = typeof document !== "undefined" ? document.getElementById("town") : null;
+  const viewH = () => (pic && pic.clientHeight) || innerHeight;   // CSS pixels, for the size floor
   function update() {
     const tn = performance.now(), dt = Math.min(3, (tn - last.t) / 1000); last.t = tn;   // eased in real time, however slow the frames
     const now = tn / 1000;
@@ -255,7 +237,7 @@ export function attachMarker({ three, camera, hAt, R, bound, origin, mode = "off
       // ease toward the latest fix: a walk is smooth, a GPS wobble softened
       const k = 1 - Math.exp(-dt / 0.7);
       S.x += (S.fix.x - S.x) * k; S.y += (S.fix.y - S.y) * k; S.acc += (S.fix.acc - S.acc) * k;
-      S.inside = Math.hypot(S.fix.x, S.fix.y) <= R;
+      S.inside = inside ? inside(S.fix.x, S.fix.y) : Math.hypot(S.fix.x, S.fix.y) <= R;   // (inside the territory's wall)
     }
     // the heading: the compass if it spoke in the last 3 s, else the way of travel (for 30 s)
     let hTo = null;
@@ -278,36 +260,42 @@ export function attachMarker({ three, camera, hAt, R, bound, origin, mode = "off
     let px = S.x, py = S.y, bOut = 0;
     if (out) { bOut = Math.atan2(S.x, S.y) / D2R; [px, py] = edgeSpot(bOut); }
     const gz = hAt(px, py);
-    camG.set(px, gz + 1, -py);
-    const s = clamp(camera.position.distanceTo(camG) / 26, 0.55, 10);
-    const lift = 0.03 + 0.012 * s;
+    camG.set(px, gz + 0.3, -py);
+    // the size floor: true size near, but the ring never shrinks below about 13 px across the
+    // screen (the pool 8 px, the ember 3 px), so it can be found from the sky without a big glow
+    const d = Math.max(1, camera.position.distanceTo(camG));
+    const mPerPx = 2 * d * Math.tan(camera.fov * D2R / 2) / Math.max(200, viewH());
+    // (the decals' scales go in steps of about 6 %, so a zoom re-lays their points now and then, not every frame)
+    const step = (v) => (v <= 1 ? 1 : 2 ** (Math.round(Math.log2(v) * 12) / 12));
+    const sR = step(13 * mPerPx / RING), sP = step(8 * mPerPx / POOL), sE = Math.max(1, 3 * mPerPx / 0.14);
+    const lift = 0.03 + 0.004 * step(d / 4) * 4;
     const night = SU.uNight ? SU.uNight.value : 0;
-    const gain = 2.8 - 1.9 * night;   // by day it must hold its own on sunlit mud; at night a torch's pool
+    const gain = 1.25 - 0.45 * night;   // by day enough to read on sunlit mud; at night a small ember's pool
     for (const u of [poolU, ringU, wedgeU, haloU, arrowU]) { u.uFade.value = S.fade; u.uGain.value = gain; }
-    colU.uFade.value = S.fade * smooth(1.2, 3.5, s); colU.uGain.value = 2.0 - 1.1 * night;
+    // grown past true size (seen from far), the pool dims so it stays a point, not a disc
+    poolU.uGain.value = gain / Math.sqrt(sP);
+    ringU.uK.value = 1;
 
-    pool.mesh.visible = ring.mesh.visible = stake.visible = !out;
+    pool.mesh.visible = ring.mesh.visible = ember.visible = !out;
     arrow.mesh.visible = out;
     if (!out) {
-      pool.place(px, py, 0, 1.7 * s, 1.7 * s, lift);
-      ring.place(px, py, 0, 3.2 * s, 3.2 * s, lift);
+      pool.place(px, py, 0, POOL * sP, POOL * sP, lift);
+      ring.place(px, py, 0, RING * sR, RING * sR, lift);
       // the fix's own uncertainty, when it is worse than the marker itself
-      const rA = clamp(S.acc, 0, 150), poor = smooth(14, 30, rA) * smooth(3.2 * s * 0.9, 3.2 * s * 1.6, rA);
+      const rA = clamp(S.acc, 0, 150), poor = smooth(14, 30, rA) * smooth(RING * sR * 1.2, RING * sR * 2, rA);
       haloU.uK.value = poor; halo.mesh.visible = poor > 0.01;
       if (halo.mesh.visible) halo.place(px, py, 0, rA, rA, lift * 0.8);
       wedge.mesh.visible = S.heading != null && S.headSrc !== "";   // no stale cone once the readings stop
-      if (wedge.mesh.visible) { wedgeU.uFade.value = S.fade * (S.headSrc === "travel" ? 0.7 : 1); wedge.place(px, py, S.heading, 7 * s, 7 * s, lift * 1.1); }
-      const st = clamp(s * 1.1, 1, 6);
-      stake.position.set(px, gz - 0.02, -py); stake.scale.setScalar(st);
+      if (wedge.mesh.visible) { wedgeU.uFade.value = S.fade * (S.headSrc === "travel" ? 0.7 : 1); const L = RING * sR * 2.4; wedge.place(px, py, S.heading, L, L, lift * 1.1); }
+      ember.position.set(px, gz + 0.22 * sE, -py); ember.scale.setScalar(sE);
       const fl = 0.85 + 0.1 * Math.sin(now * 11) * Math.sin(now * 6.7 + 1.3) + 0.05 * Math.sin(now * 23);
-      coalMat.opacity = iron.opacity = S.fade; flameMat.opacity = S.fade;
-      coalMat.color.setRGB(3.2 * fl, 1.25 * fl, 0.32 * fl);
+      coalMat.opacity = flameMat.opacity = S.fade;
+      coalMat.color.setRGB(3.0 * fl, 1.2 * fl, 0.3 * fl);
       flame.scale.set(1, 0.85 + 0.3 * fl, 1);
-      column.position.set(px, gz, -py); column.scale.set(0.45 * s, 13 * s, 0.45 * s);
     } else {
       halo.mesh.visible = wedge.mesh.visible = false;
-      arrow.place(px, py, bOut, 2.2 * s, 5 * s, lift);
-      column.position.set(px, gz, -py); column.scale.set(0.4 * s, 9 * s, 0.4 * s);
+      const sA = Math.max(1, 22 * mPerPx / 2.2);
+      arrow.place(px, py, bOut, 2.2 * sA, 5 * sA, lift);
     }
   }
 
