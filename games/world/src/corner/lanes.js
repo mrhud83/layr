@@ -327,9 +327,12 @@ export function organicLanes(lines, { walls = [], landmark = null, extra = [], f
   });
   /// the nearest lane edge: { e: distance past the edge (negative inside), d: from the centre line, hw, dir, lane }
   function nearest(x, y, reach = 12, roadsOnly = false) {
-    let best = null; const R = Math.ceil(reach / CELL);
-    const ci = Math.floor(x / CELL), cj = Math.floor(y / CELL);
-    for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) {
+    let best = null;
+    // Each segment is already indexed with its maximum half-width.
+    // Limit query cells to the actual reach on either side of this point.
+    const minI = Math.floor((x - reach) / CELL), maxI = Math.floor((x + reach) / CELL);
+    const minJ = Math.floor((y - reach) / CELL), maxJ = Math.floor((y + reach) / CELL);
+    for (let j = minJ; j <= maxJ; j++) for (let i = minI; i <= maxI; i++) {
       const a = grid.get(K(i, j)); if (!a) continue;
       for (const code of a) {
         const ln = all[Math.floor(code / 100000)], k = code % 100000;
@@ -362,9 +365,9 @@ export function organicLanes(lines, { walls = [], landmark = null, extra = [], f
     list: all, lanes: list, cuts, junctions: J, houses,
     nearest, inStreet,
     /// on a road lane (not a footpath or a cut), within pad metres of its edge
-    onRoad: (x, y, pad = 0) => { const b = nearest(x, y, pad + 8, true); return !!b && b.e < pad; },
+    onRoad: (x, y, pad = 0) => { const b = nearest(x, y, Math.max(0, pad), true); return !!b && b.e < pad; },
     /// distance past the nearest lane's edge (any lane), metres; large when none is near
-    edge: (x, y) => { const b = nearest(x, y, 14); return b ? b.e : 1e9; },
+    edge: (x, y, reach = 14) => { const b = nearest(x, y, reach); return b ? b.e : 1e9; },
     /// points along the lanes every 2 m, with the lane's bearing: where an eye may stand
     spots(bound = 1e9) {
       const out = [];

@@ -5,6 +5,7 @@
 // thickness with frames, sills, dark glass or shutters, roofs with real thickness, overhanging
 // eaves and verges, a row of ridge tiles, and chimney stacks. All the houses share one draw
 // call per material.
+import { buildAegeanHouse, planSite } from "./tekton.js";
 import * as THREE from "three";
 import { HEX_GLSL } from "./hex.js";
 import { loadSet } from "./ground.js";
@@ -14,9 +15,38 @@ import { classify, rectsFor, styleOpenings, buttresses, castleBody, partUse, use
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
-export async function loadHouseArt(base) {
+// Decode the mip chain directly into a GPU texture. Avoid spinning up one
+// WASM worker per map on phones. Existing stone is also the offline fallback.
+async function limestone(base, phone, renderer) {
+  const { KTX2Loader } = await import("three/addons/loaders/KTX2Loader.js");
+  const path = window.TOWN_BASIS_BASE || "/node_modules/three/examples/jsm/libs/basis/";
+  const loader = new KTX2Loader().setTranscoderPath(path).setWorkerLimit(phone ? 1 : 2).detectSupport(renderer);
+  const prefix = base + "tex/" + (phone ? "tekton-small-" : "tekton-");
+  try {
+    const maps = await Promise.allSettled(["c", "n", "a"].map(k => loader.loadAsync(prefix + k + ".ktx2")));
+    const error = maps.find(t => t.status === "rejected");
+    if (error) {
+      for (const t of maps) t.value?.dispose();
+      throw error.reason;
+    }
+    const [c,n,a] = maps.map(({value:t}) => {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = phone ? 2 : 8;
+      return t;
+    });
+    return {c,n,a,h:null};
+  } finally { loader.dispose(); }
+}
+
+export async function loadHouseArt(base, tekton = false, phone = false, renderer = null) {
   const names = ["clay", "slate", "plaster", "stone", "oak", "thatch", "shutter"];
-  const sets = await Promise.all(names.map((n) => loadSet(base, n)));
+  const sets = await Promise.all(names.map(async n => {
+    if (tekton && n === "stone" && renderer && typeof Worker !== "undefined") {
+      try { return await limestone(base, phone, renderer); }
+      catch (error) { console.warn("Using standard masonry", error); }
+    }
+    return loadSet(base,n);
+  }));
   return Object.fromEntries(names.map((n, i) => [n, sets[i]]));
 }
 
@@ -112,9 +142,10 @@ function rectOf(w, roof) {
   return { c: [u[0] * sc + v[0] * tc, u[1] * sc + v[1] * tc], u, a, b, h: w.h, r: Math.min(a, b) * 0.9 };
 }
 
-export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse = () => false, far = [], landmark = null, core = 1e9, edge = null, lanes = null, lots = [], trunks = [], homeAt = null }) {
+export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse = () => false, far = [], landmark = null, core = 1e9, edge = null, lanes = null, lots = [], trunks = [], homeAt = null, tekton = false }) {
   const group = new THREE.Group(); group.name = "houses";
   const KEYS = ["stone", "plaster", "oak", "clay", "slate", "thatch", "shutter", "glass"];
+  if (tekton) KEYS.push("linen");
   const meshSet = () => Object.fromEntries(KEYS.map((k) => [k, new Mesh()]));
   // Detail by distance. Houses within `core` of the middle are drawn whole, always. Further out
   // each house is built twice: whole, into the meshes of its 64 m cell (drawn only while the eye
@@ -146,7 +177,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   const rects = [];
   // big and long footprints become castles, halls, manors, barns (castles.js)
   const isChurch = (w) => landmark && Math.floor(w.g / 64) === landmark.block;
-  const cls = classify(walls, (w) => rectOf(w, roofOf.get(w.g)), (w) => isChurch(w) || w.kind);
+  const cls = tekton ? new Map() : classify(walls, (w) => rectOf(w, roofOf.get(w.g)), (w) => isChurch(w) || w.kind);
   walls.forEach((w, wi) => {
     if (isChurch(w)) return;   // the church stands here
     const r0 = rectOf(w, roofOf.get(w.g));
@@ -158,6 +189,11 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     // narrow deep plots stand gable-on to the street, as town houses on burgage plots do: the
     // ridge runs the long way, over a narrow span, so roofs stay steep but not vast
     const r = r0.b > r0.a ? { ...r0, u: [-r0.u[1], r0.u[0]], a: r0.b, b: r0.a } : r0;
+    if (tekton) {
+      const site = planSite(w, r);
+      if (site?.skip) return;
+      if (site) { rects.push({ ...r, ...site, w, wi, k: 0, n: 1 }); return; }
+    }
     const len = 2 * r.a, n = len < 17 ? 1 : Math.max(2, Math.round(len / (5.6 + 1.6 * hash(wi * 3.3))));
     const cuts = [0];
     for (let k = 1; k < n; k++) cuts.push((len * k) / n + (hash(wi * 7.7 + k) - 0.5) * Math.min(1.6, len / n * 0.3));
@@ -171,7 +207,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   // at the place of note takes it
   const byWall = new Map(); rects.forEach((r) => { if (!byWall.has(r.wi)) byWall.set(r.wi, []); byWall.get(r.wi).push(r); });
   for (const [wi, rs] of byWall) {
-    const w = walls[wi]; if (!w.use || rs.some((r) => r.use || r.castle)) continue;
+    const w = walls[wi]; if (tekton || !w.use || rs.some((r) => r.use || r.castle)) continue;
     const pu = partUse(w.use); if (!pu) continue;
     const at = w.useAt || rs[0].c;
     let best = rs[0], bd = 1e9; for (const r of rs) { const d = Math.hypot(r.c[0] - at[0], r.c[1] - at[1]); if (d < bd) { bd = d; best = r; } }
@@ -202,15 +238,20 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   let home = null;
   if (homeAt) {
     let best = -1, bd = 1e9;
-    rects.forEach((r, i) => { if (r.castle || r.style) return; const dx = homeAt[0] - r.c[0], dy = homeAt[1] - r.c[1], s = Math.abs(dx * r.u[0] + dy * r.u[1]) - r.a, t = Math.abs(-dx * r.u[1] + dy * r.u[0]) - r.b, d = Math.hypot(Math.max(s, 0), Math.max(t, 0)) + Math.min(0, Math.max(s, t)) * 0.01; if (d < bd && r.a > 2.2 && r.b > 2.2) { bd = d; best = i; } });
+    rects.forEach((r, i) => { if (r.castle || r.style || r.polygon) return; const dx = homeAt[0] - r.c[0], dy = homeAt[1] - r.c[1], s = Math.abs(dx * r.u[0] + dy * r.u[1]) - r.a, t = Math.abs(-dx * r.u[1] + dy * r.u[0]) - r.b, d = Math.hypot(Math.max(s, 0), Math.max(t, 0)) + Math.min(0, Math.max(s, t)) * 0.01; if (d < bd && r.a > 2.2 && r.b > 2.2) { bd = d; best = i; } });
     if (best >= 0) rects[best] = { ...rects[best], home: true };
   }
   // each house's storeys and eave first, so a taller house can show its wall above a lower one
   const GF = 2.6, UF = 2.4;
   const plan = rects.map((r, hi) => {
-    const seed = r.w.g * 0.37 + r.wi * 1.13 + r.k * 5.31, H = (k) => hash(seed + k * 7.1);
+    const seed = tekton ? r.c[0] * 2.77 + r.c[1] * 7.43 : r.w.g * 0.37 + r.wi * 1.13 + r.k * 5.31, H = (k) => hash(seed + k * 7.1);
     const cs = [[-r.a, -r.b], [r.a, -r.b], [r.a, r.b], [-r.a, r.b]].map(([s, t]) => [r.c[0] + r.u[0] * s - r.u[1] * t, r.c[1] + r.u[1] * s + r.u[0] * t]);
     const gs = cs.map(([x, y]) => hAt(x, y)), g0 = Math.min(...gs), gTop = Math.max(...gs);
+    if (tekton) {
+      const storeys = r.home || r.n > 1 || r.h > 5 || H(1) < .46 ? 2 : 1;
+      const eave = gTop + (storeys === 2 ? 5.7 : 3.15) + H(41)*.78;
+      return { H, seed, g0, gTop, kind: "stone", storeys, eave };
+    }
     const kind = r.kind || r.w.kind || (H(1) < 0.4 ? "jetty" : H(1) < 0.68 ? "frame" : H(1) < 0.86 ? "stone" : "cottage");   // (w.kind: an editor's choice)
     const storeys = r.home ? 2 : r.storeys ?? (kind === "cottage" ? 1 : r.h > 8.5 || H(40) < 0.3 ? 3 : 2);
     // houses built one by one: each its own eave, so a row never prints as a regular sawtooth
@@ -244,7 +285,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     // (the depth runs across the line of neighbours: along v when they touch the ends, else along u)
     const endNb = touches(hi, 0) >= 0 || touches(hi, 1) >= 0, sideNb = touches(hi, 2) >= 0 || touches(hi, 3) >= 0;
     const ins = 0.2 + 0.6 * H(70), off = (H(71) - 0.5) * ins;
-    const r = sideNb && !endNb ? { ...r0, a: r0.a - ins / 2, c: [r0.c[0] + u[0] * off / 2, r0.c[1] + u[1] * off / 2] }
+    const r = tekton ? r0 : sideNb && !endNb ? { ...r0, a: r0.a - ins / 2, c: [r0.c[0] + u[0] * off / 2, r0.c[1] + u[1] * off / 2] }
       : { ...r0, b: r0.b - ins / 2, c: [r0.c[0] + v[0] * off / 2, r0.c[1] + v[1] * off / 2] };
     const base = g0 - 0.3, floor1 = gTop + 0.35 + GF;
     for (const m of Object.values(M)) m.cb = g0;
@@ -264,13 +305,20 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     let frontSide = -1;
     for (const d of [2, 4, 7, 11, 16]) { for (const sd of [0, 1, 2, 3]) if (frontSide < 0 && touches(hi, sd) < 0 && onRoad(...sidePt(sd, d), 0.5)) frontSide = sd; if (frontSide >= 0) break; }
     if (frontSide < 0) frontSide = [0, 1, 2, 3].find((sd) => touches(hi, sd) < 0) ?? 2;
+    if (tekton && r.style === "sanctuary") frontSide = frontSide === 1 ? 1 : 0;
+    else if (tekton && r.style) frontSide = frontSide === 3 ? 3 : 2;
     const gableFront = frontSide < 2;
     if (!gableFront) front = frontSide === 2 ? 1 : -1;
-    if (!LITE) yardsTodo.push({ r, hi, frontSide, H, u, v });
+    if (!LITE && !r.polygon && (!tekton || Math.hypot(...r.c)<(phone ? 115 : 225))) yardsTodo.push({ r, hi, frontSide, H, u, v });
     const jet = kind === "jetty" && !gableFront ? 0.45 : 0;
     const L = (s, t) => [r.c[0] + u[0] * s + v[0] * t, r.c[1] + u[1] * s + v[1] * t];
     const rec = r0.home && !LITE ? (home = { hi, unit: hi, c: r.c, u, v, a: r.a, b: r.b, g0, gTop, floor1, eave, storeys, kind, frontSide, front, gableFront, jet, ops: [], gables: [], chimney: null }) : null;
 
+    if (tekton) {
+      return buildAegeanHouse({ M, r, base, gTop, floor1, eave, H, frontSide,
+        nbr: [0,1,2,3].map(sd => touches(hi,sd)), rec, lite: LITE, phone, doors,
+        occBoxes, blobs: laterBlobs, hAt, onRoad, hi });
+    }
     // ---- a wall face from (s0,t0) to (s1,t1) in house coordinates, z from z0 to z1, with openings ----
     function face(mat, col, s0, t0, s1, t1, z0, z1, openings, tile, frameCol) {
       const A = L(s0, t0), B = L(s1, t1), dx = B[0] - A[0], dy = B[1] - A[1], len = Math.hypot(dx, dy), ex = [dx / len, dy / len], n = [ex[1], -ex[0], 0];
@@ -620,14 +668,14 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   rects.forEach((r0, hi) => {
     const body = (lite) => {
       if (r0.castle) castleBody({ M, r: r0, hAt, phone, lines: edge?.lines || [], blob: lite ? null : (x, y, rx, ry, ang, k) => laterBlobs.push([x, y, rx, ry, ang, k, hi]), occ: occBoxes, lite });
-      else { houseBody(r0, hi); if (r0.style === "hall" || r0.style === "barn") buttresses(M, r0, plan[hi].g0, plan[hi].eave, r0.style); if (r0.use || r0.bell) useExtras(M, r0, plan[hi], lite); }
+      else { houseBody(r0, hi); if (r0.style === "hall" || r0.style === "barn") buttresses(M, r0, plan[hi].g0, plan[hi].eave, r0.style); if (!tekton && (r0.use || r0.bell)) useExtras(M, r0, plan[hi], lite); }
     };
     route(...r0.c); Mesh.cu = hi; body(false);
     if (route(...r0.c, true)) body(true);
     routeEnd();
   });
   Mesh.cu = -1;
-  if (edge) { Mesh.cc = -1; edgeInfo = buildWall({ M, area: edge.area, gates: edge.gates, hAt, phone }); occBoxes.push(...edgeInfo.boxes); }
+  if (edge) { Mesh.cc = -1; edgeInfo = buildWall({ M, area: edge.area, gates: edge.gates, hAt, phone, tekton }); occBoxes.push(...edgeInfo.boxes); }
 
   // ---- back yards: fenced with pales or post and rail, a woodpile against the house, a
   // trough; nothing is put on a road, a path or in a house ----
@@ -961,6 +1009,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     for (const a of doorA) for (let t = 1.2; t < fronts[fi].D + 0.5; t += 1.2) take(...F(a, t), 1.0);   // the way from each door to the street kept clear
     const awayFromDoors = (a) => doorA.every((b) => Math.abs(a - b) > 1.1);
     const PV = fronts[fi].P, DD = fronts[fi].D, ch = fronts[fi].ch, busy = ch === "high" || ch === "market";
+    if (tekton) { routeEnd(); return; }
     // a worn stone step at each door, on the paving
     doorA.forEach((a, j) => { const S = F(a, 0.22), z = hAt(...S); M.stone.box(S[0], S[1], z + 0.06, 0.62, 0.24, 0.09, e, n, 1.2, stoneC(hi * 3 + j).map((q, i) => (i < 3 ? q * 1.05 : 0.6))); });
     // plank walks from the paving at the doors out over the verge, where it is wide and soft
@@ -1761,7 +1810,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     // way, rubble only half turns (its courses stay level), tiles and slates shifted whole tiles
     // only so the courses still run true, boards and thatch shifted along their grain
     const HX = { plaster: [1, "0.0, 0.0", 0.8], stone: [-1, "0.0, 0.0", 0.8], clay: [0, "16.0, 8.5", 0.6], slate: [0, "26.0, 22.0", 0.6], oak: [0, "0.0, 0.0", 0.7], thatch: [0, "0.0, 0.0", 0.8] }[name];
-    if (HX) {
+    if (HX && !(tekton && (name === "stone" || phone))) {
       const prev = m.onBeforeCompile;
       m.onBeforeCompile = (s) => {
         prev(s);
@@ -1778,6 +1827,11 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   // the chimney stacks, for soot on roofs (in three's axes)
   const chimU = Array.from({ length: 48 }, () => new THREE.Vector3(0, -1e4, 0)), chimN = Math.min(48, chimneys.length);
   chimneys.slice(0, 48).forEach(([x, y, z], i) => chimU[i].set(x, z - 1.9, -y));
+  if (tekton) {
+    mats.linen = mk("linen", art.plaster);
+    mats.linen.side = THREE.DoubleSide;
+    mats.linen.normalScale.set(.16, .16);
+  }
   mats.stone = mk("stone", art.stone);
   mats.plaster = mk("plaster", art.plaster);
   mats.oak = mk("oak", art.oak);
@@ -1830,7 +1884,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   add(Mcore, "core"); add(Mlite, "lite");
   const cellList = [...cells.values()];
   for (const C of cellList) { C.meshes = add(C.m, "cell"); C.on = false; for (const mm of C.meshes) mm.visible = false; C.m = null; }
-  const D0 = phone ? 95 : 125;
+  const D0 = tekton ? (phone ? 75 : 151) : phone ? 95 : 125;
   /// Each cell's whole houses on while the eye is within reach of it (with a little hysteresis).
   function update(camera) {
     const ex = camera.position.x, ey = -camera.position.z, ez = camera.position.y - hAt(ex, ey);

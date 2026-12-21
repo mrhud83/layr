@@ -124,10 +124,17 @@ export function buildPlants({ art, spots, hAt, U }) {
 
 /// Where things grow, from the map: wall feet, road verges, open yards; never on a road, a
 /// path, in a house or a doorway, or under a prop.
-export function plantSpots({ R, inside = null, walls, lanes, doors, onHouse, hAt, blockedProp, mud = () => false, focus = [0, 0] }) {
+export function plantSpots({ sparse = false, R, inside = null, walls, lanes, doors, onHouse, hAt, blockedProp, mud = () => false, focus = [0, 0] }) {
   const out = { tuft: [], sward: [], nettle: [], weed: [], shrub: [], bush: [] };
-  const laneD = (x, y) => lanes.edge(x, y);   // past the lane's edge (lanes.js)
-  const nearDoor = (x, y) => doors.some((d) => Math.hypot(d.x - x, d.y - y) < 1.4);
+  const laneD = (x, y) => lanes.edge(x, y, sparse ? 2.3 : 14);   // past the lane's edge (lanes.js)
+  const doorGrid = new Map();
+  const key = (x,y) => Math.floor(x/5)*65536 + Math.floor(y/5);
+  for (const d of doors) for (const dx of [-1.4,1.4]) for (const dy of [-1.4,1.4]) {
+    const k=key(d.x+dx,d.y+dy);
+    if (!doorGrid.has(k)) doorGrid.set(k,[]);
+    doorGrid.get(k).push(d);
+  }
+  const nearDoor = (x, y) => (doorGrid.get(key(x,y)) || []).some((d) => Math.hypot(d.x - x, d.y - y) < 1.4);
   const ok = (x, y, pad) => (inside ? inside(x, y) : Math.hypot(x, y) < R) && !onHouse(x, y, pad) && !nearDoor(x, y) && laneD(x, y) > 0.15 && !(blockedProp && blockedProp(x, y));
   // on the trodden mud only weeds hug the wall feet; no grass grows where feet and wheels go
   const add = (k, x, y, s, i, wallFoot = false) => { if (mud(x, y) && !(wallFoot && k !== "tuft" && k !== "sward")) return; out[k].push({ x, y, s, rot: hash(i * 1.37 + x) * 6.283 }); };
@@ -139,6 +146,7 @@ export function plantSpots({ R, inside = null, walls, lanes, doors, onHouse, hAt
       const nx = (by - ay) / L, ny = -(bx - ax) / L;
       for (let s = 0.2; s < L; s += 0.36) {
         i++; const h = hash(i * 0.91 + ax), o = 0.22 + hash(i * 1.9) * 0.35;
+        if (sparse && (h < .11 || h >= .75 || hash(i*9.7+ax) >= .07)) continue;
         let x = ax + (bx - ax) * s / L + nx * o, y = ay + (by - ay) * s / L + ny * o;
         if (onHouse(x, y)) { x -= 2 * nx * o; y -= 2 * ny * o; }
         if (!ok(x, y, 0.12)) continue;
@@ -156,7 +164,7 @@ export function plantSpots({ R, inside = null, walls, lanes, doors, onHouse, hAt
       for (let s = 0; s < L; s += trail ? 0.6 : 0.3) for (const sd of [-1, 1]) {
         i++; const o = hw + (trail ? 0.35 : 0.6) + hash(i * 2.1) * (trail ? 0.8 : 1.8);
         const x = ax + (bx - ax) * s / L + nx * o * sd, y = ay + (by - ay) * s / L + ny * o * sd;
-        if (!ok(x, y, 0.3)) continue;
+        if ((sparse && hash(i*9.7+x)>=.07) || !ok(x, y, 0.3)) continue;
         const h = hash(i * 0.77);
         const jx = (hash(i * 4.1) - 0.5) * 0.5, jy = (hash(i * 5.3) - 0.5) * 0.5;
         if (h < 0.025 && !trail) add("weed", x + jx, y + jy, 1, i); else if (h < (trail ? 0.4 : 0.8)) add("tuft", x + jx, y + jy, 0.8 + hash(i * 3.1) * 0.7, i);
@@ -167,20 +175,16 @@ export function plantSpots({ R, inside = null, walls, lanes, doors, onHouse, hAt
   const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, h2 = (a, b) => hash(a * 157.1 + b * 311.7), sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
     return (h2(xi, yi) * (1 - sx) + h2(xi + 1, yi) * sx) * (1 - sy) + (h2(xi, yi + 1) * (1 - sx) + h2(xi + 1, yi + 1) * sx) * sy; };
   for (let y = -R; y < R; y += 0.95) for (let x = -R; x < R; x += 0.95) {
-    i++; const px = x + (hash(i * 1.3) - 0.5) * 1.2, py = y + (hash(i * 2.9) - 0.5) * 1.2, n = vn(px / 7, py / 7);
+    i++;
+    if (sparse && hash(i*9.7+x)>=.07) continue;
+    const px = x + (hash(i * 1.3) - 0.5) * 1.2, py = y + (hash(i * 2.9) - 0.5) * 1.2, n = vn(px / 7, py / 7);
     if (n < 0.4 || hash(i * 5.7) > (n - 0.4) * 3.0) continue;
     if (!ok(px, py, 0.5) || laneD(px, py) < 0.8) continue;
     add("tuft", px, py, 0.7 + n * 0.8, i);
   }
-  // the sward: low clumps close-set over the grass round the first view
-  const SW = 0.55, SR = 70;
-  for (let y = focus[1] - SR; y < focus[1] + SR; y += SW) for (let x = focus[0] - SR; x < focus[0] + SR; x += SW) {
-    i++; const px = x + (hash(i * 1.7) - 0.5) * SW * 1.4, py = y + (hash(i * 3.1) - 0.5) * SW * 1.4;
-    if (Math.hypot(px - focus[0], py - focus[1]) > SR) continue;
-    const n = vn(px / 4, py / 4);
-    if (hash(i * 7.3) > 0.45 + n * 0.6 || !ok(px, py, 0.25) || laneD(px, py) < 0.3) continue;
-    add("sward", px, py, 0.45 + n * 0.5 + hash(i * 2.2) * 0.25, i);
-  }
+  // Preserve the old seed sequence without generating the discarded sward.
+  const span = Math.ceil(140 / .55);
+  i += span * span;
   for (let y = -R; y < R; y += 7) for (let x = -R; x < R; x += 7) {
     i++; const px = x + (hash(i * 1.1) - 0.5) * 5, py = y + (hash(i * 2.3) - 0.5) * 5;
     if (hash(i * 4.4) > 0.42 || !ok(px, py, 1.6) || laneD(px, py) < 2.2) continue;
@@ -189,7 +193,7 @@ export function plantSpots({ R, inside = null, walls, lanes, doors, onHouse, hAt
   // no small swaying plants: grass is the ground's own turf; only a few big still clumps stay at
   // the wall feet and verges, and fewer, bigger bushes
   out.sward = []; out.nettle = []; out.weed = [];
-  out.tuft = out.tuft.filter((t, k) => hash(k * 9.7 + t.x) < 0.07).map((t) => ({ ...t, s: t.s * 1.7 }));
+  out.tuft = out.tuft.filter((t, k) => sparse || hash(k * 9.7 + t.x) < 0.07).map((t) => ({ ...t, s: t.s * 1.7 }));
   out.shrub = out.shrub.filter((t, k) => hash(k * 3.9 + t.y) < 0.55).map((t) => ({ ...t, s: t.s * 1.5 }));
   out.bush = out.bush.filter((t, k) => hash(k * 5.3 + t.x) < 0.55).map((t) => ({ ...t, s: t.s * 1.4 }));
   return out;

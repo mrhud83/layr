@@ -36,14 +36,14 @@ function vnoise(x, y) {
 /// and lets the puddles spread; frost freezes them over.
 export const groundWeather = { uWet: { value: 0 }, uFrost: { value: 0 }, uSnowG: { value: 0 } };
 
-export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, flat, farLines = [], farR = 0, fronts = [], keep = null, core = 150, lots = [], muds = [] }) {
+export async function buildGround({ tekton = false, base, R, hAt, lanes, walls, trees, phone, flat, farLines = [], farR = 0, fronts = [], keep = null, core = 150, lots = [], muds = [] }) {
   const group = new THREE.Group(); group.name = "ground";
   const [grass, path, mud] = await Promise.all([loadSet(base, "grass"), loadSet(base, "path"), loadSet(base, "wetmud")]);
 
   // ---- A: distance to the nearest lane's centre line (r), that lane's half width (g), puddles (b) ----
   // computed exactly at 25 cm, so ruts and lane edges can be shaped in the shader
   // (about 3 texels a metre on the phone, 4 on a computer, whatever the territory's size)
-  const NA = Math.min(phone ? 2048 : 2560, Math.max(1024, Math.ceil((2 * R * (phone ? 3.0 : 3.6)) / 256) * 256)), ca = NA / (2 * R), DMAX = 12;
+  const NA = Math.min(phone ? (tekton ? 1280 : 2048) : 2560, Math.max(1024, Math.ceil((2 * R * (phone ? 3.0 : 3.6)) / 256) * 256)), ca = NA / (2 * R), DMAX = 12;
   const dist = new Float32Array(NA * NA).fill(DMAX), half = new Float32Array(NA * NA), pud = new Float32Array(NA * NA);
   // the lanes as lanes.js shaped them: worn curves, swelling and narrowing, ragged at the edges
   if (!flat && lanes) {
@@ -76,7 +76,7 @@ export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, fl
     g.putImageData(im, 0, 0); }
 
   // ---- B: r = trodden yard (round houses), g = shade (wall feet, crowns), b = long grass ----
-  const N = Math.min(phone ? 1536 : 2048, Math.max(768, Math.ceil((2 * R * (phone ? 2.3 : 2.9)) / 256) * 256)), px = N / (2 * R);
+  const N = Math.min(phone ? (tekton ? 1024 : 1536) : 2048, Math.max(768, Math.ceil((2 * R * (phone ? 2.3 : 2.9)) / 256) * 256)), px = N / (2 * R);
   const toPx = (x, y) => [(x + R) * px, (R - y) * px];
   const cB = document.createElement("canvas"); cB.width = cB.height = N; const gB = cB.getContext("2d");
   gB.fillStyle = "#000"; gB.fillRect(0, 0, N, N);
@@ -511,6 +511,19 @@ export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, fl
         // palest thing in the town
         { float lk = road ? lane * (1.0 - 0.85 * tK) * (1.0 - 0.6 * alK) * (1.0 - 0.75 * max(setK, flK)) * (1.0 - 0.5 * gvK) : 0.0; float lumC = dot(col, vec3(0.3, 0.59, 0.11));
           col = mix(col * vec3(0.84, 0.79, 0.77), mix(vec3(lumC), col, 0.82) * 1.2, lk); }
+        ${tekton ? `
+        // Continuous joins use the same lane distance field as street view.
+        // Slabs emerge through sandy soil where traffic polishes the lane.
+        float polished = max(paveK, lane * (road ? 1.0 : 0.0) * (1.0-tK) * (1.0-.8*alK));
+        if (polished > .001) {
+          float seam, relief;
+          vec3 slab = stones(vW + vec2(.07,.038)*n2(vW*.81), .82,.39,1.,seam,relief);
+          float age = smoothstep(.21,.84,n2(vW*.37)*.62+n2(vW*1.4)*.38);
+          vec3 worn = mix(slab*vec3(1.28,1.16,.98),gP.c*vec3(1.12,1.02,.9),.26);
+          col = mix(col,mix(worn,vec3(.125,.098,.064),seam*.75),polished*(.92-.45*age));
+          hR = mix(hR,relief-.012*seam,polished*.84);
+        }
+        ` : ""}
         vec3 nn = gP.n * hw3.x + gM.n * hw3.y + gG.n * hw3.z;
         float rough = gP.r * hw3.x + gM.r * hw3.y + gG.r * hw3.z, aoT = gP.ao * hw3.x + gM.ao * hw3.y + gG.ao * hw3.z;
         rough = mix(rough, 0.75, setK * 0.5); rough = mix(rough, 0.6, alK * 0.6);
@@ -593,7 +606,7 @@ export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, fl
           reflectedLight.indirectDiffuse += diffuseColor.rgb * uBounce * bk.g; }`)
       .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n        if (uSnowG > 0.001) gl_FragColor.a = 0.0;   // the lens leaves its own snow off the ground");
   };
-  mat.customProgramCacheKey = () => "corner-ground";
+  mat.customProgramCacheKey = () => tekton ? "tekton-ground" : "corner-ground";
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true; mesh.name = "ground";
   group.add(mesh);

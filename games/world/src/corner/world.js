@@ -1,6 +1,7 @@
 // What stands on the street corner, laid out from the map: the ground, the houses on their real
 // outlines, the trees on their spots. Each part is built from real material (see trees.js,
 // houses.js, ground.js); this file only decides what goes where.
+import { landscape } from "./aegean.js";
 import * as THREE from "three";
 import { buildTrees, KINDS } from "./treeset.js";
 import { buildGround } from "./ground.js";
@@ -161,13 +162,13 @@ export function fullestView({ walls, lines, spots, landmark, R, aspect = 393 / 8
   return best && { target: [best.x, best.y], heading: best.hd, pitch, dist, score: best.sc };
 }
 
-export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees: treeArt, mode, renderer }) {
+export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees: treeArt, mode, renderer, tekton = false, coastline = false }) {
   const scene = scene0;
   const group = new THREE.Group();
   // The territory is pass five's walled square (town.js playArea): everything inside the wall is
   // drawn at the corner's quality. Houses within CORE of the middle keep every detail always; the
   // rest change detail by the eye's distance (houses.js cells). Nothing stands on the wall's line.
-  const area = playArea(scene), CORE = +(new URLSearchParams(location.search).get("core") || (phone ? 100 : 120));
+  const area = playArea(scene), CORE = +(new URLSearchParams(location.search).get("core") || (tekton ? (phone ? 49 : 82) : phone ? 100 : 120));
   const inside = (x, y, m = 0) => edgeDist(area, x, y) > m;
   const gates = mode === "trees" ? [] : gatesOf(scene.lines, area);
   const walls = scene.walls.filter((w) => w.p.every(([x, y]) => inside(x, y, 9)));
@@ -181,19 +182,19 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
   const grid = (items, box, G = 16) => { const m = new Map(); items.forEach((it) => { const [x0, y0, x1, y1] = box(it); for (let j = Math.floor(y0 / G); j <= Math.floor(y1 / G); j++) for (let i = Math.floor(x0 / G); i <= Math.floor(x1 / G); i++) { const k = i * 4096 + j; let a = m.get(k); if (!a) m.set(k, (a = [])); a.push(it); } }); return (x, y) => m.get(Math.floor(x / G) * 4096 + Math.floor(y / G)) || []; };
   let wallGrid = null, wallN = -1;
   const onHouse = (x, y, pad = 0) => {
-    if (pad > 3) return walls.some((w) => hitHouse(w, x, y, pad));
-    if (wallN !== walls.length) { wallN = walls.length; wallGrid = grid(walls, (w) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [px, py] of w.p) { a = Math.min(a, px); b = Math.min(b, py); c = Math.max(c, px); d = Math.max(d, py); } return [a - 3, b - 3, c + 3, d + 3]; }); }
+    if (pad > 8) return walls.some((w) => hitHouse(w, x, y, pad));
+    if (wallN !== walls.length) { wallN = walls.length; wallGrid = grid(walls, (w) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [px, py] of w.p) { a = Math.min(a, px); b = Math.min(b, py); c = Math.max(c, px); d = Math.max(d, py); } return [a - 8, b - 8, c + 8, d + 8]; }); }
     return wallGrid(x, y).some((w) => hitHouse(w, x, y, pad));
   };
 
   // the landmark: the town's size rules make the biggest compact block near the middle its church
-  const lmBlock = mode === "trees" ? -1 : pickLandmark(scene, [0, 0]);
+  const lmBlock = tekton || mode === "trees" ? -1 : pickLandmark(scene, [0, 0]);
   const lmRect = lmBlock >= 0 ? landmarkRect(scene, lmBlock) : null;
   const landmark = lmRect && Math.hypot(...lmRect.c) < R - 20 ? { ...lmRect, block: lmBlock } : null;
   // a cart track of worked mud sweeping in an S from the row's fronts out across the open ground
   // in front of the first view: ground only (no building, nothing on the map is moved)
   const track = [];
-  if (mode !== "trees") {
+  if (!tekton && mode !== "trees") {
     const v = firstView(scene), h = v.heading * Math.PI / 180, fx = Math.sin(h), fy = Math.cos(h), ex = fy, ey = -fx;
     for (let k = 0; k <= 24; k++) {
       const u = k / 24, along = 12 - u * 78, side = 7 * Math.sin(u * Math.PI * 1.6 + 0.4) - 3;
@@ -273,9 +274,21 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
     }
   }
   const nearSpots = spots.length;
+  if (tekton) for (const s of spots) {
+    // Keep the scanned trunks and leaf LODs. Narrow some broad crowns into
+    // upright windbreaks and leave room for sky between the olive groves.
+    const upright = s.h > 8 && hash(s.x + s.y * 2.21) < .16;
+    s.wide = upright ? .31 : Math.min(s.wide || 1, 1.06);
+    if (s.h > 9) s.h *= upright ? .91 : .77;
+    else if (s.kind === "birch" && hash(s.y) < .65) s.kind = "olive";
+  }
   for (const s of spots) s.z = hAt(s.x, s.y);
   const q = new URLSearchParams(location.search);
-  const view = (mode !== "trees" && fullestView({ walls, lines: lanes.lanes, spots: spots.slice(0, nearSpots), landmark, R, pitch: +(q.get("vp") || 64), dist: +(q.get("vd") || 172), fov: +(q.get("fov") || 50) })) || aerialView(scene) || firstView(scene);
+  const view = coastline && mode !== "trees" ? {} : (mode !== "trees" && fullestView({ walls, lines: lanes.lanes, spots: spots.slice(0, nearSpots), landmark, R, pitch: +(q.get("vp") || 64), dist: +(q.get("vd") || 172), fov: +(q.get("fov") || 50) })) || aerialView(scene) || firstView(scene);
+  if (coastline && mode !== "trees") {
+    // Begin above the actual anchor looking diagonally out over the bay.
+    Object.assign(view, {target:[0,0],heading:158,pitch:+(q.get("vp")||16),dist:+(q.get("vd")||(phone?154:210))});
+  }
   const trees = buildTrees(treeArt, spots, U, { phone, renderer });
   group.add(trees.group);
 
@@ -284,26 +297,27 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
   let props = { stats: () => ({}) }, plants = { stats: () => ({}), update: null }, life = null;
   let art, propArt, plantArt;
   if (mode !== "trees") {
-    [art, propArt, plantArt] = await Promise.all([loadHouseArt(base), loadProps(base), loadPlants(base)]);
+    [art, propArt, plantArt] = await Promise.all([loadHouseArt(base, tekton, phone, renderer), loadProps(base), loadPlants(base)]);
     // yard clutter keeps clear of the big trees' trunks and roots
     const feet = spots.slice(0, nearSpots).filter((t) => t.h > 7);
     const footAt = grid(feet, (t) => { const r = t.h * 0.12 + 3.6; return [t.x - r, t.y - r, t.x + r, t.y + r]; });
     const clutterHouse = (x, y, pad = 0) => onHouse(x, y, pad) || (pad > 3 ? feet : footAt(x, y)).some((t) => Math.hypot(t.x - x, t.y - y) < t.h * 0.12 + 0.6 + pad);
-    houses = buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse: clutterHouse, landmark, core: CORE, edge: { area, gates, lines: scene.lines }, lanes, lots, trunks: feet, homeAt: [0, 0] });
+    houses = buildHouses({ tekton, walls, roofs, hAt, art, phone, U, onRoad, onHouse: clutterHouse, landmark, core: CORE, edge: { area, gates, lines: scene.lines }, lanes, lots, trunks: feet, homeAt: [0, 0] });
   }
   const GR = mode === "trees" ? R + 40 : R + 16;
-  const groundPart = await buildGround({ base, R: GR, hAt, lanes, walls, trees: spots.slice(0, nearSpots), phone, flat: mode === "trees", fronts: houses.fronts || [], lots, muds: houses.muds || [], keep: mode === "trees" ? null : (x, y) => edgeDist(area, x, y) > -14, core: CORE });
+  const groundPart = await buildGround({ tekton, base, R: GR, hAt, lanes, walls, trees: spots.slice(0, nearSpots), phone, flat: mode === "trees", fronts: houses.fronts || [], lots, muds: houses.muds || [], keep: mode === "trees" ? null : (x, y) => edgeDist(area, x, y) > -14, core: CORE });
   group.add(groundPart.group);
   // past the wall: the cliffs and the wild country far below (wall.js)
-  const edge = mode === "trees" ? null : await buildEdge({ area, hAt, phone, U, base, gates, art: groundPart.sets });
+  const edge = mode === "trees" ? null : coastline ? landscape({area,hAt,phone,U,grass:groundPart.sets.grass}) : await buildEdge({ area, hAt, phone, U, base, gates, art: groundPart.sets });
   if (edge) group.add(edge.group);
   if (mode !== "trees") {
     group.add(houses.group);
+    const treeGrid = grid(spots.slice(0, nearSpots), t => [t.x-1,t.y-1,t.x+1,t.y+1]);
     const blocked = (x, y, r) => onHouse(x, y, r + 0.15) || onRoad(x, y, r + 0.3) || spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < r + 0.6);
     props = buildProps({ art: propArt, doors: houses.doors, hAt, blocked, extra: houses.propSpots || [] });
     group.add(props.group);
     const inFront = houses.inFront;
-    const ps = plantSpots({ R: R + 10, inside: (x, y) => inside(x, y, 7), walls, lanes, doors: houses.doors, onHouse, hAt, mud: houses.paved || inFront, focus: view.target, blockedProp: (x, y) => spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < 0.5) });
+    const ps = plantSpots({ sparse: tekton, R: R + 10, inside: (x, y) => inside(x, y, 7), walls, lanes, doors: houses.doors, onHouse, hAt, mud: houses.paved || inFront, focus: view.target, blockedProp: (x, y) => treeGrid(x,y).some(t => Math.hypot(t.x - x, t.y - y) < 0.5) });
     // hedges along some of the field tracks (houses.js): bushes set close in a row
     for (const [x, y] of houses.hedges || []) ps.bush.push({ x, y, s: 1.05 + hash(x * 1.7 + y) * 0.35, rot: hash(x + y * 3.1) * 6.283 });
     plants = buildPlants({ art: plantArt, spots: ps, hAt, U });

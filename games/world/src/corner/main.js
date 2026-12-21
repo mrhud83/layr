@@ -9,6 +9,7 @@
 // double tap to zoom in. The one small control at the bottom opens the sheet with the time of
 // day, the real map and the place (locate.js). There is one look: the true one. Snow shows only when
 // the real weather brings it (live.js), never as a style.
+import { citadel } from "./aegean.js";
 import * as THREE from "three";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { terrain, playArea, edgeDist } from "../town.js";
@@ -48,9 +49,12 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
 
   // the territory: pass five's rounded square inside the fetched ground (or the scene's own
   // boundary), walled all round; past the wall the land falls away in cliffs (town.js terrain)
+  const tekton = q.get("theme") !== "classic" && q.get("corner") !== "trees";
+  const coastline = tekton && !scene.boundary?.length && scene.half >= 100;
+  if (coastline) scene = { ...scene, boundary: citadel(scene) };
   const area = playArea(scene);
   const R = Math.ceil(Math.max(...area.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)))));
-  const ground = terrain(scene, { area });
+  const ground = terrain(scene, { area: coastline ? null : area });
   const hAt = (x, y) => ground.at(x, y);
   const three = new THREE.Scene();
   const U = { uTime: { value: 0 }, uWind: { value: 1 }, uSunV: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Color() }, uNight: { value: 0 }, uSunW: { value: new THREE.Vector3() }, uSunEl: { value: 18 }, uWindDir: { value: new THREE.Vector2(0.8, 0.6) }, uRain: { value: 0 } };
@@ -70,7 +74,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
 
   say("Building your territory");
   await wait(16);
-  const world = await buildCorner({ scene, R, hAt, U, phone, base, trees, mode: q.get("corner") || "", renderer });
+  const world = await buildCorner({ tekton, coastline, scene, R, hAt, U, phone, base, trees, mode: q.get("corner") || "", renderer });
   three.add(world.group);
 
   // the sun: low, from ahead and to the right of the first view, so the house fronts catch it,
@@ -92,7 +96,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   }
   // the weather now (crossfading toward wxTo), how wet the ground is, how much snow lies
   const wx = { ...STATES.clear, wind: 1, windDir: 240, temp: 10 }, wxTo = { ...wx };
-  let wxState = "clear", wxSource = "clock", wet = q.has("wet") ? +q.get("wet") : 0.45,   // the composed day: after rain, the ground still wet
+  let wxState = "clear", wxSource = "clock", wet = q.has("wet") ? +q.get("wet") : tekton ? .13 : 0.45,   // the composed day: after rain, the ground still wet
    snowCover = 0, moon = { el: -10, az: 0, lit: 0 };
   const moonCol = new THREE.Color(0.55, 0.68, 1.0), moonDir = new THREE.Vector3();
   const envI = +(q.get("envi") || 0.72), sunI = +(q.get("suni") || 8.5);
@@ -123,7 +127,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     U.uSunCol.value.copy(sun.color).multiplyScalar(sun.intensity);
     U.uNight.value = 1 - THREE.MathUtils.smoothstep(el, 3, 14); U.uSunEl.value = el;
     bounce.position.set(-sunDir.x, 0.35, -sunDir.z); bounce.target.position.set(0, 0, 0);
-    bounce.intensity = sun.intensity * 0.2;   // shade stays warm brown, never black bounce.color.copy(sun.color).lerp(new THREE.Color(0.9, 0.62, 0.4), 0.5);
+    bounce.intensity = sun.intensity * (tekton ? .105 : .2);
+    if (tekton) bounce.color.copy(sun.color).lerp(new THREE.Color(.94,.69,.48),.48);
     // the air: a cool blue haze lifted by the sun's colour, thicker and lower when the sun is low;
     // mist lies in the hollows near sundown
     if (post) {
@@ -132,7 +137,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
       A.uSunC.value.copy(sun.color).multiplyScalar(0.55 + 0.6 * low);
       // a warm, dusty brown haze that swallows the distance
       A.uFogC.value.setRGB(0.47, 0.41, 0.33).lerp(new THREE.Color(0.66, 0.52, 0.38), 0.4 * low).multiplyScalar(0.8 + 0.35 * (1 - low));
-      A.uFogD.value = (0.0021 + 0.0022 * low) * +(q.get("fogk") || 1);
+      A.uFogD.value = (0.0021 + 0.0022 * low) * +(q.get("fogk") || (coastline ? .49 : 1));
       A.uFogH.value = 22 + 18 * (1 - low);
       A.uMist.value = Math.max(0.35, THREE.MathUtils.smoothstep(18 - el, 0, 12)) * +(q.get("mist") || 1);
       skyFog.copy(A.uFogC.value);
@@ -191,7 +196,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     // light thrown back by sunlit walls and ground: follows the sun's strength and height
     BAKE.uBounce.value.copy(sun.color).multiplyScalar(sun.intensity * +(q.get("bounce") || 0.08) * Math.sin(THREE.MathUtils.degToRad(Math.max(el, 2))));
   }
-  let sunEl = +(q.get("sunel") || 34);
+  let sunEl = +(q.get("sunel") || (tekton ? 19 : 34));
   const skyNight = { value: 0 }, skyOver = { value: 0 };
 
   // the sky itself: the photograph, drawn behind everything
@@ -227,7 +232,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const S = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
   let livePlace = scene.place || window.TOWN_PLACE || null;
   if (q.has("lat") && q.has("lng")) livePlace = { lat: +q.get("lat"), lng: +q.get("lng") };
-  let live = q.has("live") ? q.get("live") !== "0" : !q.has("sunel") && T("corner.live") !== "0";
+  let live = q.has("live") ? q.get("live") !== "0" : !q.has("sunel") && (tekton ? T("corner.live") === "1" : T("corner.live") !== "0");
   let fixedTime = q.has("time") ? Date.parse(q.get("time")) : null;   // for pictures of a set hour
   const net = !window.TOWN_OFFLINE && q.get("wx") !== "0" && !shot;
   let lastSky = -1e9, lastFetch = -1e9, lastT = 0, nextFlash = 5, flashT = -1, manualWx = false, liveSun = { el: sunEl, az: 0 };
@@ -335,7 +340,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   }
 
   // ---- size and drawing ----
-  post = new Post(renderer, { samples: 4, phone });
+  post = new Post(renderer, { samples: phone && tekton ? 0 : 4, phone });
   post.air.uFogBase.value = hAt(0, 0);
   // torches by the doors nearest the first view, for the night look
   {
@@ -355,14 +360,16 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const inkLines = new InkLines({ phone, sunW: post.air.uSunW });
   three.add(inkLines.mesh);
   const buildInk = () => inkLines.build(collectHouseMeshes(), laneInk(), { slices: !shot, near: camera.position.clone() });
-  if (q.get("inklines") !== "0") { if (shot) buildInk(); else setTimeout(buildInk, 300); } else inkLines.on = false;
+  if (tekton ? q.get("inklines") === "1" : q.get("inklines") !== "0") { if (shot) buildInk(); else setTimeout(buildInk, 300); } else inkLines.on = false;
   setSun(sunEl);
   const baseExp = +(q.get("exp") || 0.82); let expo = baseExp, shadeLift = 0, frameN = 0;
   post.finalMat.uniforms.uExposure.value = baseExp;
   const W = () => (shot ? +q.get("w") : innerWidth), H = () => (shot ? +q.get("h") : innerHeight);
-  const ratio = shot ? 1 : Math.min(devicePixelRatio || 1, phone ? 2 : 2);
+  // Limit the total cost of HDR, bloom and AO even on very dense screens.
+  const ratio = () => shot ? 1 : Math.min(devicePixelRatio || 1, tekton && phone ? 1.55 : 2,
+    tekton ? Math.sqrt((phone ? 960000 : 4150000) / Math.max(1,W()*H())) : 2);
   function size() {
-    renderer.setPixelRatio(ratio);
+    renderer.setPixelRatio(ratio());
     renderer.setSize(W(), H(), !shot);
     if (shot) { canvas.style.width = W() + "px"; canvas.style.height = H() + "px"; }
     const v = renderer.getDrawingBufferSize(new THREE.Vector2());

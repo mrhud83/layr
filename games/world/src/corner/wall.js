@@ -81,7 +81,7 @@ export function clipLines(lines, area, gates) {
 
 /// Masonry in the houses' meshes M: curtain runs, round towers, gatehouses (the territory's wall
 /// and the castles, castles.js). Every mass it builds goes into boxes (the bake, collision).
-export function masonry(M, { hAt, phone, boxes = [], towers = [] }) {
+export function masonry(M, { hAt, phone, boxes = [], towers = [], tekton = false }) {
   const S = M.stone, dark = [0.12, 0.11, 0.1, 1];
   const tintOf = (s) => { const h = hash(Math.floor(s / 23) * 3.1), k = 0.86 + 0.2 * h; return [k * 0.98, k * 0.95, k * 0.9, 0.45 + 0.5 * hash(Math.floor(s / 17) * 1.7)]; };
   // ---- the curtain: faces, wall-walk, parapet and merlons, segment by segment ----
@@ -131,6 +131,31 @@ export function masonry(M, { hAt, phone, boxes = [], towers = [] }) {
   // ---- a round tower: battered foot, corbelled and crenellated top, a cone or a lead flat ----
   const sides = phone ? 16 : 20;
   function round(x, y, r, z0, top, o = {}) {
+    if (tekton) {
+      // A sloping square bastion whose flanks follow the curtain.
+      const n = o.normal, e = [-n[1], n[0]], h = top-z0;
+      const P=(a,b,z)=>[x+a*e[0]+b*n[0],y+a*e[1]+b*n[1],z];
+      const pale=[1,.9,.77,.58];
+      S.cb = o.cb;
+      for (let side=0;side<4;side++) {
+        const s=side%2 ? -1 : 1, w=r*.81;
+        const at=(u,v,z)=>side<2 ? P(u,s*v,z) : P(s*v,u,z);
+        const d=side<2 ? n : e;
+        const normal=new THREE.Vector3(d[0]*s,d[1]*s,(r-w)/h).normalize().toArray();
+        S.oquad(at(-r,r,z0),at(r,r,z0),at(w,w,top),at(-w,w,top),normal,
+          [[0,0],[r/2,0],[r/2,h/4],[0,h/4]],pale);
+        for(let i=-2;i<=2;i++) S.box(...at(i*r*.33,w-.32,top+.94),r*.097,.38,.74,
+          side<2?e:n,d,3,pale);
+      }
+      S.box(x,y,top,.85*r,.85*r,.27,e,n,3.6,pale,false);
+      S.box(x,y,top-.58,.84*r,.84*r,.11,e,n,3.6,pale);
+      if(o.gate) {
+        M.oak.box(x,y,top+2.75,.065,.065,2.8,e,n,2,dark);
+        M.linen.box(...P(1.25,0,top+4.68),1.26,.025,.83,e,n,2,[.38,.034,.017,.5],false);
+      }
+      boxes.push({c:[x,y],u:e,a:r,b:r,eave:top+1.3,ridge:top+1.3,alb:.42,wall:true});
+      return;
+    }
     S.cb = o.cb ?? z0 + 2;
     const k = hash(x * 0.13 + y * 0.71), col = [0.9 + 0.08 * k, 0.87 + 0.08 * k, 0.82 + 0.07 * k, 0.5 + 0.4 * hash(k * 9)];
     const ring = (rr, z, i) => { const a = (i / sides) * Math.PI * 2; return [x + Math.cos(a) * rr, y + Math.sin(a) * rr, z]; };
@@ -229,7 +254,7 @@ export function masonry(M, { hAt, phone, boxes = [], towers = [] }) {
       const s = sd * (A - p) / 2 + sd * p;
       boxes.push({ c: P(s, 0, 0).slice(0, 2), u: e, a: (A - p) / 2, b: B, eave: top + 1.2, ridge: top + 1.2, alb: 0.35, wall: true });
       const to = towerOut ?? tr * 0.33, tx = x + e[0] * sd * (A + tr * 0.43) + n[0] * to, ty = y + e[1] * sd * (A + tr * 0.43) + n[1] * to;
-      round(tx, ty, tr, Math.min(g, hAt(tx + n[0] * (tr + 1), ty + n[1] * (tr + 1))) - 2.5, top + 3, { cb: g, cone: sd > 0 ? cone : 0, slits: [[g + 4, Math.atan2(n[1], n[0])], [g + 10, Math.atan2(n[1], n[0]) + 0.5 * sd]] });
+      round(tx, ty, tr, Math.min(g, hAt(tx + n[0] * (tr + 1), ty + n[1] * (tr + 1))) - 2.5, top + 3, { cb: g, normal:n, gate:true, cone: sd > 0 ? cone : 0, slits: [[g + 4, Math.atan2(n[1], n[0])], [g + 10, Math.atan2(n[1], n[0]) + 0.5 * sd]] });
       towers.push([tx, ty]);
     }
     if (!barrier) return;
@@ -251,9 +276,9 @@ export function masonry(M, { hAt, phone, boxes = [], towers = [] }) {
 
 /// The wall, its towers and gatehouses, built into the houses' meshes M (houses.js Mesh: stone,
 /// slate, oak, shutter, glass). Returns the boxes it stands in (for the bake and collision).
-export function buildWall({ M, area, gates, hAt, phone }) {
+export function buildWall({ M, area, gates, hAt, phone, tekton = false }) {
   const { H, TH, EVERY, TR } = WALL, boxes = [], towers = [];
-  const K = masonry(M, { hAt, phone, boxes, towers }), { round } = K;
+  const K = masonry(M, { hAt, phone, boxes, towers, tekton }), { round } = K;
   const n0 = area.length, pts = [];
   for (let i = 0; i < n0; i++) {
     const a = area[i], b = area[(i + 1) % n0], L = Math.hypot(b[0] - a[0], b[1] - a[1]), k = Math.max(1, Math.round(L / 4));
@@ -279,11 +304,17 @@ export function buildWall({ M, area, gates, hAt, phone }) {
   }
 
   K.curtain(pts, { skip: gateAt });
+  if (tekton) for (const [x,y] of area) {
+    if (gateAt(x,y) || tw.some(([a,b])=>Math.hypot(x-a,y-b)<TR)) continue;
+    const {dir,n}=frameAt(area,x,y), g=gIn(x,y,n);
+    S.cb=g;
+    S.box(x,y,g+H*.5-1.23,1.66,TH*.62,H*.5+2.6,dir,n,3.8,[.92,.86,.74,.57]);
+  }
 
   for (const [x, y] of tw) {
     const { n } = frameAt(area, x, y), cx = x + n[0] * 2, cy = y + n[1] * 2, g = gIn(x, y, n);
     const top = g + H + 6 + hash(x * 0.3) * 4, out = Math.atan2(n[1], n[0]);
-    round(cx, cy, TR, hAt(cx + n[0] * (TR + 1), cy + n[1] * (TR + 1)) - 2.5, top, { cb: g, cone: hash(y * 0.7) < 0.4 ? 8 + hash(x) * 3 : 0, slits: [[g + 4, out], [g + 9, out + 0.7], [g + 9, out - 0.7], [g + 14, out]] });
+    round(cx, cy, TR, hAt(cx + n[0] * (TR + 1), cy + n[1] * (TR + 1)) - 2.5, top, { cb: g, normal:n, cone: hash(y * 0.7) < 0.4 ? 8 + hash(x) * 3 : 0, slits: [[g + 4, out], [g + 9, out + 0.7], [g + 9, out - 0.7], [g + 14, out]] });
     towers.push([cx, cy]);
     // steps up to the wall-walk beside every other tower, against the inner face
     if (hash(x * 1.7 + y) < 0.5) {

@@ -19,9 +19,10 @@ const root = path.resolve(import.meta.dirname, "..");
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 await build({ entryPoints: [path.join(root, "src/viewer.js")], bundle: true, minify: true, format: "iife", target: "safari16", legalComments: "eof", outfile: path.join(out, "town.js") });
-fs.writeFileSync(path.join(out, "scene.js"), `window.TOWN_SCENE=${fs.readFileSync(data, "utf8").trim()};window.TOWN_CORNER=1;window.TOWN_REAL_BASE="real/";window.TOWN_OFFLINE=1;${placeJs}\n`);
+fs.writeFileSync(path.join(out, "scene.js"), `window.TOWN_SCENE=${fs.readFileSync(data, "utf8").trim()};window.TOWN_CORNER=1;window.TOWN_BASIS_BASE="basis/";window.TOWN_REAL_BASE="real/";window.TOWN_OFFLINE=1;${placeJs}\n`);
 fs.copyFileSync(path.join(root, "src/town.css"), path.join(out, "town.css"));
 fs.cpSync(path.join(root, "art/real"), path.join(out, "real"), { recursive: true });
+fs.cpSync(path.join(root, "node_modules/three/examples/jsm/libs/basis"), path.join(out, "basis"), { recursive: true });
 const page = fs.readFileSync(path.join(root, "src/town.html"), "utf8")
   .replace(/<script type="importmap">.*?<\/script>\n/s, "")
   .replace(/<script>window\.TOWN_ART_BASE.*?<\/script>\n/s, "")
