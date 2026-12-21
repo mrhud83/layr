@@ -228,11 +228,11 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
   if (mode !== "trees") for (let k = 0; k < 260 * kT && spots.length < 300 * kT; k++) {
     const a = hash(k * 3.7 + 0.3) * 6.283, r = Math.sqrt(hash(k * 5.1 + 0.7)) * R;
     const x = Math.cos(a) * r, y = Math.sin(a) * r;
-    if (!inside(x, y, 14) || onHouse(x, y, 7) || onRoad(x, y, 5) || spots.some((s) => Math.hypot(s.x - x, s.y - y) < 9)) continue;
+    if (!inside(x, y, 14) || onHouse(x, y, 7) || onRoad(x, y, 5) || lanes.inStreet(x, y, 4) || spots.some((s) => Math.hypot(s.x - x, s.y - y) < 9)) continue;
     const n = 1 + Math.floor(hash(k * 7.3) * 3);
     for (let m = 0; m < n; m++) {
       const tx = x + (hash(k * 11.1 + m) - 0.5) * 12, ty = y + (hash(k * 13.3 + m) - 0.5) * 12;
-      if (!inside(tx, ty, 9) || onHouse(tx, ty, 6) || onRoad(tx, ty, 4.5) || spots.some((s) => Math.hypot(s.x - tx, s.y - ty) < 6.5)) continue;
+      if (!inside(tx, ty, 9) || onHouse(tx, ty, 6) || onRoad(tx, ty, 4.5) || lanes.inStreet(tx, ty, 3.5) || spots.some((s) => Math.hypot(s.x - tx, s.y - ty) < 6.5)) continue;
       spots.push({ x: tx, y: ty, h: 12 + hash(k * 17.7 + m) * 6, kind: hash(k + m * 2.3) < 0.35 ? "broad2" : "broad" });
     }
   }
@@ -277,7 +277,7 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
     props = buildProps({ art: propArt, doors: houses.doors, hAt, blocked, extra: houses.propSpots || [] });
     group.add(props.group);
     const inFront = houses.inFront;
-    const ps = plantSpots({ R: R + 10, inside: (x, y) => inside(x, y, 7), walls, lanes, doors: houses.doors, onHouse, hAt, mud: inFront, focus: view.target, blockedProp: (x, y) => spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < 0.5) });
+    const ps = plantSpots({ R: R + 10, inside: (x, y) => inside(x, y, 7), walls, lanes, doors: houses.doors, onHouse, hAt, mud: houses.paved || inFront, focus: view.target, blockedProp: (x, y) => spots.some((t, i) => i < nearSpots && Math.hypot(t.x - x, t.y - y) < 0.5) });
     plants = buildPlants({ art: plantArt, spots: ps, hAt, U });
     group.add(plants.group);
     life = buildLife({ chimneys: houses.chimneys, hAt, U, glass: houses.glass, R: CORE, center: view.target });
@@ -314,10 +314,14 @@ export async function buildCorner({ scene: scene0, R, hAt, U, phone, base, trees
       const o = j * CN + i; clearMap[o] = Math.max(clearMap[o], top);
     }
   };
-  for (const b of houses.occBoxes || []) stampBox(b, 1.0, b.ridge + 1.5);
+  // (low things - a market's counters, posts and stall awnings - the eye may come down among)
+  for (const b of houses.occBoxes || []) if (!b.low) stampBox(b, 1.0, b.ridge + 1.5);
+  // read smoothly between the cells (bilinear): read cell by cell, an eye moving along a house's
+  // edge went in and out of the cells' staircase and bobbed up and down a few metres
+  const cell = (i, j) => (i >= 0 && j >= 0 && i < CN && j < CN ? clearMap[j * CN + i] : 0);
   const clear = (x, y) => {
-    const i = Math.floor((x + R + 60) / CS), j = Math.floor((y + R + 60) / CS);
-    const c = i >= 0 && j >= 0 && i < CN && j < CN ? clearMap[j * CN + i] : 0;
+    const fx = (x + R + 60) / CS - 0.5, fy = (y + R + 60) / CS - 0.5, i = Math.floor(fx), j = Math.floor(fy), tx = fx - i, ty = fy - j;
+    const c = (cell(i, j) * (1 - tx) + cell(i + 1, j) * tx) * (1 - ty) + (cell(i, j + 1) * (1 - tx) + cell(i + 1, j + 1) * tx) * ty;
     return Math.max(c, hAt(x, y) + 1.6);
   };
 

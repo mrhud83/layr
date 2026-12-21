@@ -281,10 +281,26 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   // street the eye and what it looks at rise together instead (rise, metres), so a zoom that ends
   // over a roof looks out across the roofs rather than straight down. Both eased when moving.
   let lift = 0, rise = 0;
+  /// Keep a view's target at least EDGE_IN m inside the wall: moved straight in across the edge
+  /// (along the edge's normal, so a drag along the wall slides along it). Applied to the wanted
+  /// view as the gestures change it; the camera then eases to it, so nothing pushes back each frame.
+  // (it used to be pulled toward the middle in 1 % steps of the radius every frame while the
+  // camera eased back out toward the wanted view beyond it: a 3 m saw-tooth, the shake by the wall)
+  const EDGE_IN = 12;
+  function keepIn(c) {
+    for (let it = 0; it < 4; it++) {
+      const e = edgeDist(area, c.x, c.y); if (e >= EDGE_IN) return c;
+      const gx = edgeDist(area, c.x + 0.5, c.y) - edgeDist(area, c.x - 0.5, c.y), gy = edgeDist(area, c.x, c.y + 0.5) - edgeDist(area, c.x, c.y - 0.5);
+      const gl = Math.hypot(gx, gy), m = EDGE_IN - e + 0.01;
+      if (gl < 1e-6) { const r = Math.hypot(c.x, c.y) || 1; c.x -= c.x / r * m; c.y -= c.y / r * m; } else { c.x += gx / gl * m; c.y += gy / gl * m; }
+    }
+    return c;
+  }
   function place(c, smooth = false) {
     c.dist = THREE.MathUtils.clamp(c.dist, ...limits.dist); c.pitch = THREE.MathUtils.clamp(c.pitch, ...limits.pitch);
-    // what the view looks at stays inside the wall
-    if (edgeDist(area, c.x, c.y) < 12) { let k = 1; while (k > 0.05 && edgeDist(area, c.x * k, c.y * k) < 12) k -= 0.01; c.x *= k; c.y *= k; }
+    // what the view looks at stays inside the wall (the wanted view is already kept there, so
+    // this only catches views set by hand; it moves straight in to the line, no steps)
+    keepIn(c);
     const h = THREE.MathUtils.degToRad(c.heading);
     const fx = Math.sin(h), fy = Math.cos(h);
     const gz = hAt(c.x, c.y);
@@ -400,7 +416,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   // street view (street.js): its button flies down to a lane and back; while there it has the touches
   const street = attachStreet({ canvas, camera, hAt, lanes: world.parts.lanes, boxes: () => world.parts.occ.boxes, trunks: world.parts.spots.slice(0, world.parts.nearSpots), bound: R * 1.25, groundAt, heading: () => now.heading, base, buttons: !shot });
   if (q.get("bob") === "1") street.bob(true);
-  const nav = attachGestures({ canvas, want, limits, bound: R, groundAt, height: H, enabled: () => !street.active() });
+  const nav = attachGestures({ canvas, want, limits, bound: R, keepIn, groundAt, height: H, enabled: () => !street.active() });
   // building and changing the territory (edit.js): its touches are taken before the map's
   let ui = null, edit = null;
   try {
@@ -419,9 +435,11 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     requestAnimationFrame(tick);
     if (shot) return;
     const tNow = performance.now(); nav.step((tNow - lastTick) / 1000); lastTick = tNow;
-    for (const k of ["x", "y", "heading", "pitch", "dist"]) { const d = want[k] - now[k]; now[k] = Math.abs(d) > 1e-3 ? now[k] + d * 0.2 : want[k]; }
+    follow();
     draw();
   }
+  /// The camera's one step toward the wanted view (each frame).
+  function follow() { keepIn(want); for (const k of ["x", "y", "heading", "pitch", "dist"]) { const d = want[k] - now[k]; now[k] = Math.abs(d) > 1e-3 ? now[k] + d * 0.2 : want[k]; } }
 
   /// How much of the ground in the lower half of the picture the sun reaches (0..1), for a view
   /// centred on c looking along heading hd, with the sun where it is now.
@@ -466,6 +484,18 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     ready: true,
     set(v) { Object.assign(want, v); Object.assign(now, v); place(now); draw(); return { ...now, eye: camera.position.toArray().map((x) => +x.toFixed(1)) }; },
     draw() { draw(); return true; },
+    /// For checks: run n frames of the camera without drawing (each(i, canvas) may send events
+    /// first); returns each frame's eye (corner frame, z up) and what it looks at.
+    steps(n, each) {
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        if (each) each(i, canvas);
+        nav.step(1 / 60); follow(); place(now, true);
+        const e = camera.position;
+        out.push([e.x, -e.z, e.y, now.x, now.y, now.dist, now.pitch].map((v) => +v.toFixed(3)));
+      }
+      return out;
+    },
     /// For checking frames: aim([ex, ey, ez, tx, ty, tz]) puts the eye and its target (corner frame, z up) by hand; aim(null) lets go.
     aim(a) { aimAt = a; draw(); return true; },
     /// Re-trace the computed light round a spot after an edit (bake.js); returns its time and tiles.

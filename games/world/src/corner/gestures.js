@@ -14,7 +14,7 @@ const TAU = Math.PI * 2;
 const wrap = (a) => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-export function attachGestures({ canvas, want, limits, bound = Infinity, groundAt, height = () => innerHeight, enabled = () => true }) {
+export function attachGestures({ canvas, want, limits, bound = Infinity, keepIn = null, groundAt, height = () => innerHeight, enabled = () => true }) {
   const pts = new Map();   // pointerId -> { x, y, x0, y0, t0, button, mouse }
   let two = null;          // the two-finger gesture: decided mode, turn gathered before turning starts
   let lastTap = null, multi = false, multiT = 0, moved = false;
@@ -26,6 +26,7 @@ export function attachGestures({ canvas, want, limits, bound = Infinity, groundA
   const keep = () => {
     want.dist = clamp(want.dist, ...limits.dist); want.pitch = clamp(want.pitch, ...limits.pitch);
     const r = Math.hypot(want.x, want.y); if (r > bound) { want.x *= bound / r; want.y *= bound / r; }
+    if (keepIn) keepIn(want);   // the page's own edge (a wall), applied to the wanted view only
   };
 
   /// Move the ground under screen point a to screen point b (same camera for both, so it holds

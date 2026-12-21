@@ -90,7 +90,10 @@ function resample(p, step) {
   return out;
 }
 const lineSeed = (p) => { const a = p[0], b = p[p.length - 1]; return Math.floor(Math.abs(Math.round(a[0] * 10) * 31 + Math.round(a[1] * 10) * 17 + Math.round(b[0] * 10) * 13 + Math.round(b[1] * 10) * 7)) % 1000003; };
-export const baseHalf = (l) => (l.k === "trail" ? l.w * 0.55 : l.k === "cut" ? 0.85 : l.w * 0.6);
+// The travelled way only, at the width carts and feet wear it: lanes 3-4.2 m, main streets 5.8-6.6 m (a little more where it wanders and opens out)
+// (the map's road widths are the whole street between the fronts; the margins by the house
+// fronts are paving, gutters and verges, ground.js and houses.js)
+export const baseHalf = (l) => (l.k === "trail" ? Math.min(1.0, l.w * 0.5) : l.k === "cut" ? 0.85 : l.k === "main" ? Math.max(2.9, Math.min(3.3, l.w * 0.26)) : Math.max(1.5, Math.min(2.1, l.w * 0.4)));
 const isRoad = (l) => l.k !== "trail" && l.k !== "cut";
 
 /// Shape one lane: { p: [[x, y]...] every metre, hw: half widths, dir: compass bearings }.
@@ -121,19 +124,21 @@ export function shapeLane(l, { houses = null, junctions = [], landmark = null, a
   const l1 = 32 + H(sd * 5 + 2) * 28, l2 = 20 + H(sd * 7 + 3) * 8, p1 = H(sd * 11 + 4) * 6.283, p2 = H(sd * 13 + 5) * 6.283;
   // puddle bays: a bulge to one side every 25..45 m
   const bays = [];
-  if (road) for (let s = 12 + H(sd * 17) * 20; s < L - 8; s += 25 + H(sd * 19 + s) * 20) bays.push({ s, side: H(sd * 23 + s) < 0.5 ? -1 : 1, b: 0.8 + H(sd * 29 + s) * 1.0, len: 2 + H(sd * 31 + s) * 2 });
+  if (road) for (let s = 12 + H(sd * 17) * 20; s < L - 8; s += 25 + H(sd * 19 + s) * 20) bays.push({ s, side: H(sd * 23 + s) < 0.5 ? -1 : 1, b: 0.5 + H(sd * 29 + s) * 0.6, len: 2 + H(sd * 31 + s) * 2 });
   const P = [], HW = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const s = S[i], [tx, ty] = tang(i), nx = -ty, ny = tx;
     const fade = smooth(0, 10, Math.min(s, L - s)) * smooth(4, 16, dj[i]);
     let off = A * fade * (0.65 * Math.sin(6.283 * s / l1 + p1) + 0.35 * Math.sin(6.283 * s / l2 + p2));
+    // and it keeps more to one side of the street than the other for long stretches
+    if (road) off += 0.9 * amp * smooth(0, 10, Math.min(s, L - s)) * smooth(4, 14, dj[i]) * n1(s / 48, sd + 3);
     // width: swelling and narrowing along the way
-    let hw = hw0 * (1 + (road ? 0.17 : 0.12) * n1(s / 14, sd) + 0.06 * n1(s / 4.5, sd + 7));
-    if (road) hw += (0.3 * hw0 + 0.9) * (1 - smooth(2, 12, dj[i]));   // opening out where lanes meet
+    let hw = hw0 * (1 + (road ? 0.1 : 0.12) * n1(s / 14, sd) + 0.05 * n1(s / 4.5, sd + 7));
+    if (road) hw += (0.15 * hw0 + 0.5) * (1 - smooth(2, 10, dj[i]));   // opening out where lanes meet
     for (const b of bays) { const g = Math.exp(-(((s - b.s) / b.len) ** 2)); hw += b.b * 0.5 * g; off += b.side * b.b * 0.5 * g; }
     if (landmark && road) {   // the open ground in front of the church
       const dx = o[i][0] - landmark.c[0], dy = o[i][1] - landmark.c[1], dl = Math.hypot(dx, dy) - Math.max(landmark.a, landmark.b);
-      hw += 1.6 * (1 - smooth(3, 16, dl));
+      hw += 1.0 * (1 - smooth(3, 16, dl));
     }
     P.push([c[i][0] + nx * off, c[i][1] + ny * off]); HW[i] = hw;
   }
@@ -142,13 +147,13 @@ export function shapeLane(l, { houses = null, junctions = [], landmark = null, a
     const a = P[i - 4], b = P[i], d = P[i + 4];
     const t1 = Math.atan2(b[1] - a[1], b[0] - a[0]), t2 = Math.atan2(d[1] - b[1], d[0] - b[0]);
     let da = Math.abs(t2 - t1); if (da > Math.PI) da = 2 * Math.PI - da;
-    HW[i] += Math.min(1.3, da * 1.6);
+    HW[i] += Math.min(0.8, da * 1.0);
   }
   // kept to within 3 m of the map's line
   const clampTo = (i, cap) => { const dx = P[i][0] - o[i][0], dy = P[i][1] - o[i][1], d = Math.hypot(dx, dy); if (d > cap) { P[i][0] = o[i][0] + dx / d * cap; P[i][1] = o[i][1] + dy / d * cap; } };
   for (let i = 0; i < n; i++) clampTo(i, 3);
   // round the houses: pushed aside (up to 3.5 m off the map's line), narrowed if it must be
-  const floor = road ? Math.max(1.9, hw0 * 0.7) : Math.max(0.45, hw0 * 0.6);
+  const floor = road ? Math.max(1.3, hw0 * 0.7) : Math.max(0.45, hw0 * 0.6);
   let squeezed = 0;
   if (houses) {
     const k95 = road ? 0.95 : 1;
@@ -184,11 +189,54 @@ export function shapeLane(l, { houses = null, junctions = [], landmark = null, a
   return { k: l.k, w: l.w, hw0, road, p: P, hw: HW, dir, orig: o, squeezed, seed: sd };
 }
 
+/// A street the map draws as two one-way lines a few metres apart (a dual carriageway: Old Town's
+/// main streets) is one travelled way down its middle: where two main lines run side by side
+/// (2-16 m apart, parallel) the longer is moved to the line between them and the shorter is dropped
+/// there (what is left of it, 8 m or more, stays a lane).
+export function mergeTwins(src) {
+  const mains = src.filter((l) => l.k === "main" && l.p.length > 1);
+  if (mains.length < 2) return src;
+  const rs = new Map(mains.map((l) => [l, resample(l.p, 2)]));
+  const box = (p) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, y] of p) { a = Math.min(a, x); b = Math.min(b, y); c = Math.max(c, x); d = Math.max(d, y); } return [a - 16, b - 16, c + 16, d + 16]; };
+  const bx = new Map(mains.map((l) => [l, box(rs.get(l))]));
+  const dirAt = (p, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], g = Math.hypot(dx, dy) || 1; return [dx / g, dy / g]; };
+  /// the nearest twin point to point i of line A among lines Bs: [distance, point] or null
+  const twin = (A, i, Bs) => {
+    const pa = rs.get(A), q = pa[i], ta = dirAt(pa, i); let best = null;
+    for (const B of Bs) {
+      if (B === A) continue; const b = bx.get(B); if (q[0] < b[0] || q[0] > b[2] || q[1] < b[1] || q[1] > b[3]) continue;
+      const pb = rs.get(B);
+      for (let j = 0; j < pb.length; j++) {
+        const d = Math.hypot(pb[j][0] - q[0], pb[j][1] - q[1]); if (d < 2 || d > 16 || (best && d >= best[0])) continue;
+        const tb = dirAt(pb, j); if (Math.abs(ta[0] * tb[0] + ta[1] * tb[1]) < 0.94) continue;
+        best = [d, pb[j]];
+      }
+    }
+    return best;
+  };
+  const order = [...mains].sort((a, b) => rs.get(b).length - rs.get(a).length), rank = new Map(order.map((l, i) => [l, i]));
+  const out = src.filter((l) => !rs.has(l));
+  for (const A of order) {
+    const pa = rs.get(A), keep = [], moved = pa.map((q) => q.slice());
+    const longer = order.filter((B) => rank.get(B) < rank.get(A)), shorter = order.filter((B) => rank.get(B) > rank.get(A));
+    for (let i = 0; i < pa.length; i++) {
+      if (twin(A, i, longer)) { keep.push(false); continue; }   // paired with a longer line: that one carries the street here
+      keep.push(true);
+      const t = twin(A, i, shorter); if (t) moved[i] = [(pa[i][0] + t[1][0]) / 2, (pa[i][1] + t[1][1]) / 2];
+    }
+    let run = [];
+    const flush = () => { if (run.length >= 5) out.push({ ...A, p: run }); run = []; };
+    for (let i = 0; i < pa.length; i++) { if (keep[i]) run.push(moved[i]); else flush(); }
+    flush();
+  }
+  return out;
+}
+
 /// Every lane of the corner shaped, the cut-across paths trodden at sharp junctions, and the
 /// questions the rest of the corner asks of them.
 export function organicLanes(lines, { walls = [], landmark = null, extra = [], flat = false } = {}) {
   const houses = walls.length ? houseField(walls) : null;
-  const src = lines.filter((l) => l.p && l.p.length > 1);
+  const src = mergeTwins(lines.filter((l) => l.p && l.p.length > 1));
   // junctions: a lane's end on another lane (or on another lane's end)
   const ends = [];
   src.forEach((l, li) => { ends.push({ li, at: 0, q: l.p[0] }); ends.push({ li, at: 1, q: l.p[l.p.length - 1] }); });
@@ -259,9 +307,25 @@ export function organicLanes(lines, { walls = [], landmark = null, extra = [], f
     }
     return best;
   }
+  // the whole street as the map has it (its full width, both lines of a twin), for what should
+  // not stand in a street even where the travelled way down it is narrow (a grove of trees)
+  const sg = new Map();
+  for (const l of lines) {
+    if (!l.p || l.p.length < 2 || l.k === "trail" || l.k === "track" || !l.w) continue;
+    for (let k = 1; k < l.p.length; k++) {
+      const [ax, ay] = l.p[k - 1], [bx, by] = l.p[k], r = l.w / 2;
+      for (let j = Math.floor((Math.min(ay, by) - r) / CELL); j <= Math.floor((Math.max(ay, by) + r) / CELL); j++)
+        for (let i = Math.floor((Math.min(ax, bx) - r) / CELL); i <= Math.floor((Math.max(ax, bx) + r) / CELL); i++) { const key = K(i, j); let a = sg.get(key); if (!a) sg.set(key, (a = [])); a.push([ax, ay, bx, by, r]); }
+    }
+  }
+  const inStreet = (x, y, pad = 0) => {
+    const R = Math.ceil(pad / CELL) + 1, ci = Math.floor(x / CELL), cj = Math.floor(y / CELL);
+    for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) { const a = sg.get(K(i, j)); if (a) for (const [ax, ay, bx, by, r] of a) if (segDist(x, y, ax, ay, bx, by) < r + pad) return true; }
+    return false;
+  };
   return {
     list: all, lanes: list, cuts, junctions: J, houses,
-    nearest,
+    nearest, inStreet,
     /// on a road lane (not a footpath or a cut), within pad metres of its edge
     onRoad: (x, y, pad = 0) => { const b = nearest(x, y, pad + 8, true); return !!b && b.e < pad; },
     /// distance past the nearest lane's edge (any lane), metres; large when none is near

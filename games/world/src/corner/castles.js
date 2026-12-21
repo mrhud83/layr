@@ -405,63 +405,226 @@ export function useExtras(M, r, p, lite) {
   }
 }
 
-/// A covered market hall: the upper floor of framed timber and plaster carried over an open
-/// arcade of stone piers, a hipped clay roof; under it and round it trestle stalls with crates,
-/// baskets and awnings. Inside the footprint only.
+/// A market, open to the street so it reads as one from the lane and from the air. A small
+/// footprint: an open market house, a hipped roof on posts over trestle stalls. A large one: an
+/// open paved market square inside the footprint, rows of stall bays (striped cloth awnings or
+/// little boarded roofs over trestles of goods) with aisles between them and cross-walks through,
+/// and a smaller open hall at the deepest point. No walls: everything under a roof is seen
+/// through, and walked under (the roofs' boxes have `over`). Inside the footprint only.
 function marketHall(M, K, r, hAt, blob, lite) {
-  const u = r.u, v = [-u[1], r.u[0]], a = r.a - 0.3, b = r.b - 0.3, seed = hash(r.c[0] + r.c[1] * 3.1);
-  const P = (s, t, z) => [r.c[0] + u[0] * s + v[0] * t, r.c[1] + u[1] * s + v[1] * t, z];
-  let g = 1e9; for (const [s, t] of [[-a, -b], [a, -b], [a, b], [-a, b]]) g = Math.min(g, hAt(...P(s, t, 0).slice(0, 2)));
-  const fl = g + 3.3, ev = fl + 3.0, stone = [0.86, 0.84, 0.8, 0.6], oak = [0.5, 0.42, 0.34, 0.7], pl = [0.84, 0.8, 0.7, 0.4];
-  for (const m of Object.values(M)) m.cb = g;
-  // piers: round the edge every ~3.2 m, and a middle row when wide
-  const ns = Math.max(2, Math.round(2 * a / 3.2)), nt = Math.max(1, Math.round(2 * b / 3.2));
-  for (let i = 0; i <= ns; i++) for (let j = 0; j <= nt; j++) {
-    const edge = i === 0 || i === ns || j === 0 || j === nt; if (!edge && (j !== nt >> 1 || nt < 3)) continue;
-    const s = -a + 0.35 + (2 * a - 0.7) * i / ns, t = -b + 0.35 + (2 * b - 0.7) * j / nt, [x, y] = P(s, t, 0);
-    M.stone.box(x, y, g + 0.15, 0.42, 0.42, 0.3, u, v, 3.5, stone);
-    if (edge) K.boxes.push({ c: [x, y], u, a: 0.36, b: 0.36, eave: fl, ridge: fl, alb: 0.35 });
-    M.stone.box(x, y, (g + fl) / 2, 0.3, 0.3, (fl - g) / 2, u, v, 3.5, stone);
-    M.oak.box(x, y, fl - 0.15, 0.36, 0.36, 0.12, u, v, 1.2, oak);
+  const ring = r.ring, u = r.u, v = [-u[1], u[0]], seed = hash(r.c[0] + r.c[1] * 3.1);
+  const P = (s, t) => [r.c[0] + u[0] * s + v[0] * t, r.c[1] + u[1] * s + v[1] * t];
+  // a rectangle (centre in s, t; half sizes) wholly inside the footprint, m metres in from its edge
+  const fits = (s, t, ha, hb, m) => { for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]]) if (edgeIn(ring, ...P(s + i * ha, t + j * hb)) < m) return false; return true; };
+  const A = Math.abs(ringArea(ring));
+  if (A < 260 || r.b < 5.5) {
+    // a market house: the footprint's rectangle, drawn in until it sits inside the outline
+    let ha = r.a - 0.5, hb = r.b - 0.5;
+    for (let it = 0; it < 12 && !fits(0, 0, ha + 0.6, hb + 0.6, -0.05); it++) { ha *= 0.93; hb *= 0.93; }
+    marketHouse(M, K, r.c, u, ha, hb, hAt, seed, lite, blob);
+    return;
   }
-  // the floor beams and the upper storey, jettied a little all round
-  M.oak.box(...P(0, 0, 0).slice(0, 2), fl + 0.12, a + 0.25, b + 0.25, 0.14, u, v, 1.2, oak);
-  const j = 0.3;
-  for (const sd of [1, -1]) {
-    M.plaster.quad(P(-a - j, sd * (b + j), fl + 0.25), P(a + j, sd * (b + j), fl + 0.25), P(a + j, sd * (b + j), ev), P(-a - j, sd * (b + j), ev), [v[0] * sd, v[1] * sd, 0], [[0, 0], [2 * a / 2.5, 0], [2 * a / 2.5, 1.1], [0, 1.1]], pl);
-    M.plaster.quad(P(sd * (a + j), -b - j, fl + 0.25), P(sd * (a + j), b + j, fl + 0.25), P(sd * (a + j), b + j, ev), P(sd * (a + j), -b - j, ev), [u[0] * sd, u[1] * sd, 0], [[0, 0], [2 * b / 2.5, 0], [2 * b / 2.5, 1.1], [0, 1.1]], pl);
-    // studs and windows on the long sides
-    for (let s = -a; s <= a + 0.01; s += 1.1) M.oak.box(...P(s, sd * (b + j + 0.03), 0).slice(0, 2), (fl + ev) / 2 + 0.12, 0.08, 0.04, (ev - fl) / 2 - 0.1, u, v, 1.2, oak);
-    for (let s = -a + 1.6; s < a - 1; s += 3.3) M.glass.quad(P(s - 0.5, sd * (b + j + 0.05), fl + 1.2), P(s + 0.5, sd * (b + j + 0.05), fl + 1.2), P(s + 0.5, sd * (b + j + 0.05), fl + 2.3), P(s - 0.5, sd * (b + j + 0.05), fl + 2.3), [v[0] * sd, v[1] * sd, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], [1, 1, 1, 1]);
-    M.oak.box(...P(0, sd * (b + j + 0.04), 0).slice(0, 2), fl + 0.3, a + j, 0.06, 0.1, u, v, 1.2, oak);
-    M.oak.box(...P(sd * (a + j + 0.04), 0, 0).slice(0, 2), fl + 0.3, 0.06, b + j, 0.1, u, v, 1.2, oak);
-  }
-  // hipped clay roof
-  const o = 0.5, rise = Math.min(b + j, a + j) * 0.9, ra = Math.max(0.2, a - b), z0 = ev - 0.1, zt = ev + rise;
-  M.clay.cb = ev;
-  const c00 = P(-a - j - o, -b - j - o, z0), c10 = P(a + j + o, -b - j - o, z0), c11 = P(a + j + o, b + j + o, z0), c01 = P(-a - j - o, b + j + o, z0), t0 = P(-ra, 0, zt), t1 = P(ra, 0, zt);
-  const L = (a + b) / 2;
-  M.clay.oquad(c00, c10, t1, t0, [-v[0] * 0.6, -v[1] * 0.6, 0.8], [[0, 0], [2 * a / 2, 0], [2 * a / 2, L / 2], [0, L / 2]], [0.82, 0.62, 0.5, 0.5]);
-  M.clay.oquad(c11, c01, t0, t1, [v[0] * 0.6, v[1] * 0.6, 0.8], [[0, 0], [2 * a / 2, 0], [2 * a / 2, L / 2], [0, L / 2]], [0.82, 0.62, 0.5, 0.5]);
-  M.clay.tri(c10, c11, t1, [u[0] * 0.6, u[1] * 0.6, 0.8], [[0, 0], [b, 0], [b / 2, L / 2]], [0.82, 0.62, 0.5, 0.5]);
-  M.clay.tri(c01, c00, t0, [-u[0] * 0.6, -u[1] * 0.6, 0.8], [[0, 0], [b, 0], [b / 2, L / 2]], [0.82, 0.62, 0.5, 0.5]);
-  M.clay.box(...P(0, 0, 0).slice(0, 2), zt + 0.05, ra + 0.05, 0.14, 0.07, u, v, 0.5, [0.7, 0.5, 0.4, 0.6]);
-  // stalls under the arcade: trestle boards with crates and baskets of produce, awnings at the edge
-  const hues = [[0.62, 0.22, 0.12], [0.75, 0.55, 0.16], [0.36, 0.48, 0.2], [0.5, 0.3, 0.45], [0.82, 0.74, 0.5]];
+  // ---- the paved square: the footprint's own outline, flagged, a kerb round it ----
+  paving(M, ring, hAt, lite ? 4 : 1.6);
+  if (!lite) kerb(M, K, ring, hAt);
+  // ---- the hall: at the deepest point, a third of the square's size at most ----
+  const dp = deepest(ring), toST = (x, y) => [(x - r.c[0]) * u[0] + (y - r.c[1]) * u[1], (x - r.c[0]) * v[0] + (y - r.c[1]) * v[1]];
+  const [hs, htt] = toST(...dp.c);
+  let ha = Math.min(9, r.a * 0.32), hb = Math.min(5.2, r.b * 0.36);
+  for (let it = 0; it < 16 && !fits(hs, htt, ha + 1.2, hb + 1.2, 0.4); it++) { ha *= 0.92; hb *= 0.92; }
+  const hallOn = ha > 2.5 && hb > 2;
+  if (hallOn) marketHouse(M, K, P(hs, htt), u, ha, hb, hAt, seed + 0.31, lite, blob, true);
+  // ---- stall bays in rows: back to back pairs with an aisle between, cross-walks every few bays ----
+  const W = 2.7, GAP = 0.5, D = 1.9, AISLE = 3.6, PERIOD = 2 * D + AISLE;
+  const nearHall = (s, t) => hallOn && Math.abs(s - hs) < ha + W / 2 + 2.4 && Math.abs(t - htt) < hb + D / 2 + 2.4;
   let k = 0;
-  if (!lite) for (const sd of [1, -1]) for (let s = -a + 1.6; s < a - 1.2; s += 3.2) {
-    k++;
-    const t = sd * (b - 1.3), [x, y] = P(s, t, 0), z = hAt(x, y);
-    M.oak.box(x, y, z + 0.82, 1.1, 0.42, 0.035, u, v, 1.2, [0.66, 0.58, 0.48, 0.6]);
-    for (const e of [-1, 1]) for (const f of [-1, 1]) { const [lx, ly] = P(s + e * 0.95, t + f * 0.32, 0); M.oak.box(lx, ly, z + 0.4, 0.035, 0.035, 0.4, u, v, 1.2, oak); }
-    for (let i = 0; i < 3; i++) {
-      const h = hues[Math.floor(hash(seed + k * 3 + i) * hues.length)], [cx, cy] = P(s - 0.7 + i * 0.7, t, 0);
-      M.oak.box(cx, cy, z + 0.97, 0.27, 0.2, 0.12, u, v, 0.6, [0.55, 0.45, 0.34, 0.7]);
-      M.thatch.box(cx, cy, z + 1.1, 0.23, 0.16, 0.035, u, v, 0.4, [h[0] * 1.2, h[1] * 1.2, h[2] * 1.2, 0.3]);
+  for (let t0 = -r.b + 1.8 + AISLE * 0.25; t0 + 2 * D < r.b - 0.6; t0 += PERIOD) {
+    for (const [tc, face] of [[t0 + D / 2, -1], [t0 + D * 1.5, 1]]) {
+      let col = 0;
+      for (let s = -r.a + 1.6 + W / 2; s + W / 2 < r.a - 1.0; s += W + GAP, col++) {
+        if (col % 5 === 3) continue;                                  // a cross-walk through the rows
+        if (nearHall(s, tc) || !fits(s, tc, W / 2 + 0.3, D / 2 + 0.4, 1.0)) continue;
+        stall(M, K, P(s, tc), u, [v[0] * face, v[1] * face], W, D, hAt, seed * 31 + k++, lite);
+      }
     }
-    const [c1x, c1y] = P(s + 0.6, t + sd * 0.8, 0); M.oak.box(c1x, c1y, z + 0.2, 0.25, 0.25, 0.2, u, v, 0.6, [0.55, 0.45, 0.34, 0.7]);
   }
-  if (blob) blob(r.c[0], r.c[1], a + 0.5, b + 0.5, Math.atan2(u[1], u[0]), 0.35);
-  K.boxes.push({ c: r.c, u, a: a + j, b: b + j, over: fl, eave: ev, ridge: zt, alb: 0.4 });
-  void seed;
+  void blob;
+}
+
+/// The flags of a market square: the outline cut into triangles, each split small enough to lie
+/// on the ground's slope, a few centimetres above it. Pale worn limestone, every flag its own shade.
+function paving(M, ring, hAt, step) {
+  const pts = ring.slice(0, -1), tris = earcut(pts), S = M.stone, cb0 = S.cb;
+  for (const [i0, i1, i2] of tris) {
+    const a = pts[i0], b = pts[i1], c = pts[i2];
+    const n = Math.max(1, Math.ceil(Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(c[0] - b[0], c[1] - b[1]), Math.hypot(a[0] - c[0], a[1] - c[1])) / step));
+    const at = (i, j) => { const x = a[0] + (b[0] - a[0]) * i / n + (c[0] - a[0]) * j / n, y = a[1] + (b[1] - a[1]) * i / n + (c[1] - a[1]) * j / n; return [x, y, hAt(x, y) + 0.05]; };
+    for (let j = 0; j < n; j++) for (let i = 0; i + j < n; i++) {
+      const p0 = at(i, j), p1 = at(i + 1, j), p2 = at(i, j + 1);
+      S.cb = p0[2] - 3;   // (no damp rising: this is the floor)
+      const uv = (p) => [p[0] / 1.7, p[1] / 1.7], sh = 0.92 + 0.16 * hash(p0[0] * 0.7 + p0[1] * 1.3);
+      S.tri(p0, p1, p2, [0, 0, 1], [uv(p0), uv(p1), uv(p2)], [sh * 1.08, sh * 1.04, sh * 0.96, 0.25]);
+      if (i + j < n - 1) { const p3 = at(i + 1, j + 1); S.tri(p1, p3, p2, [0, 0, 1], [uv(p1), uv(p3), uv(p2)], [sh * 1.08, sh * 1.04, sh * 0.96, 0.25]); }
+    }
+  }
+  S.cb = cb0;
+}
+/// A low kerb of long stones round the square's edge.
+function kerb(M, K, ring, hAt) {
+  for (let i = 0; i < ring.length - 1; i++) {
+    const a = ring[i], b = ring[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 0.5) continue;
+    const e = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], n = [-e[1], e[0]], m = Math.max(1, Math.round(L / 1.1));
+    for (let j = 0; j < m; j++) {
+      const f = (j + 0.5) / m, x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f, g = hAt(x, y);
+      M.stone.cb = g - 0.2;
+      M.stone.box(x, y, g + 0.05, L / m / 2 - 0.03, 0.16, 0.1, e, n, 1.2, [0.82 + 0.1 * hash(x + y), 0.8, 0.76, 0.5]);
+    }
+  }
+}
+/// Ear-clipping of a simple polygon (no holes): index triples.
+function earcut(p) {
+  const n = p.length, idx = [...Array(n).keys()], out = [];
+  let area = 0; for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
+  if (area < 0) idx.reverse();
+  const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const inTri = (q, a, b, c) => cross(a, b, q) >= 0 && cross(b, c, q) >= 0 && cross(c, a, q) >= 0;
+  let guard = 0;
+  while (idx.length > 3 && guard++ < 5000) {
+    let cut = false;
+    for (let i = 0; i < idx.length; i++) {
+      const ia = idx[(i - 1 + idx.length) % idx.length], ib = idx[i], ic = idx[(i + 1) % idx.length];
+      if (cross(p[ia], p[ib], p[ic]) <= 1e-9) continue;
+      if (idx.some((j) => j !== ia && j !== ib && j !== ic && inTri(p[j], p[ia], p[ib], p[ic]))) continue;
+      out.push([ia, ib, ic]); idx.splice(i, 1); cut = true; break;
+    }
+    if (!cut) break;
+  }
+  if (idx.length === 3) out.push([idx[0], idx[1], idx[2]]);
+  return out;
+}
+
+const CLOTH = [[0.78, 0.26, 0.16], [0.86, 0.66, 0.24], [0.28, 0.4, 0.58], [0.36, 0.5, 0.26], [0.92, 0.86, 0.7], [0.55, 0.3, 0.42]];
+const PRODUCE = [[0.66, 0.16, 0.1], [0.8, 0.58, 0.14], [0.34, 0.5, 0.18], [0.5, 0.62, 0.26], [0.86, 0.78, 0.56], [0.48, 0.22, 0.34], [0.72, 0.4, 0.16]];
+
+/// Goods on a board: crates and flat baskets heaped with produce, a sack, a cloth bolt.
+function goods(M, x, y, z, u, v, len, k) {
+  const n = Math.max(2, Math.round(len / 0.6));
+  for (let i = 0; i < n; i++) {
+    const s = -len / 2 + (i + 0.5) * len / n, cx = x + u[0] * s, cy = y + u[1] * s, h = PRODUCE[Math.floor(hash(k + i * 1.7) * PRODUCE.length)], kind = hash(k * 2.3 + i);
+    if (kind < 0.55) {   // a crate heaped with produce
+      M.oak.box(cx, cy, z + 0.08, len / n / 2 - 0.04, 0.2, 0.08, u, v, 0.6, [0.6, 0.5, 0.38, 0.7]);
+      M.thatch.box(cx, cy, z + 0.17, len / n / 2 - 0.07, 0.17, 0.04, u, v, 0.3, [h[0] * 1.9, h[1] * 1.9, h[2] * 1.9, 0.2]);
+    } else if (kind < 0.85) {   // a flat basket
+      M.thatch.box(cx, cy, z + 0.05, len / n / 2 - 0.06, 0.18, 0.05, u, v, 0.4, [1.1, 0.95, 0.7, 0.4]);
+      M.thatch.box(cx, cy, z + 0.11, len / n / 2 - 0.1, 0.14, 0.03, u, v, 0.3, [h[0] * 1.9, h[1] * 1.9, h[2] * 1.9, 0.2]);
+    } else {   // a bolt of cloth
+      const c = CLOTH[Math.floor(hash(k + i) * CLOTH.length)];
+      M.plaster.box(cx, cy, z + 0.07, len / n / 2 - 0.08, 0.12, 0.07, u, v, 0.5, [c[0] * 1.5, c[1] * 1.5, c[2] * 1.5, 0.2]);
+    }
+  }
+}
+
+/// One stall bay: four posts, a trestle board of goods at the front (facing f), a striped cloth
+/// awning sloping down toward the front or a little boarded roof, crates and a barrel beside it.
+function stall(M, K, c, u, f, W, D, hAt, k, lite) {
+  const g = hAt(...c), oak = [0.56, 0.46, 0.36, 0.7], hw = W / 2, hd = D / 2;
+  const P = (s, t) => [c[0] + u[0] * s + f[0] * t, c[1] + u[1] * s + f[1] * t];
+  for (const m of Object.values(M)) m.cb = g;
+  const back = 2.55 + 0.15 * hash(k), front = 2.15;
+  for (const [s, t, h] of [[-hw, -hd, back], [hw, -hd, back], [-hw, hd, front], [hw, hd, front]]) { const [x, y] = P(s, t); M.oak.box(x, y, g + h / 2, 0.055, 0.055, h / 2, u, f, 1.2, oak); }
+  const cloth = hash(k * 1.9) < 0.68;
+  const zb = g + back + 0.04, zf = g + front + 0.04, o = 0.35;   // the awning reaches o past the front posts
+  const A = (s, t) => [...P(s, t), zb + (zf - zb) * (t + hd) / (D)];
+  if (cloth) {
+    const c1 = CLOTH[Math.floor(hash(k * 3.1) * CLOTH.length)], c2 = CLOTH[4], n = 5, w = W + 0.2;
+    for (let i = 0; i < n; i++) {
+      const s0 = -w / 2 + w * i / n, s1 = s0 + w / n, cc = i % 2 ? c2 : c1, col = [cc[0] * 1.85, cc[1] * 1.85, cc[2] * 1.85, 0.25];
+      const p = [A(s0, -hd - 0.1), A(s1, -hd - 0.1), A(s1, hd + o), A(s0, hd + o)], up = [f[0] * 0.25, f[1] * 0.25, 0.97];
+      M.plaster.oquad(...p, up, [[0, 0], [0.4, 0], [0.4, 1], [0, 1]], col);
+      M.plaster.oquad(...p, [-up[0], -up[1], -up[2]], [[0, 0], [0.4, 0], [0.4, 1], [0, 1]], [col[0] * 0.8, col[1] * 0.8, col[2] * 0.8, 0.25]);
+    }
+    // the scalloped valance hanging at the front edge
+    if (!lite) { const [x, y] = P(0, hd + o); M.plaster.box(x, y, zf - 0.02 - 0.12 + (zb - zf) * (-o / D), w / 2, 0.01, 0.12, u, f, 0.5, [c1[0] * 1.4, c1[1] * 1.4, c1[2] * 1.4, 0.25]); }
+  } else {
+    // boards on two rafters, a shingled look from above, plain boards from below
+    const p = [A(-hw - 0.2, -hd - 0.15), A(hw + 0.2, -hd - 0.15), A(hw + 0.2, hd + o), A(-hw - 0.2, hd + o)], up = [f[0] * 0.25, f[1] * 0.25, 0.97];
+    M.clay.cb = zf;
+    M.clay.oquad(...p, up, [[0, 0], [W / 2, 0], [W / 2, (D + o) / 2], [0, (D + o) / 2]], [0.7, 0.55, 0.46, 0.6]);
+    M.oak.oquad(...p, [-up[0], -up[1], -up[2]], [[0, 0], [W / 1.2, 0], [W / 1.2, D / 1.2], [0, D / 1.2]], [0.5, 0.42, 0.34, 0.8]);
+  }
+  // the counter at the front, goods on it, a crate and a barrel at the side
+  const [bx, by] = P(0, hd - 0.35);
+  M.oak.box(bx, by, g + 0.84, hw - 0.1, 0.36, 0.03, u, f, 1.2, [0.66, 0.58, 0.48, 0.6]);
+  M.oak.box(bx, by, g + 0.42, hw - 0.2, 0.3, 0.4, u, f, 1.2, [0.5, 0.42, 0.34, 0.8]);   // the trestle's boarded front
+  if (!lite) {
+    goods(M, bx, by, g + 0.87, u, f, W - 0.4, k);
+    const [sx, sy] = P(-hw + 0.45, -hd + 0.5); M.oak.box(sx, sy, g + 0.2, 0.25, 0.25, 0.2, u, f, 0.6, [0.55, 0.45, 0.34, 0.7]);
+    const [qx, qy] = P(hw - 0.45, -hd + 0.45);
+    M.oak.box(qx, qy, g + 0.38, 0.24, 0.24, 0.38, u, f, 0.5, [0.52, 0.42, 0.32, 0.8]);
+    M.oak.box(qx, qy, g + 0.2, 0.25, 0.25, 0.025, u, f, 0.5, [0.16, 0.15, 0.15, 1]); M.oak.box(qx, qy, g + 0.6, 0.25, 0.25, 0.025, u, f, 0.5, [0.16, 0.15, 0.15, 1]);
+  }
+  // collision: the counter stops a walker (low: the eye may pass over it); the awning is walked under
+  K.boxes.push({ c: [bx, by], u, a: hw - 0.1, b: 0.38, eave: g + 0.9, ridge: g + 0.9, alb: 0.3, low: true });
+  K.boxes.push({ c, u, a: hw + 0.1, b: hd + 0.2, over: zf - 0.1, eave: zf, ridge: zb, alb: 0.35, low: true });
+}
+
+/// An open market house: stone plinths and oak posts all round, braced to the wall plate, tie
+/// beams across, a hipped clay roof boarded underneath, trestles of goods under it. Seen through
+/// from every side. hall: the bigger one in a square, with a louvred lantern on the ridge.
+function marketHouse(M, K, c, u, ha, hb, hAt, seed, lite, blob, hall = false) {
+  const v = [-u[1], u[0]], P = (s, t) => [c[0] + u[0] * s + v[0] * t, c[1] + u[1] * s + v[1] * t];
+  let g = 1e9; for (const [s, t] of [[-ha, -hb], [ha, -hb], [ha, hb], [-ha, hb], [0, 0]]) g = Math.min(g, hAt(...P(s, t)));
+  const ev = g + (hall ? 4.3 : 3.5), stone = [0.86, 0.84, 0.8, 0.6], oak = [0.5, 0.42, 0.34, 0.7];
+  for (const m of Object.values(M)) m.cb = g;
+  const ns = Math.max(1, Math.round(2 * ha / 3.4)), nt = Math.max(1, Math.round(2 * hb / 3.4));
+  const posts = [];
+  for (let i = 0; i <= ns; i++) for (const j of [0, nt]) posts.push([-ha + 2 * ha * i / ns, -hb + 2 * hb * j / nt]);
+  for (let j = 1; j < nt; j++) for (const i of [0, ns]) posts.push([-ha + 2 * ha * i / ns, -hb + 2 * hb * j / nt]);
+  for (const [s, t] of posts) {
+    const [x, y] = P(s, t), gp = hAt(x, y);
+    M.stone.box(x, y, gp + 0.2, 0.3, 0.3, 0.3, u, v, 3.5, stone);
+    M.oak.box(x, y, (gp + 0.5 + ev) / 2, 0.15, 0.15, (ev - gp - 0.5) / 2, u, v, 1.2, oak);
+    if (!lite) {   // knee braces up to the plate, along the side and across
+      const sa = Math.sign(s) || 1, ta = Math.sign(t) || 1, edgeS = Math.abs(Math.abs(s) - ha) < 0.01, edgeT = Math.abs(Math.abs(t) - hb) < 0.01;
+      if (edgeT && Math.abs(s) < ha - 0.01) for (const d of [-1, 1]) M.oak.obox([x + u[0] * d * 0.45, y + u[1] * d * 0.45, ev - 0.55], [u[0] * d * 0.42, u[1] * d * 0.42, 0.42], [v[0] * 0.06, v[1] * 0.06, 0], [0, 0, 0.06], 1.2, oak);
+      if (edgeS) M.oak.obox([x - u[0] * sa * 0.45, y - u[1] * sa * 0.45, ev - 0.55], [-u[0] * sa * 0.42, -u[1] * sa * 0.42, 0.42], [v[0] * 0.06, v[1] * 0.06, 0], [0, 0, 0.06], 1.2, oak);
+      void ta;
+    }
+    K.boxes.push({ c: [x, y], u, a: 0.3, b: 0.3, eave: ev, ridge: ev, alb: 0.35, low: true });
+  }
+  // the wall plates and tie beams
+  for (const sd of [1, -1]) { M.oak.box(...P(0, sd * hb), ev + 0.1, ha + 0.2, 0.16, 0.12, u, v, 1.2, oak); M.oak.box(...P(sd * ha, 0), ev + 0.1, 0.16, hb + 0.2, 0.12, u, v, 1.2, oak); }
+  for (let i = 1; i < ns; i++) M.oak.box(...P(-ha + 2 * ha * i / ns, 0), ev + 0.12, 0.1, hb, 0.1, u, v, 1.2, oak);
+  // hipped clay roof, boards underneath
+  const o = 0.7, A = ha + o, B = hb + o, rise = Math.min(A, B) * (hall ? 0.95 : 0.85), ra = Math.max(0.2, A - B), z0 = ev + 0.2, zt = z0 + rise;
+  const c00 = [...P(-A, -B), z0], c10 = [...P(A, -B), z0], c11 = [...P(A, B), z0], c01 = [...P(-A, B), z0], t0 = [...P(-ra, 0), zt], t1 = [...P(ra, 0), zt];
+  const L = Math.hypot(B, rise), tile = [0.82, 0.62, 0.5, 0.5], board = [0.46, 0.38, 0.3, 0.8];
+  M.clay.cb = ev;
+  const face = (p, n, w, h) => { M.clay.oquad(...p, n, [[0, 0], [w / 2, 0], [w / 2, h / 2], [0, h / 2]], tile); M.oak.oquad(...p, [-n[0], -n[1], -n[2]], [[0, 0], [w / 1.2, 0], [w / 1.2, h / 1.2], [0, h / 1.2]], board); };
+  const fan = (p, n, w, h) => { M.clay.tri(...p, n, [[0, 0], [w / 2, 0], [w / 4, h / 2]], tile); M.oak.tri(p[0], p[2], p[1], [-n[0], -n[1], -n[2]], [[0, 0], [w / 2.4, h / 1.2], [w / 1.2, 0]], board); };
+  face([c00, c10, t1, t0], [-v[0] * 0.6, -v[1] * 0.6, 0.8], 2 * A, L);
+  face([c11, c01, t0, t1], [v[0] * 0.6, v[1] * 0.6, 0.8], 2 * A, L);
+  fan([c10, c11, t1], [u[0] * 0.6, u[1] * 0.6, 0.8], 2 * B, L);
+  fan([c01, c00, t0], [-u[0] * 0.6, -u[1] * 0.6, 0.8], 2 * B, L);
+  M.clay.box(...P(0, 0), zt + 0.05, ra + 0.05, 0.14, 0.07, u, v, 0.5, [0.7, 0.5, 0.4, 0.6]);
+  if (hall) {   // a louvred lantern on the ridge, lead-capped
+    const [x, y] = P(0, 0);
+    M.oak.box(x, y, zt + 0.6, 0.7, 0.7, 0.6, u, v, 1.2, oak);
+    if (!lite) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) M.shutter.box(x + (u[0] * a + v[0] * b) * 0.71, y + (u[1] * a + v[1] * b) * 0.71, zt + 0.65, a ? 0.02 : 0.42, b ? 0.02 : 0.42, 0.35, u, v, 0.5, [0.3, 0.27, 0.24, 1]);
+    M.slate.box(x, y, zt + 1.3, 0.85, 0.85, 0.12, u, v, 0.6, [0.42, 0.44, 0.46, 0.5]);
+  }
+  // trestles of goods under it: one row down each long side, facing out, and one down the middle when wide
+  if (!lite) {
+    const rows = [[-(hb - 0.9), -1], [hb - 0.9, 1]]; if (hb > 3.2) rows.push([0, 1]);
+    let k = 0;
+    for (const [t, sd] of rows) for (let s = -ha + 1.5; s < ha - 1.1; s += 2.9) {
+      const [x, y] = P(s, t), z = hAt(x, y), f = [v[0] * sd, v[1] * sd];
+      M.oak.box(x, y, z + 0.82, 1.15, 0.42, 0.035, u, f, 1.2, [0.66, 0.58, 0.48, 0.6]);
+      for (const e of [-1, 1]) for (const q of [-1, 1]) { const lx = x + u[0] * e * 1.0 + f[0] * q * 0.32, ly = y + u[1] * e * 1.0 + f[1] * q * 0.32; M.oak.box(lx, ly, z + 0.4, 0.035, 0.035, 0.4, u, f, 1.2, oak); }
+      goods(M, x, y, z + 0.85, u, f, 2.1, seed * 17 + k++);
+      K.boxes.push({ c: [x, y], u, a: 1.15, b: 0.42, eave: z + 0.9, ridge: z + 0.9, alb: 0.3, low: true });
+    }
+  }
+  if (blob) blob(c[0], c[1], ha + 0.6, hb + 0.6, Math.atan2(u[1], u[0]), 0.3);
+  K.boxes.push({ c, u, a: A, b: B, over: ev, eave: ev, ridge: zt, alb: 0.4 });
 }

@@ -638,7 +638,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     }
   }
   /// a fence along plan points A->B: pales (dense) or posts and two rails
-  function fence(A, B, style, k0) {
+  function fence(A, B, style, k0, front = false) {
     const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy); if (L < 0.5) return;
     const ex = [dx / L, dy / L], ey = [-ex[1], ex[0]];
     const step = style === "pale" ? 0.21 : 1.9, n = Math.max(1, Math.round(L / step));
@@ -651,7 +651,7 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     };
     for (let i = 0; i <= n; i++) {
       const x = (L * i) / n, P = [A[0] + ex[0] * x + ey[0] * (hash(k0 + i) - 0.5) * 0.04, A[1] + ex[1] * x + ey[1] * (hash(k0 + i) - 0.5) * 0.04];
-      if (!free(P[0], P[1], 0.25) || inFront(P[0], P[1])) { flush(x - step * 0.5); run = null; continue; }
+      if (!free(P[0], P[1], 0.25) || (!front && inFront(P[0], P[1]))) { flush(x - step * 0.5); run = null; continue; }
       if (run === null) run = x;
       const z = hAt(...P), h = style === "pale" ? 1.05 + (hash(k0 + i * 1.3) - 0.5) * 0.16 : 1.15;
       const w = style === "pale" ? 0.045 : 0.075;
@@ -672,9 +672,14 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       if (onHouse(x, y, 0.2)) { D = -(d - 0.5); break; }
     }
     if (D <= 0) D = Math.min(7, Math.abs(D) || 7);
-    // the trodden mud runs out about 9 m; beyond, a worn track crosses the verge to the road
-    return { c, n, e, hw, D, M: Math.min(D, 6.5 + hash(r.c[0] * 0.7 + r.c[1]) * 3), track: (hash(r.c[0] + r.c[1] * 0.3) - 0.5) * hw };
+    // P: the paved strip along the front (cobbles or flags, a kerb and a gutter at its edge), the
+    // rest out to the travelled way a grass verge crossed by the paths from the doors (ground.js)
+    const P = D < 1.7 ? D : Math.min(D - 0.9, 1.0 + hash(r.c[0] * 1.3 + r.c[1] * 0.7) * 1.3);
+    return { c, n, e, hw, D, P, M: Math.min(D, 6.5 + hash(r.c[0] * 0.7 + r.c[1]) * 3), track: (hash(r.c[0] + r.c[1] * 0.3) - 0.5) * hw };
   });
+  /// on a frontage's paving or a path from its doors across the verge (no plants there); the verge
+  /// beyond the paving grows grass like any (fronts get their doors' places below)
+  const paved = (x, y) => fronts.some((f) => { const dx = x - f.c[0], dy = y - f.c[1], t = dx * f.n[0] + dy * f.n[1], a = dx * f.e[0] + dy * f.e[1]; if (t < -0.6 || t > f.D + 0.6 || Math.abs(a) > f.hw + 0.6) return false; return t < f.P + 0.5 || (f.doorA || []).some((d) => Math.abs(a - d) < 0.9) || Math.abs(a - f.track) < 1.2; });
   const inFront = (x, y) => fronts.some((f) => { const dx = x - f.c[0], dy = y - f.c[1], t = dx * f.n[0] + dy * f.n[1], a = dx * f.e[0] + dy * f.e[1]; return t > -0.6 && ((t < f.M + 0.8 && Math.abs(a) < f.hw + 0.8) || (t < f.D + 1 && Math.abs(a - f.track) < 1.6)); });
   for (const { r, hi, frontSide, H, u, v } of yardsTodo) {
     route(...rects[hi].c);
@@ -924,17 +929,21 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     const F = (a, t) => [c[0] + n[0] * t + e[0] * a, c[1] + n[1] * t + e[1] * a];
     const myDoors = doors.filter((d) => Math.abs((d.x - c[0]) * n[0] + (d.y - c[1]) * n[1]) < 0.8 && Math.abs((d.x - c[0]) * e[0] + (d.y - c[1]) * e[1]) < hw + 0.3);
     const doorA = myDoors.map((d) => (d.x - c[0]) * e[0] + (d.y - c[1]) * e[1]);
-    for (const a of doorA) take(...F(a, 1.2), 1.0);
+    fronts[fi].doorA = doorA;
+    for (const a of doorA) for (let t = 1.2; t < fronts[fi].D + 0.5; t += 1.2) take(...F(a, t), 1.0);   // the way from each door to the street kept clear
     const awayFromDoors = (a) => doorA.every((b) => Math.abs(a - b) > 1.1);
-    // plank walks from the doors out over the mud
+    const PV = fronts[fi].P, DD = fronts[fi].D;
+    // a worn stone step at each door, on the paving
+    doorA.forEach((a, j) => { const S = F(a, 0.22), z = hAt(...S); M.stone.box(S[0], S[1], z + 0.06, 0.62, 0.24, 0.09, e, n, 1.2, stoneC(hi * 3 + j).map((q, i) => (i < 3 ? q * 1.05 : 0.6))); });
+    // plank walks from the paving at the doors out over the verge, where it is wide and soft
     doorA.forEach((a, j) => {
-      if (H(80 + j) > 0.75) return;
-      const len = Math.min(D - 0.5, 2.5 + H(81 + j) * 3);
+      if (H(80 + j) > 0.5 || DD - PV < 2.6) return;
+      const len = Math.min(DD - 0.4, PV + 1.0 + H(81 + j) * 2.5);
       // three boards side by side, each made of lengths of about a metre and a half butted end to
       // end, every length laid on the mud where it lies (no board standing off the ground), grey
       // with weather, on battens bedded in the mud
       for (let b = -1; b <= 1; b++) {
-        const t0 = 0.35 + hash(hi + b) * 0.15, t1 = len - hash(hi * 3 + b) * 0.4, ab = a + b * 0.25 + (hash(hi + b * 7) - 0.5) * 0.03;
+        const t0 = PV + 0.45 + hash(hi + b) * 0.15, t1 = len - hash(hi * 3 + b) * 0.4, ab = a + b * 0.25 + (hash(hi + b * 7) - 0.5) * 0.03;
         const nseg = Math.max(1, Math.round((t1 - t0) / 1.5));
         for (let sg = 0; sg < nseg; sg++) {
           const sa = t0 + (t1 - t0) * sg / nseg + (sg ? 0.01 : 0), sb = t0 + (t1 - t0) * (sg + 1) / nseg, A = F(ab, sa), B = F(ab, sb);
@@ -942,9 +951,29 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
           M.oak.obox([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (za + zb) / 2], [e[0] * 0.12, e[1] * 0.12, 0], [(B[0] - A[0]) / 2, (B[1] - A[1]) / 2, (zb - za) / 2], [0, 0, 0.022], 1.2, [1.05 * g, 0.97 * g, 0.85 * g, 0.9]);
         }
       }
-      for (let t = 0.8; t < len - 0.3; t += 1.4) { const P = F(a, t); M.oak.box(P[0], P[1], hAt(...P) - 0.01, 0.45, 0.05, 0.03, e, n, 1.2, oakC(hi + t)); }
-      blob(...F(a, len / 2), len / 2 + 0.2, 0.55, Math.atan2(n[1], n[0]), 0.5);
+      for (let t = PV + 0.9; t < len - 0.3; t += 1.4) { const P = F(a, t); M.oak.box(P[0], P[1], hAt(...P) - 0.01, 0.45, 0.05, 0.03, e, n, 1.2, oakC(hi + t)); }
+      blob(...F(a, (len + PV) / 2), (len - PV) / 2 + 0.2, 0.55, Math.atan2(n[1], n[0]), 0.5);
     });
+    // a front garden: where the verge is deep and the front long, a low dry-stone wall or a paling
+    // at the verge's road edge, gaps at the paths from the doors, so the street between reads narrow
+    if (DD - PV > 3.2 && hw > 2.2 && H(120) < 0.45) {
+      const t = DD - 0.55, stone = H(121) < 0.5, gaps = [...doorA, fronts[fi].track];
+      let run = null;
+      const flushW = (a0, a1) => {
+        if (a1 - a0 < 0.6) return;
+        if (stone) for (let a = a0; a < a1 - 0.05; a += 0.5) {   // rough coursed stones, a cope of flat ones
+          const Q = F(Math.min(a + 0.25, a1 - 0.2), t), z = hAt(...Q), k = hi * 7 + a * 13, c = stoneC(k);
+          M.stone.box(Q[0], Q[1], z + 0.22, Math.min(0.26, (a1 - a) / 2), 0.26, 0.26, e, n, 1.1, [c[0] * 0.95, c[1] * 0.93, c[2] * 0.9, 0.8]);
+          M.stone.box(Q[0], Q[1], z + 0.53, Math.min(0.27, (a1 - a) / 2) - 0.02, 0.2, 0.06, e, n, 1.0, [c[0] * 1.05, c[1] * 1.03, c[2], 0.6]);
+        } else fence(F(a0, t), F(a1, t), "pale", hi * 43, true);
+      };
+      for (let a = -hw + 0.3; a <= hw - 0.3 + 1e-6; a += 0.25) {
+        const open = gaps.some((g) => Math.abs(a - g) < 0.8) || !free(...F(a, t), 0.2);
+        if (open) { if (run !== null) flushW(run, a - 0.1); run = null; } else if (run === null) run = a;
+      }
+      if (run !== null) flushW(run, hw - 0.3);
+      take(...F(0, t), 0.3);
+    }
     // against the wall
     const wallSlots = [-hw + 0.9, -hw * 0.35, hw * 0.35, hw - 0.9].filter(awayFromDoors);
     wallSlots.forEach((a, j) => {
@@ -955,6 +984,11 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
       else if (h < 0.55) { woodpile(F(a, 0.5), e, n, hi * 13 + j, 1.0 + H(92 + j)); take(...F(a, 0.5), 0.9); }
       else if (h < 0.75) { prop(H(93 + j) < 0.5 ? "barrel" : "crate", ...F(a, 0.55), H(94 + j) * 6); prop(H(95 + j) < 0.5 ? "bucket" : "basket", ...F(a + 0.65, 0.5), H(96 + j) * 6, 0.9); }
       else if (h < 0.85) { sack(F(a, 0.4), e, n, hAt(...F(a, 0.4)), hi + j); sack(F(a + 0.45, 0.45), e, n, hAt(...F(a + 0.45, 0.45)), hi + j + 3); take(...F(a, 0.4), 0.6); }
+      else if (h < 0.95 && PV > 0.9) {   // a cellar hatch: two boarded flaps sloping from the wall, a stone frame
+        const Q = F(a, 0.5), z = hAt(...Q), sl = Math.atan2(0.3, 0.8), c = oakC(hi + j * 5);
+        for (const sd of [-1, 1]) M.oak.obox([Q[0] + e[0] * sd * 0.33, Q[1] + e[1] * sd * 0.33, z + 0.2], [e[0] * 0.32, e[1] * 0.32, 0], [n[0] * 0.4 * Math.cos(sl), n[1] * 0.4 * Math.cos(sl), -0.4 * Math.sin(sl)], [n[0] * 0.03 * Math.sin(sl), n[1] * 0.03 * Math.sin(sl), 0.03 * Math.cos(sl)], 1.2, c);
+        M.oak.box(Q[0], Q[1], z + 0.24, 0.66, 0.02, 0.02, e, n, 0.5, [0.16, 0.15, 0.15, 1]);
+        M.stone.box(Q[0], Q[1], z + 0.04, 0.74, 0.48, 0.05, e, n, 1.2, stoneC(hi + j)); take(...Q, 0.6); }
     });
     // out in the lane
     const mid = (t) => Math.min(D - 1.2, t);
@@ -1511,5 +1545,5 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   }
   const kinds = {}; for (const r of rects) { const k = r.use || r.castle || r.style; if (k && (!r.k || (r.use && !r.style))) kinds[k] = (kinds[k] || 0) + 1; }
   const structList = rects.map((r, i) => ((r.castle || r.style || r.use) && (!r.k || (r.use && !r.style))) ? { t: r.use || r.castle || r.style, u: i, c: r.c.map((v) => Math.round(v)), a: Math.round(r.a), b: Math.round(r.b) } : null).filter(Boolean);
-  return { group, update, structList, stats: () => ({ structures: kinds, houseTris: tris, liteTris, cellTris, cellsOn: cellList.filter((C) => C.on).length, cells: cellList.length, houseUnits: rects.length }), rects, occBoxes, doors, chimneys, glass: mats.glass, fronts, propSpots, inFront, mats, edge: edgeInfo };
+  return { group, update, structList, stats: () => ({ structures: kinds, houseTris: tris, liteTris, cellTris, cellsOn: cellList.filter((C) => C.on).length, cells: cellList.length, houseUnits: rects.length }), rects, occBoxes, doors, chimneys, glass: mats.glass, fronts, propSpots, inFront, paved, mats, edge: edgeInfo };
 }
