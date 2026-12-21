@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { BAKE, BAKE_GLSL } from "./bake.js";
 import { HEX_GLSL } from "./hex.js";
 import { rasterLane, raggedField } from "./lanes.js";
+import { characterMask } from "./streets.js";
 
 const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
@@ -35,7 +36,7 @@ function vnoise(x, y) {
 /// and lets the puddles spread; frost freezes them over.
 export const groundWeather = { uWet: { value: 0 }, uFrost: { value: 0 }, uSnowG: { value: 0 } };
 
-export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, flat, farLines = [], farR = 0, fronts = [], keep = null, core = 150 }) {
+export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, flat, farLines = [], farR = 0, fronts = [], keep = null, core = 150, lots = [], muds = [] }) {
   const group = new THREE.Group(); group.name = "ground";
   const [grass, path, mud] = await Promise.all([loadSet(base, "grass"), loadSet(base, "path"), loadSet(base, "wetmud")]);
 
@@ -105,8 +106,22 @@ export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, fl
     gr.addColorStop(0, "rgba(90,190,0,1)"); gr.addColorStop(1, "rgba(0,0,0,0)");
     gB.fillStyle = gr; gB.beginPath(); gB.arc(a, b, r, 0, 6.283); gB.fill();
   }
+  // ---- D: the streets' kinds and the lots (streets.js), two RGBA halves side by side ----
+  const dD = flat || !lanes ? new Uint8Array(2 * N * N * 4) : characterMask({ lanes: lanes.list, lots, N, R });
+  const tD = new THREE.DataTexture(dD, 2 * N, N, THREE.RGBAFormat);
+  tD.magFilter = THREE.LinearFilter; tD.minFilter = THREE.LinearFilter; tD.wrapS = tD.wrapT = THREE.ClampToEdgeWrapping; tD.colorSpace = THREE.NoColorSpace; tD.needsUpdate = true;
   {
     const im = gB.getImageData(0, 0, N, N);
+    // in a lot (pasture, green, yard) the ground is not the houses' worked mud: only by the gates
+    // and the troughs, where the beasts stand, is it trodden (muds: [x, y, r])
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = j * 2 * N + N + i; if (dD[4 * o + 1] > 100 || dD[4 * o + 2] > 160 || dD[4 * o + 3] > 100) im.data[4 * (j * N + i)] = 0; }
+    for (const [mx, my, mr] of muds) {
+      const ci = (mx + R) * px, cj = (R - my) * px, rr = (mr + 1.5) * px;
+      for (let j = Math.max(0, Math.floor(cj - rr)); j <= Math.min(N - 1, Math.ceil(cj + rr)); j++) for (let i = Math.max(0, Math.floor(ci - rr)); i <= Math.min(N - 1, Math.ceil(ci + rr)); i++) {
+        const x = i / px - R, y = R - j / px, q = 1 - Math.hypot(x - mx, y - my) / mr + (vnoise(x * 0.9, y * 0.9) - 0.5) * 0.8;
+        if (q > 0) im.data[4 * (j * N + i)] = Math.max(im.data[4 * (j * N + i)], Math.min(255, q * 2.2 * 255));
+      }
+    }
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x = i / px - R, y = R - j / px, o = 4 * (j * N + i);
       const n = vnoise(x / 9, y / 9) * 0.6 + vnoise(x / 3.1, y / 3.1) * 0.4;
@@ -170,7 +185,7 @@ export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, fl
 
   const mat = new THREE.MeshStandardMaterial({ map: path.c, normalMap: path.n, roughness: 1, metalness: 0 });
   const uni = {
-    tMaskA: { value: tA }, tMaskB: { value: tB }, tMaskC: { value: tC }, uR: { value: R },
+    tMaskA: { value: tA }, tMaskB: { value: tB }, tMaskC: { value: tC }, tMaskD: { value: tD }, uR: { value: R },
     tGrassC: { value: grass.c }, tGrassN: { value: grass.n }, tGrassA: { value: grass.a },
     tPathC: { value: path.c }, tPathN: { value: path.n }, tPathA: { value: path.a },
     tMudC: { value: mud.c }, tMudN: { value: mud.n }, tMudA: { value: mud.a }, ...groundWeather, ...BAKE,
@@ -184,7 +199,7 @@ export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, fl
       .replace("#include <common>", `#include <common>
         varying vec2 vW; uniform float uR, uWet, uFrost, uSnowG;
         ${BAKE_GLSL}
-        uniform sampler2D tMaskA, tMaskB, tMaskC, tGrassC, tGrassN, tGrassA, tPathC, tPathN, tPathA, tMudC, tMudN, tMudA;
+        uniform sampler2D tMaskA, tMaskB, tMaskC, tMaskD, tGrassC, tGrassN, tGrassA, tPathC, tPathN, tPathA, tMudC, tMudN, tMudA;
         vec2 rot(vec2 p, float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c) * p; }
         float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5); float b = fract(sin(dot(i + vec2(1, 0), vec2(127.1, 311.7))) * 43758.5);
@@ -209,7 +224,23 @@ export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, fl
             vec2 h = fract(sin(vec2(dot(i + g, vec2(127.1, 311.7)), dot(i + g, vec2(269.5, 183.3)))) * 43758.5453);
             vec2 r = g + 0.5 + (h - 0.5) * jit - f; float d = dot(r, r);
             if (d < d1) { d2 = d1; d1 = d; id = h.x; } else if (d < d2) d2 = d; }
-          return vec3(sqrt(d1), sqrt(d2), id); }`)
+          return vec3(sqrt(d1), sqrt(d2), id); }
+        // laid stone of cell size sz: the stone's colour, how much is joint (jt) and the stone's
+        // crown (bump, metres); far off the joints fade to their mean (aa)
+        vec3 stones(vec2 w, float sz, float jit, float flagK, out float jt, out float bump){
+          vec2 sp = w / sz; vec3 vc = vor(sp, jit);
+          float aa = smoothstep(0.2, 0.55, max(fwidth(sp.x), fwidth(sp.y))), edge = vc.y - vc.x;
+          // cobbles: rounded, wide earthy joints, each domed (dark at its foot, lit on its crown);
+          // flags: flat, tight joints
+          float body = smoothstep(mix(0.05, 0.0, flagK), mix(0.3, 0.07, flagK), edge);
+          jt = mix(1.0 - body, 0.3, aa);
+          float dome = mix(mix(0.6, 1.1, smoothstep(0.0, 0.42, edge)), 1.0, flagK);
+          bump = mix(0.035 * smoothstep(0.0, 0.45, edge), 0.01 * body, flagK) * (1.0 - aa);
+          float h2 = fract(vc.z * 17.3);
+          vec3 c = mix(vec3(0.28, 0.26, 0.23), vec3(0.47, 0.43, 0.37), vc.z);
+          c = mix(c, vec3(0.44, 0.34, 0.24), step(0.7, h2) * (1.0 - flagK) * 0.8);   // brown and ochre field stones among the grey
+          c = mix(c, vec3(0.22, 0.22, 0.23), step(h2, 0.15) * (1.0 - flagK) * 0.7);   // dark whinstone
+          return c * mix(dome, 0.92, aa) * (0.82 + 0.36 * n2(w * 5.0 + vc.z * 9.0)); }`)
       .replace("#include <map_fragment>", `
         vec2 muv = vec2(vW.x + uR, vW.y + uR) / (2.0 * uR);
         vec4 mA = texture2D(tMaskA, muv), mB = texture2D(tMaskB, muv);
@@ -253,9 +284,14 @@ export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, fl
         trodden *= 1.0 - yard;
         // the frontages (mask C) are paved, guttered and grassed, not churned (below)
         vec4 mC = texture2D(tMaskC, muv);
+        // the street's kind and the lots (streets.js): setts, flags, alley, track | gravel, pasture, green/meadow, yard
+        vec2 muvD = vec2(muv.x * 0.5, 1.0 - muv.y);
+        vec4 cD0 = texture2D(tMaskD, muvD), cD1 = texture2D(tMaskD, muvD + vec2(0.5, 0.0));
+        float pK = smoothstep(0.3, 0.7, cD1.g) * (1.0 - lane), yK = smoothstep(0.3, 0.7, cD1.a) * (1.0 - lane);
+        float grK = smoothstep(0.7, 0.9, cD1.b), mdK = smoothstep(0.15, 0.4, cD1.b) * (1.0 - grK);
         { float fzY = smoothstep(0.25, 0.7, mC.r) * smoothstep(-0.2, 0.4, mC.g * 4.0 - 2.0); yard *= 1.0 - 0.9 * fzY; trodden *= 1.0 - 0.6 * fzY; }
         // garden beds: dark dug soil in furrows, in patches behind the houses
-        float bedN = n2(vW / 7.0 + 13.0), bed = smoothstep(0.7, 0.74, bedN) * (1.0 - lane) * (1.0 - trodden) * step(mB.r, 0.25) * step(0.02, mB.r + mB.g * 0.3 + bedN - 0.7);
+        float bedN = n2(vW / 7.0 + 13.0), bed = smoothstep(0.7, 0.74, bedN) * (1.0 - lane) * (1.0 - trodden) * step(mB.r, 0.25) * step(0.02, mB.r + mB.g * 0.3 + bedN - 0.7) * (1.0 - max(max(pK, yK), cD1.b));
         float fa = n2(floor(vW / 14.0)) * 3.14159; vec2 fd = vec2(cos(fa), sin(fa));
         float fArg = dot(vW, fd) / 0.55, fW = fwidth(fArg);
         float furrow = mix(0.5 + 0.5 * sin(fArg * 6.2832), 0.5, smoothstep(0.18, 0.45, fW));   // rows fade to their mean before they would alias
@@ -339,7 +375,7 @@ export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, fl
         vg *= smoothstep(0.2, 0.5, n2(vW / 2.4 + 17.0) * 0.6 + n2(vW * 1.3) * 0.4 + 0.2);   // worn bare in patches
         float pathK = fz * smoothstep(0.3, 0.6, tr) * smoothstep(0.3, 0.7, mC.b);
         if (paveK > 0.001) {
-          bool flags = n2(floor(vW / 15.0) + 5.0) > 0.55;
+          bool flags = cD0.r > 0.6 || cD0.g > 0.4 || (cD0.b + cD0.a < 0.3 && n2(floor(vW / 15.0) + 5.0) > 0.55);
           vec2 sp = kerbK > 0.5 ? vW / 0.4 : flags ? vW / 0.52 : vW / 0.19;
           vec3 vc = vor(sp, flags || kerbK > 0.5 ? 0.55 : 0.8);
           float aa = smoothstep(0.2, 0.55, max(fwidth(sp.x), fwidth(sp.y)));   // far off, the joints fade to their mean
@@ -355,12 +391,129 @@ export async function buildGround({ base, R, hAt, lanes, walls, trees, phone, fl
         col = mix(col, col * vec3(0.4, 0.38, 0.34), gut * 0.85); hR -= 0.045 * gut; depth += 0.075 * gut;
         col = mix(col, grassC * (0.85 + 0.3 * n2(vW / 3.0 + 4.0)), vg); hR += 0.012 * vg;
         col = mix(col, dust * (0.9 + 0.2 * n2(vW * 2.0)), pathK * 0.7);
+        // ---- the street's own make (streets.js via mask D) and the lots; the plain worn earth
+        // above stays where neither speaks. Within a street the make varies again: stretches where
+        // the stones are gone to mud, patches relaid in other stone, a muddy dip, worn corners ----
+        float tK = 0.0, setK = 0.0, flK = 0.0, gvK = 0.0, alK = 0.0;
+        if (hw > 0.1) {
+          float pavC = road ? hwE + 0.15 : hw * 0.85;
+          float core = 1.0 - smoothstep(pavC - 0.12, pavC + 0.12, d + (n2(vW * 1.7) - 0.5) * 0.2 + (n2(vW / 3.0) - 0.5) * 0.3);
+          float lost = smoothstep(0.68, 0.8, n2(vW / 5.5 + 71.0) * 0.7 + n2(vW / 1.6) * 0.3);
+          float relaid = smoothstep(0.6, 0.68, n2(vW / 7.0 + 13.0));
+          float dip = smoothstep(0.72, 0.86, n2(vW / 9.0 + 140.0));   // a muddy dip
+          float full = smoothstep(0.6, 0.9, cD0.r), causey = smoothstep(0.2, 0.42, cD0.r) * (1.0 - full);
+          setK = core * (full * (1.0 - 0.9 * max(lost, dip * 0.7)) + causey * (1.0 - smoothstep(0.85, 1.15, d + (n2(vW * 2.1) - 0.5) * 0.3)) * (1.0 - 0.7 * max(lost, dip)));
+          flK = core * smoothstep(0.3, 0.7, cD0.g) * (1.0 - (road ? 0.7 : 0.25) * lost);
+          alK = (road ? lane : core) * smoothstep(0.3, 0.7, cD0.b);
+          tK = (road ? lane : core) * smoothstep(0.3, 0.7, cD0.a);
+          gvK = core * smoothstep(0.3, 0.7, cD1.r) * (1.0 - 0.6 * dip);
+          // cobbles: rounded field stones set in mud, a stone gutter (the kennel) down the crown
+          if (setK > 0.002) {
+            float jt, bm; vec3 st = stones(vW, 0.15, 0.9, 0.0, jt, bm) * vec3(1.12, 1.0, 0.84);
+            float far = smoothstep(0.15, 0.5, fwidth(vW.x / 0.15) + fwidth(vW.y / 0.15));
+            st = mix(st, st * vec3(1.12, 1.02, 0.86), relaid * 0.8);   // relaid in a warmer stone
+            st = mix(st, st * vec3(1.08, 1.06, 1.02), smoothstep(0.55, 0.85, 1.0 - d / max(pavC, 1.0)) * 0.35);   // worn smooth where wheels run
+            st = mix(st, st * vec3(0.72, 0.64, 0.54), smoothstep(0.45, 0.75, n2(vW / 2.4 + 19.0)) * 0.6);   // dung and mud ground in
+            vec3 jc = mix(vec3(0.14, 0.11, 0.08), dust * 0.6, 0.35);
+            vec3 sc = mix(st, jc, min(1.0, jt * 1.35));
+            sc = mix(sc, mix(dust * vec3(0.62, 0.55, 0.47), st, 0.45), far * 0.55);   // from afar: stone and the mud between, brown
+            sc = mix(sc, sc * vec3(0.58, 0.5, 0.42), smoothstep(0.45, 0.9, d / max(pavC, 1.0)) * 0.65);   // mud washed to the sides
+            float ken = full * (1.0 - smoothstep(0.2, 0.34, d + (n2(vW * 3.0) - 0.5) * 0.06));
+            float kjt, kbm; vec3 ks = stones(vW * vec2(1.0, 1.0), 0.32, 0.5, 1.0, kjt, kbm);
+            sc = mix(sc, mix(ks * 0.85, vec3(0.2, 0.17, 0.13), kjt), ken * 0.8 * (1.0 - far * 0.85));
+            col = mix(col, sc, setK);
+            hR = mix(hR, bm - 0.045 * ken, setK);
+            depth = mix(depth, 0.045 * ken * (1.0 - far) + 0.02 * jt, setK);
+          }
+          if (flK > 0.002) {
+            float jt, bm; vec3 st = stones(vW, road ? 0.85 : 0.62, 0.42, 1.0, jt, bm);
+            st = mix(st, gP.c * vec3(0.95, 0.88, 0.8), 0.3);
+            st = mix(st, st * vec3(0.8, 0.78, 0.72), smoothstep(0.62, 0.8, n2(vW * 0.9 + 33.0)) * 0.5);   // stained, a cracked one darker
+            vec3 jc = mix(vec3(0.16, 0.14, 0.1), grassC * 0.8, road ? 0.25 : 0.7);   // grass in a footpath's joints
+            col = mix(col, mix(st, jc, jt), flK);
+            hR = mix(hR, bm, flK); depth = mix(depth, 0.015 * jt + 0.05 * lost * (road ? 1.0 : 0.0), flK);
+          }
+          if (gvK > 0.002) {
+            vec2 sp = vW / 0.07; vec3 gv = vor(sp, 0.9); float ga = smoothstep(0.25, 0.6, max(fwidth(sp.x), fwidth(sp.y)));
+            vec3 gc = mix(vec3(0.33, 0.3, 0.25), dust * vec3(0.78, 0.72, 0.64), 0.55) * (0.8 + 0.32 * n2(vW / 1.7 + 4.0));
+            gc = mix(gc, gc * vec3(0.7, 0.62, 0.52), smoothstep(0.5, 0.8, n2(vW / 3.3 + 27.0)) * 0.6);   // damp and dirty in patches
+            gc *= mix(0.78 + 0.44 * gv.z, 1.0, ga) * mix(1.0 - 0.16 * (1.0 - smoothstep(0.0, 0.25, gv.y - gv.x)), 1.0, ga);
+            // grass taking the edges and a thin strip down the middle where hooves do not wear it
+            float gEdge = smoothstep(0.6, 1.0, d / max(pavC, 0.8) + (n2(vW * 1.3 + 9.0) - 0.5) * 0.5) + (road ? (1.0 - smoothstep(0.15, 0.35, d + (n2(vW * 2.0) - 0.5) * 0.2)) * smoothstep(0.5, 0.7, n2(vW / 6.0 + 50.0)) : 0.0);
+            gc = mix(gc, grassC * (0.85 + 0.3 * n2(vW * 2.3)), clamp(gEdge, 0.0, 1.0) * smoothstep(0.4, 0.65, n2(vW * 1.6 + 2.0) * 0.6 + 0.4));
+            float pot = road ? smoothstep(0.84, 0.93, n2(vW / 2.2 + 85.0) + (n2(vW * 1.9 + 3.0) - 0.5) * 0.22) : 0.0;   // potholes, holding water
+            col = mix(col, gc, gvK); hR = mix(hR, -0.05 * pot, gvK); depth = mix(depth, 0.084 * pot, gvK);
+          }
+          // a back lane: black wet mud wall to wall, a stone-lined drain down the middle, grass at the wall feet
+          if (alK > 0.002) {
+            vec3 ac = mix(gM.c, mudMean, 0.4) * vec3(0.95, 0.8, 0.62) * (0.7 + 0.35 * n2(vW / 1.4 + 3.0));
+            ac = mix(ac, ac * 0.65, smoothstep(0.45, 0.75, n2(vW / 3.0 + 22.0)));
+            float dr = 1.0 - smoothstep(0.1, 0.2, d + (n2(vW * 3.7) - 0.5) * 0.05), lip = (1.0 - smoothstep(0.2, 0.36, d)) * (1.0 - dr);
+            float jt, bm; vec3 ls = stones(vW, 0.24, 0.6, 0.5, jt, bm);
+            ac = mix(ac, mix(ls * 0.75, vec3(0.1, 0.08, 0.06), jt), lip * 0.9);
+            ac = mix(ac, vec3(0.06, 0.05, 0.04), dr);
+            ac = mix(ac, grassC * (0.7 + 0.3 * n2(vW * 2.7)), smoothstep(0.62, 0.92, d / max(hwE, 1.0) + (n2(vW * 1.9 + 3.0) - 0.5) * 0.45) * smoothstep(0.35, 0.6, n2(vW * 1.2 + 40.0)));
+            col = mix(col, ac, alK);
+            hR = mix(hR, -0.07 * dr + 0.012 * lip * (1.0 - jt) + 0.02 * (n2(vW * 1.5) - 0.5), alK);
+            depth = mix(depth, 0.088 * dr + 0.048 * smoothstep(0.72, 0.9, n2(vW / 2.5 + 8.0)) + 0.02, alK);
+          }
+          // a field track: two wheel ruts of bare earth, grass between them and either side
+          if (tK > 0.002) {
+            float rw = 1.0 - smoothstep(0.16, 0.34, abs(d - 0.78 + wob * 0.3) + (n2(vW * 2.4 + 6.0) - 0.5) * 0.12);
+            vec3 tc = mix(grassC * (0.82 + 0.35 * n2(vW * 1.9)), dust * (0.78 + 0.25 * n2(vW * 2.3)), rw);
+            tc = mix(tc, tc * vec3(0.6, 0.52, 0.42), rw * smoothstep(0.55, 0.8, n2(vW / 3.0 + 18.0)));   // churned wet in places
+            col = mix(col, tc, tK);
+            hR = mix(hR, -0.06 * rw * amp + 0.02 * (1.0 - rw), tK); depth = mix(depth, 0.075 * rw * amp + 0.01, tK);
+          }
+        }
+        // ---- the lots ----
+        // a pasture: rough grazed turf, rank tussocks left uneaten, the beasts' paths worn across
+        // it, dung, and mud by the gate and the trough (mask B, laid there only)
+        if (pK > 0.002) {
+          vec3 pc = grassC * vec3(0.96, 1.04, 0.86) * (0.8 + 0.35 * n2(vW / 2.3 + 5.0));
+          float tus = smoothstep(0.58, 0.74, n2(vW * 1.3 + 17.0) * 0.6 + n2(vW * 4.1) * 0.4);
+          pc = mix(pc, grassC * vec3(0.62, 0.74, 0.46), tus * 0.75);
+          pc = mix(pc, pc * vec3(1.18, 1.12, 0.82), smoothstep(0.55, 0.8, n2(vW / 6.0 + 3.0)) * 0.5);
+          float pth = (1.0 - smoothstep(0.012, 0.045, abs(n2(vW / 9.0 + 77.0) - 0.5) + (n2(vW * 1.1) - 0.5) * 0.02)) * smoothstep(0.35, 0.6, n2(vW / 20.0 + 3.0));
+          pc = mix(pc, mix(pc, dust, 0.5), pth * 0.45);
+          pc = mix(pc, vec3(0.19, 0.15, 0.09), smoothstep(0.87, 0.92, n2(vW * 3.3 + 9.0)) * 0.75);
+          float pm = smoothstep(0.25, 0.7, mB.r + (n2(vW / 1.3) - 0.5) * 0.3);
+          pc = mix(pc, wetYc * (0.75 + 0.3 * n2(vW * 1.7)), pm);
+          col = mix(col, pc, pK);
+          hR += pK * (0.02 * tus - 0.03 * pm * n2(vW * 2.9)); depth = mix(depth, 0.05 * pm * smoothstep(0.4, 0.8, n2(vW / 1.8 + 6.0)), pK);
+          worked = max(worked, pK * pm);
+        }
+        // a green (a tilting ground, the old pitches): short bright sward, bare where the lists run;
+        // a meadow (the big lawns): long grass, a haze of flowers
+        if (cD1.b > 0.05) {
+          float gq = (1.0 - lane) * (1.0 - fz);
+          vec3 gc = gG.c * vec3(0.8, 1.02, 0.58) * (0.88 + 0.22 * n2(vW / 4.0 + 2.0));
+          gc = mix(gc, gc * vec3(1.12, 1.08, 0.9), (0.5 + 0.5 * sin(dot(vW, vec2(0.6, 0.8)) / 2.2)) * 0.18);   // mown in bands
+          float list = 1.0 - smoothstep(0.02, 0.07, abs(n2(vW / 40.0 + 5.0) - 0.5));
+          gc = mix(gc, dust * 0.95, list * 0.6);
+          vec3 mc = grassC * vec3(1.05, 1.04, 0.82) * (0.78 + 0.4 * n2(vW / 1.9 + 8.0));
+          mc = mix(mc, mc * vec3(1.25, 1.15, 0.7), smoothstep(0.5, 0.8, n2(vW / 5.0 + 61.0)) * 0.45);   // seeding heads, pale
+          float fl = smoothstep(0.86, 0.9, n2(vW * 6.1 + 3.0)) * smoothstep(0.4, 0.7, n2(vW / 7.0 + 12.0));
+          mc = mix(mc, mix(vec3(0.85, 0.8, 0.45), vec3(0.75, 0.6, 0.75), step(0.5, n2(vW * 2.0 + 30.0))), fl * 0.8);
+          col = mix(col, gc, grK * gq); col = mix(col, mc, mdK * gq);
+          hR += mdK * gq * 0.02 * n2(vW * 3.0);
+        }
+        // a stable yard: cobbles, straw trodden into them, dark wet where it is swilled
+        if (yK > 0.002) {
+          float jt, bm; vec3 st = stones(vW, 0.2, 0.8, 0.0, jt, bm);
+          vec3 yc2 = mix(st * 0.92, vec3(0.13, 0.1, 0.07), jt);
+          yc2 = mix(yc2, vec3(0.62, 0.52, 0.3), smoothstep(0.6, 0.8, n2(vW * 2.2 + 5.0)) * smoothstep(0.45, 0.7, n2(vW / 3.0)) * 0.6);
+          float sw = smoothstep(0.55, 0.8, n2(vW / 4.0 + 33.0));
+          yc2 = mix(yc2, yc2 * 0.62, sw);
+          col = mix(col, yc2, yK); hR = mix(hR, bm, yK); depth = mix(depth, 0.03 * jt * sw + 0.02, yK); worked = max(worked, yK * 0.6);
+        }
         // value structure as the reference reads it: the plots a darker umber, the lanes the
         // palest thing in the town
-        { float lk = road ? lane : 0.0; float lumC = dot(col, vec3(0.3, 0.59, 0.11));
+        { float lk = road ? lane * (1.0 - 0.85 * tK) * (1.0 - 0.6 * alK) * (1.0 - 0.75 * max(setK, flK)) * (1.0 - 0.5 * gvK) : 0.0; float lumC = dot(col, vec3(0.3, 0.59, 0.11));
           col = mix(col * vec3(0.84, 0.79, 0.77), mix(vec3(lumC), col, 0.82) * 1.2, lk); }
         vec3 nn = gP.n * hw3.x + gM.n * hw3.y + gG.n * hw3.z;
         float rough = gP.r * hw3.x + gM.r * hw3.y + gG.r * hw3.z, aoT = gP.ao * hw3.x + gM.ao * hw3.y + gG.ao * hw3.z;
+        rough = mix(rough, 0.75, setK * 0.5); rough = mix(rough, 0.6, alK * 0.6);
         // water: wherever the ground lies below the water level (it rises in rain). The puddles are
         // mirror-dark muddy water; the sky shows in them by Fresnel (the environment reflection
         // below), so only toward grazing angles. Round them the mud is wet, darker and richer.

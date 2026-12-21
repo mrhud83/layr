@@ -112,7 +112,7 @@ function rectOf(w, roof) {
   return { c: [u[0] * sc + v[0] * tc, u[1] * sc + v[1] * tc], u, a, b, h: w.h, r: Math.min(a, b) * 0.9 };
 }
 
-export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse = () => false, far = [], landmark = null, core = 1e9, edge = null }) {
+export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse = () => false, far = [], landmark = null, core = 1e9, edge = null, lanes = null, lots = [], trunks = [] }) {
   const group = new THREE.Group(); group.name = "houses";
   const KEYS = ["stone", "plaster", "oak", "clay", "slate", "thatch", "shutter", "glass"];
   const meshSet = () => Object.fromEntries(KEYS.map((k) => [k, new Mesh()]));
@@ -674,8 +674,14 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     if (D <= 0) D = Math.min(7, Math.abs(D) || 7);
     // P: the paved strip along the front (cobbles or flags, a kerb and a gutter at its edge), the
     // rest out to the travelled way a grass verge crossed by the paths from the doors (ground.js)
-    const P = D < 1.7 ? D : Math.min(D - 0.9, 1.0 + hash(r.c[0] * 1.3 + r.c[1] * 0.7) * 1.3);
-    return { c, n, e, hw, D, P, M: Math.min(D, 6.5 + hash(r.c[0] * 0.7 + r.c[1]) * 3), track: (hash(r.c[0] + r.c[1] * 0.3) - 0.5) * hw };
+    let P = D < 1.7 ? D : Math.min(D - 0.9, 1.0 + hash(r.c[0] * 1.3 + r.c[1] * 0.7) * 1.3);
+    // the street it fronts (streets.js): a high street or a market flagged to the carriageway, a
+    // back lane or a field track hardly paved at all (only aprons at the doors)
+    const nl = lanes ? lanes.nearest(c[0] + n[0] * (D + 0.4), c[1] + n[1] * (D + 0.4), 6, true) : null, ch = (nl && nl.lane.ch) || null;
+    if (ch === "high" || ch === "market") P = D < 5.5 ? D : Math.min(D - 0.6, 2.4 + hash(r.c[0] * 0.9 + r.c[1] * 1.1) * 0.8);
+    else if (ch === "alley") P = Math.min(D, 0.45);
+    else if (ch === "track") P = 0;
+    return { c, n, e, hw, D, P, ch, M: Math.min(D, 6.5 + hash(r.c[0] * 0.7 + r.c[1]) * 3), track: (hash(r.c[0] + r.c[1] * 0.3) - 0.5) * hw };
   });
   /// on a frontage's paving or a path from its doors across the verge (no plants there); the verge
   /// beyond the paving grows grass like any (fronts get their doors' places below)
@@ -932,12 +938,12 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     fronts[fi].doorA = doorA;
     for (const a of doorA) for (let t = 1.2; t < fronts[fi].D + 0.5; t += 1.2) take(...F(a, t), 1.0);   // the way from each door to the street kept clear
     const awayFromDoors = (a) => doorA.every((b) => Math.abs(a - b) > 1.1);
-    const PV = fronts[fi].P, DD = fronts[fi].D;
+    const PV = fronts[fi].P, DD = fronts[fi].D, ch = fronts[fi].ch, busy = ch === "high" || ch === "market";
     // a worn stone step at each door, on the paving
     doorA.forEach((a, j) => { const S = F(a, 0.22), z = hAt(...S); M.stone.box(S[0], S[1], z + 0.06, 0.62, 0.24, 0.09, e, n, 1.2, stoneC(hi * 3 + j).map((q, i) => (i < 3 ? q * 1.05 : 0.6))); });
     // plank walks from the paving at the doors out over the verge, where it is wide and soft
     doorA.forEach((a, j) => {
-      if (H(80 + j) > 0.5 || DD - PV < 2.6) return;
+      if (H(80 + j) > 0.5 || DD - PV < 2.6 || busy) return;
       const len = Math.min(DD - 0.4, PV + 1.0 + H(81 + j) * 2.5);
       // three boards side by side, each made of lengths of about a metre and a half butted end to
       // end, every length laid on the mud where it lies (no board standing off the ground), grey
@@ -956,7 +962,8 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     });
     // a front garden: where the verge is deep and the front long, a low dry-stone wall or a paling
     // at the verge's road edge, gaps at the paths from the doors, so the street between reads narrow
-    if (DD - PV > 3.2 && hw > 2.2 && H(120) < 0.45) {
+    // (a plain street has them often, a field track most of all; a high street, a market or a back lane none)
+    if (DD - PV > 3.2 && hw > 2.2 && H(120) < (ch === "track" ? 0.8 : ch === "earth" || ch === "causey" ? 0.55 : ch === "metalled" ? 0.4 : busy || ch === "alley" ? 0 : 0.45)) {
       const t = DD - 0.55, stone = H(121) < 0.5, gaps = [...doorA, fronts[fi].track];
       let run = null;
       const flushW = (a0, a1) => {
@@ -977,7 +984,11 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     // against the wall
     const wallSlots = [-hw + 0.9, -hw * 0.35, hw * 0.35, hw - 0.9].filter(awayFromDoors);
     wallSlots.forEach((a, j) => {
-      const h = H(90 + j), P = F(a, 0.45);
+      // what stands against the wall goes with the street: a back lane's woodpiles and barrels, a
+      // high street's casks, crates and benches by the shop doors, no ladders there
+      let h = H(90 + j); const P = F(a, 0.45);
+      if (ch === "alley") h = h < 0.5 ? 0.37 + h * 0.36 : h < 0.85 ? 0.56 + (h - 0.5) * 0.5 : h < 0.93 ? 0.05 : 0.96;
+      else if (busy) h = h < 0.45 ? 0.56 + h * 0.4 : h < 0.7 ? 0.1 + (h - 0.45) : h < 0.85 ? 0.76 + (h - 0.7) * 0.5 : h < 0.95 ? 0.86 + (h - 0.85) * 0.8 : 0.96;
       if (!free(P[0], P[1], 0.2)) return;
       if (h < 0.09) { ladder(F(a, 1.15), n, e, 3.2 + H(91 + j) * 1.6, hi * 7 + j); take(...F(a, 0.8), 0.5); }
       else if (h < 0.36 && hw > 2.2) { bench(F(a, 0.35), e, n, hi * 5 + j); take(...F(a, 0.35), 0.8); }
@@ -992,8 +1003,8 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     });
     // out in the lane
     const mid = (t) => Math.min(D - 1.2, t);
-    for (let gi = 0; gi < (D > 6.5 ? 2 : D > 4.2 ? 1 : 0); gi++) {
-      const G = (k) => H(k + gi * 37), g = G(100), a = (G(101) - 0.5) * hw * 1.6, t = mid(2.6 + G(102) * (D - 3.6));
+    for (let gi = 0; gi < (ch === "alley" ? 0 : D > 6.5 ? 2 : D > 4.2 ? 1 : 0); gi++) {
+      const G = (k) => H(k + gi * 37), g = busy ? (G(100) < 0.5 ? 0.2 + G(100) * 0.24 : 0.56 + (G(100) - 0.5) * 0.2) : G(100), a = (G(101) - 0.5) * hw * 1.6, t = mid(2.6 + G(102) * (D - 3.6));
       const P = F(a, t), rot = [e[0] * Math.cos(G(103) * 6) - n[0] * Math.sin(G(103) * 6), e[1] * Math.cos(G(103) * 6) - n[1] * Math.sin(G(103) * 6)];
       if (g < 0.2) loadedCart(P, rot, hi * 3 + gi);
       else if (g < 0.32 && clear(P[0], P[1], 1.4)) { trestle(P, e, n, hi * 11); take(P[0], P[1], 1.4); }
@@ -1047,6 +1058,277 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
     Mesh.cu = -1;
   }
 
+  // ---- the streets' own furniture (streets.js) and the open lots (lots.js): close walls down the
+  // back lanes, rails and field gates along the tracks, stalls at a market's approach, steps on a
+  // steep footpath; the pastures fenced (post and rail or wattle hurdles) with gates where a lane
+  // meets them, a trough, a hay rack, a lean-to field shelter on the big ones, the big ones split
+  // into paddocks. Fences, walls and closed sides block the walker (occBoxes, `fence`: not traced
+  // by the light bake, `low`: the eye may come down beside them); gates stand open.
+  const muds = [], hedges = [], fieldGates = [];
+  const inRing = (ring, x, y) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const [xi, yi] = ring[i], [xj, yj] = ring[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+  const lotBox = lots.map((l) => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const [x, y] of l.p) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } return [x0, y0, x1, y1]; });
+  const lotAt = (x, y, pad = 0) => { for (let i = 0; i < lots.length; i++) { const b = lotBox[i]; if (x > b[0] - pad && x < b[2] + pad && y > b[1] - pad && y < b[3] + pad && inRing(lots[i].p, x, y)) return lots[i]; } return null; };
+  const solid = (A, B, h, th, z0 = null) => {
+    const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy); if (L < 0.2) return;
+    const z = z0 ?? hAt((A[0] + B[0]) / 2, (A[1] + B[1]) / 2);
+    occBoxes.push({ c: [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], u: [dx / L, dy / L], a: L / 2 + 0.05, b: th, eave: z + h, ridge: z + h, alb: 0.2, low: true, fence: true });
+  };
+  const lerp2 = (A, B, t) => [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t];
+  /// one straight run of fence A->B (nothing checked: the caller found it clear)
+  function fenceRun(A, B, style, k) {
+    const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy); if (L < 1.0) return;   // (no stub of a post and a rail)
+    const ex = [dx / L, dy / L], ey = [-ex[1], ex[0]];
+    if (style === "wattle") {
+      // hurdles: a stake every 0.6 m, hazel rods woven between them (each rod in front of one stake
+      // and behind the next), grey-brown, a little uneven
+      const n = Math.max(1, Math.round(L / 1.8));
+      for (let i = 0; i < n; i++) {
+        const P = lerp2(A, B, (i + 0.5) / n), z = hAt(...P), hl = L / n / 2 - 0.02, hh = 0.85 + (hash(k + i) - 0.5) * 0.1;
+        for (let r = 0; r < 6; r++) {
+          const zr = z + 0.18 + r * (hh - 0.2) / 5, o = (r % 2 ? 1 : -1) * 0.025, g = 0.85 + 0.25 * hash(k + i * 7 + r);
+          M.oak.box(P[0] + ey[0] * o, P[1] + ey[1] * o, zr, hl, 0.018, 0.028, ex, ey, 0.8, [0.95 * g, 0.85 * g, 0.7 * g, 0.9]);
+        }
+      }
+      for (let s = 0; s <= L + 0.01; s += 0.6) { const P = lerp2(A, B, Math.min(1, s / L)), z = hAt(...P); M.oak.box(P[0], P[1], z + 0.5, 0.022, 0.022, 0.52, ex, ey, 1.2, oakC(k + s)); }
+      solid(A, B, 1.0, 0.1);
+    } else {
+      // post and rail: split oak posts every two metres or so, two rails (three on a paddock)
+      const n = Math.max(1, Math.round(L / 2.1)), rails = style === "rail3" ? [0.38, 0.75, 1.1] : [0.5, 1.0];
+      for (let i = 0; i <= n; i++) {
+        const P = lerp2(A, B, i / n), z = hAt(...P), h = 1.25 + (hash(k + i * 1.7) - 0.5) * 0.08;
+        M.oak.box(P[0] + ey[0] * (hash(k + i) - 0.5) * 0.04, P[1] + ey[1] * (hash(k + i) - 0.5) * 0.04, z + h / 2 - 0.05, 0.065, 0.06, h / 2, ex, ey, 1.2, oakC(k + i));
+      }
+      for (let i = 0; i < n; i++) {
+        const P = lerp2(A, B, (i + 0.5) / n), z = hAt(...P);
+        for (const rz of rails) M.oak.box(P[0] + ey[0] * 0.07, P[1] + ey[1] * 0.07, z + rz + (hash(k + i * 3 + rz) - 0.5) * 0.06, L / n / 2 + 0.12, 0.03, 0.045, ex, ey, 1.2, oakC(k + i * 5 + rz));
+      }
+      solid(A, B, 1.2, 0.09);
+    }
+  }
+  /// a field gate standing open: two stout posts either side of the gap, a five-barred leaf hung
+  /// on the first, swung back into the field (into: a unit vector)
+  function fieldGate(A, B, into, k) {
+    const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy); if (L < 0.8) return;
+    const ex = [dx / L, dy / L], ey = [-ex[1], ex[0]], c = oakC(k + 7);
+    fieldGates.push({ c: [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2], w: L, into: into.slice() });
+    for (const P of [A, B]) { const z = hAt(...P); M.oak.box(P[0], P[1], z + 0.7, 0.1, 0.1, 0.75, ex, ey, 1.2, c); blob(P[0], P[1], 0.35); }
+    const len = Math.min(3.2, L - 0.15), sw = 1.65 + (hash(k) - 0.5) * 0.4;   // swung back about 95 degrees
+    const gx = [ex[0] * Math.cos(sw) + into[0] * Math.sin(sw), ex[1] * Math.cos(sw) + into[1] * Math.sin(sw)], gy = [-gx[1], gx[0]];
+    const H0 = [A[0] + ex[0] * 0.15, A[1] + ex[1] * 0.15], z = hAt(...H0);
+    for (let b = 0; b < 5; b++) { const C = [H0[0] + gx[0] * len / 2, H0[1] + gx[1] * len / 2]; M.oak.box(C[0], C[1], z + 0.3 + b * 0.22, len / 2, 0.025, 0.035, gx, gy, 1.2, c); }
+    for (const t of [0.04, 0.5, 0.97]) { const C = [H0[0] + gx[0] * len * t, H0[1] + gx[1] * len * t]; M.oak.box(C[0], C[1], z + 0.71, 0.04, 0.035, 0.48, gx, gy, 1.2, c); }
+    { const th = Math.atan2(0.88, len), C = [H0[0] + gx[0] * len / 2, H0[1] + gx[1] * len / 2]; M.oak.obox([C[0], C[1], z + 0.74], [gx[0] * Math.cos(th) * len / 2, gx[1] * Math.cos(th) * len / 2, Math.sin(th) * len / 2], [gy[0] * 0.025, gy[1] * 0.025, 0], [-gx[0] * Math.sin(th) * 0.035, -gx[1] * Math.sin(th) * 0.035, Math.cos(th) * 0.035], 1.2, c); }
+    blob(H0[0] + gx[0] * len / 2, H0[1] + gx[1] * len / 2, len / 2, 0.3, Math.atan2(gx[1], gx[0]), 0.4);
+    solid(H0, [H0[0] + gx[0] * len, H0[1] + gx[1] * len], 1.2, 0.06);
+  }
+  /// fence along a polyline, broken where it must be: a lane crossing it (a gate, if gates), a house,
+  /// a tree's foot, something already set down. kind(x, y) says why a point is not clear.
+  function fenceAlong(pts, style, k, { gates = true, into = null, ok = () => true } = {}) {
+    const S = []; for (let i = 1; i < pts.length; i++) { const [ax, ay] = pts[i - 1], [bx, by] = pts[i], L = Math.hypot(bx - ax, by - ay), m = Math.max(1, Math.ceil(L / 0.25)); for (let j = i === 1 ? 0 : 1; j <= m; j++) S.push([ax + (bx - ax) * j / m, ay + (by - ay) * j / m]); }
+    const why = S.map(([x, y]) => (onRoad(x, y, 0.5) || (lanes && lanes.edge(x, y) < 0.35) ? 1 : !ok(x, y) || !clear(x, y, 0.22) || paved(x, y) ? 2 : 0));
+    let gatesMade = 0;
+    for (let a = 0; a < S.length;) {
+      let b = a; while (b + 1 < S.length && why[b + 1] === why[a]) b++;
+      if (why[a] === 0 && b > a) {
+        // a straight run: cut at the polyline's corners (bends over 12 degrees) and every 6 m
+        let s0 = a;
+        for (let i = a + 1; i <= b; i++) {
+          const turn = i < b ? Math.abs(Math.atan2(S[i + 1][1] - S[i][1], S[i + 1][0] - S[i][0]) - Math.atan2(S[i][1] - S[i - 1][1], S[i][0] - S[i - 1][0])) : 0;
+          if (i === b || (turn > 0.2 && turn < 6.08) || i - s0 >= 24) { fenceRun(S[s0], S[i], style, k + s0); s0 = i; }
+        }
+      } else if (why[a] === 1 && gates && into && b - a >= 4 && b - a < 60 && a > 0 && b < S.length - 1) {
+        const A = S[Math.max(0, a - 1)], B = S[Math.min(S.length - 1, b + 1)];
+        fieldGate(A, B, into(A, B), k + a); gatesMade++;
+        muds.push([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, 2.4 + hash(k + a) * 1.2]);
+      }
+      a = b + 1;
+    }
+    return gatesMade;
+  }
+  const inward = (ring) => (A, B) => { const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy) || 1, n = [-dy / L, dx / L], m = [(A[0] + B[0]) / 2 + n[0], (A[1] + B[1]) / 2 + n[1]]; return inRing(ring, m[0], m[1]) ? n : [-n[0], -n[1]]; };
+  /// a stone trough with water in it, mud trodden round it
+  function trough(P, ex, k) {
+    if (!clear(P[0], P[1], 1.0)) return false;
+    const ey = [-ex[1], ex[0]], z = hAt(...P), c = stoneC(k);
+    M.stone.box(P[0], P[1], z + 0.3, 0.95, 0.38, 0.32, ex, ey, 1.6, [c[0] * 0.95, c[1] * 0.93, c[2] * 0.9, 0.75]);
+    M.glass.box(P[0], P[1], z + 0.56, 0.82, 0.26, 0.02, ex, ey, 1, [1, 1, 1, 1]);
+    take(P[0], P[1], 1.1); blob(P[0], P[1], 1.3, 0.8, Math.atan2(ex[1], ex[0]), 0.8); muds.push([P[0], P[1], 2.6]);
+    occBoxes.push({ c: P, u: ex, a: 0.95, b: 0.38, eave: z + 0.6, ridge: z + 0.6, alb: 0.3, low: true, fence: true });
+    return true;
+  }
+  /// a hay rack on four legs: slatted sides leaning out in a V, hay heaped in it and fallen round
+  function hayRack(P, ex, k) {
+    if (!clear(P[0], P[1], 1.2)) return false;
+    const ey = [-ex[1], ex[0]], z = hAt(...P), c = oakC(k + 11);
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) { const Q = [P[0] + ex[0] * sx * 0.9 + ey[0] * sy * 0.3, P[1] + ex[1] * sx * 0.9 + ey[1] * sy * 0.3]; M.oak.box(Q[0], Q[1], z + 0.55, 0.05, 0.05, 0.55, ex, ey, 1.2, c); }
+    for (const sy of [-1, 1]) for (let i = 0; i < 9; i++) {
+      const a = -0.85 + i * 0.21, C = [P[0] + ex[0] * a + ey[0] * sy * 0.42, P[1] + ex[1] * a + ey[1] * sy * 0.42];
+      M.oak.obox([C[0], C[1], z + 1.2], [ex[0] * 0.02, ex[1] * 0.02, 0], [ey[0] * sy * 0.02, ey[1] * sy * 0.02, -0.004], [ey[0] * sy * 0.14, ey[1] * sy * 0.14, 0.38], 1.2, c);
+    }
+    for (const sy of [-1, 1]) M.oak.box(P[0] + ey[0] * sy * 0.56, P[1] + ey[1] * sy * 0.56, z + 1.55, 0.95, 0.03, 0.03, ex, ey, 1.2, c);
+    heap([P[0], P[1]], 0.6, k, M.thatch, [0.85, 0.74, 0.45, 0.7]);
+    for (let i = 0; i < 3; i++) M.thatch.box(P[0] + ex[0] * (i - 1) * 0.55, P[1] + ex[1] * (i - 1) * 0.55, z + 1.15, 0.3, 0.32, 0.22, ex, ey, 0.8, [0.88, 0.76, 0.48, 0.7]);
+    take(P[0], P[1], 1.3); blob(P[0], P[1], 1.3, 0.9, Math.atan2(ex[1], ex[0]), 0.8); muds.push([P[0], P[1], 2.2]);
+    occBoxes.push({ c: P, u: ex, a: 0.95, b: 0.45, eave: z + 1.6, ridge: z + 1.6, alb: 0.3, low: true, fence: true });
+    return true;
+  }
+  /// an open-fronted field shelter against the fence: a boarded back and ends, three posts at the
+  /// front, a lean-to roof of boards falling to the back, straw on the floor
+  function shelter(A, B, into, k) {
+    const dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy), ex = [dx / L, dy / L], n = into;
+    const W = Math.min(7, L - 1), D = 3.2, mid = lerp2(A, B, 0.5), F = (a, t) => [mid[0] + ex[0] * a + n[0] * (t + 0.5), mid[1] + ex[1] * a + n[1] * (t + 0.5)];
+    for (let a = -W / 2; a <= W / 2; a += 0.5) for (let t = 0; t <= D; t += 0.5) if (!clear(...F(a, t), 0.2)) return false;
+    const z = Math.min(hAt(...F(-W / 2, 0)), hAt(...F(W / 2, 0)), hAt(...F(0, D))), c = oakC(k + 21), hb = 2.0, hf = 2.55;
+    // back and ends, boarded (oak), a gap under the boards' foot
+    const back = F(0, 0); M.oak.box(back[0], back[1], z + 0.1 + hb / 2, W / 2, 0.05, hb / 2, ex, n, 1.0, c);
+    for (const sd of [-1, 1]) { const E = F(sd * W / 2, D / 2); M.oak.box(E[0], E[1], z + 0.1 + hb / 2, 0.05, D / 2, hb / 2, ex, n, 1.0, c); }
+    for (const a of [-W / 2, 0, W / 2]) { const P = F(a, D); M.oak.box(P[0], P[1], z + hf / 2, 0.09, 0.09, hf / 2, ex, n, 1.2, oakC(k + a)); }
+    { const P = F(0, D); M.oak.box(P[0], P[1], z + hf - 0.06, W / 2 + 0.15, 0.08, 0.08, ex, n, 1.2, c); }
+    // the roof: a slope of boards from the front plate down over the back, eaves past both
+    const th = Math.atan2(hf - hb, D), C = F(0, D / 2), rl = (D + 0.8) / 2 / Math.cos(th);
+    for (let b = 0; b < Math.round(W / 0.3); b++) { const a = -W / 2 - 0.3 + (b + 0.5) * (W + 0.6) / Math.round(W / 0.3), Q = [C[0] + ex[0] * a, C[1] + ex[1] * a]; M.oak.obox([Q[0], Q[1], z + (hf + hb) / 2 + 0.1 + (b % 2) * 0.02], [ex[0] * 0.16, ex[1] * 0.16, 0], [n[0] * Math.cos(th) * rl, n[1] * Math.cos(th) * rl, Math.sin(th) * rl], [-n[0] * Math.sin(th) * 0.025, -n[1] * Math.sin(th) * 0.025, Math.cos(th) * 0.025], 1.2, oakC(k + b * 3).map((v, i) => (i < 3 ? v * 0.8 : v))); }   // the roof: boards side by side
+    heap(F(-W / 4, D / 2), 0.7, k + 3, M.thatch, [0.88, 0.77, 0.5, 0.7]);
+    for (let a = -W / 2; a <= W / 2; a += 0.5) for (let t = 0; t <= D; t += 0.5) take(...F(a, t), 0.3);
+    blob(...F(0, D / 2), W / 2 + 0.5, D / 2 + 0.4, Math.atan2(ex[1], ex[0]), 0.75); muds.push([...F(0, D + 0.6), 3.0]);
+    solid(F(-W / 2, 0), F(W / 2, 0), hb, 0.1, z); solid(F(-W / 2, 0), F(-W / 2, D), hb, 0.1, z); solid(F(W / 2, 0), F(W / 2, D), hb, 0.1, z);
+    return true;
+  }
+  lots.forEach((L, li) => {
+    const ring = L.p, k = 50000 + li * 97, area = L.a || 0;
+    let cx = 0, cy = 0; for (const [x, y] of ring) { cx += x; cy += y; } cx /= ring.length; cy /= ring.length;
+    route(cx, cy); Mesh.cu = -1;
+    const into = inward(ring), closed = [...ring, ring[0]];
+    if (L.k === "pasture") {
+      const style = hash(k) < 0.55 ? "rail" : hash(k) < 0.8 ? "wattle" : "rail3";
+      // the fence a little inside the lot's edge, off the street
+      const inset = closed.map(([x, y], i) => { const a = closed[(i + closed.length - 2) % (closed.length - 1)], b = closed[(i + 1) % (closed.length - 1)]; const n1 = into(a, [x, y]), n2 = into([x, y], b); return [x + (n1[0] + n2[0]) * 0.25, y + (n1[1] + n2[1]) * 0.25]; });
+      let g = fenceAlong(inset, style, k, { into });
+      // no lane comes in: a gate on the side nearest one
+      let gp = null;
+      if (!g) {
+        let best = null;
+        for (let i = 1; i < inset.length; i++) for (let t = 0.2; t <= 0.8; t += 0.2) { const P = lerp2(inset[i - 1], inset[i], t), e = lanes ? lanes.edge(...P) : 9; if (e > 0.6 && (!best || e < best.e)) best = { e, P, i }; }
+        if (best && best.e < 14 && Math.hypot(inset[best.i][0] - inset[best.i - 1][0], inset[best.i][1] - inset[best.i - 1][1]) > 4) {
+          const A = inset[best.i - 1], B = inset[best.i], dl = Math.hypot(B[0] - A[0], B[1] - A[1]), ex = [(B[0] - A[0]) / dl, (B[1] - A[1]) / dl];
+          const g0 = [best.P[0] - ex[0] * 1.6, best.P[1] - ex[1] * 1.6], g1 = [best.P[0] + ex[0] * 1.6, best.P[1] + ex[1] * 1.6];
+          // (the fence was built across here: take that run's collision away by leaving the gate box open)
+          for (let q = occBoxes.length - 1; q >= 0; q--) { const b = occBoxes[q]; if (b.fence && Math.hypot(b.c[0] - best.P[0], b.c[1] - best.P[1]) < b.a + 0.2 && Math.abs((best.P[0] - b.c[0]) * -b.u[1] + (best.P[1] - b.c[1]) * b.u[0]) < 0.3) occBoxes.splice(q, 1); }
+          fieldGate(g0, g1, into(A, B), k + 5); gp = best.P; muds.push([best.P[0], best.P[1], 3]);
+        }
+      }
+      const gate = muds.length ? muds[muds.length - 1] : null;
+      const at = gp || (gate ? [gate[0], gate[1]] : [cx, cy]);
+      // trough and hay rack inside, near the gate where the beasts are fed
+      const toC = [cx - at[0], cy - at[1]], tl = Math.hypot(...toC) || 1, tu = [toC[0] / tl, toC[1] / tl];
+      let fed = null;
+      for (let t = 4; t < Math.min(14, tl); t += 1.5) { const P = [at[0] + tu[0] * t + tu[1] * 2, at[1] + tu[1] * t - tu[0] * 2]; if (inRing(ring, ...P) && trough(P, [tu[1], -tu[0]], k + 1)) { fed = P; break; } }
+      // the beasts' path from the gate to the trough, trodden bare
+      if (fed) for (let t = 0, D = Math.hypot(fed[0] - at[0], fed[1] - at[1]); t < D; t += 1.1) { const w = (hash(k + t) - 0.5) * 0.8; muds.push([at[0] + (fed[0] - at[0]) * t / D - tu[1] * w, at[1] + (fed[1] - at[1]) * t / D + tu[0] * w, 0.9 + hash(k * 3 + t) * 0.4]); }
+      if (area > 450) for (let t = 6; t < Math.min(22, tl * 1.6); t += 1.5) { const P = [at[0] + tu[0] * t - tu[1] * 3, at[1] + tu[1] * t + tu[0] * 3]; if (inRing(ring, ...P) && hayRack(P, tu, k + 2)) break; }
+      // a field shelter on a big one, on its longest side away from the gate
+      if (area > 1100) {
+        const sides = []; for (let i = 1; i < inset.length; i++) { const A = inset[i - 1], B = inset[i], l = Math.hypot(B[0] - A[0], B[1] - A[1]); if (l > 8) sides.push({ A, B, sc: l + Math.hypot((A[0] + B[0]) / 2 - at[0], (A[1] + B[1]) / 2 - at[1]) * 0.6 }); }
+        sides.sort((p, q) => q.sc - p.sc);
+        for (const sd of sides.slice(0, 3)) if (shelter(sd.A, sd.B, into(sd.A, sd.B), k + 3)) break;
+      }
+      // big ones split into paddocks across their length, a gate in each cross fence
+      if (area > 1500) {
+        let sxx = 0, syy = 0, sxy = 0; for (const [x, y] of ring) { sxx += (x - cx) ** 2; syy += (y - cy) ** 2; sxy += (x - cx) * (y - cy); }
+        const th = 0.5 * Math.atan2(2 * sxy, sxx - syy), ax = [Math.cos(th), Math.sin(th)], nv = [-ax[1], ax[0]];
+        let s0 = 1e9, s1 = -1e9; for (const [x, y] of ring) { const s = (x - cx) * ax[0] + (y - cy) * ax[1]; s0 = Math.min(s0, s); s1 = Math.max(s1, s); }
+        for (const f of area > 3200 ? [0.36, 0.68] : [0.52]) {
+          const s = s0 + (s1 - s0) * f, P0 = [cx + ax[0] * s, cy + ax[1] * s], hits = [];
+          for (let i = 1; i < closed.length; i++) {
+            const A = closed[i - 1], B = closed[i], da = (A[0] - P0[0]) * ax[0] + (A[1] - P0[1]) * ax[1], db = (B[0] - P0[0]) * ax[0] + (B[1] - P0[1]) * ax[1];
+            if ((da < 0) !== (db < 0)) { const t = da / (da - db), X = lerp2(A, B, t); hits.push((X[0] - P0[0]) * nv[0] + (X[1] - P0[1]) * nv[1]); }
+          }
+          hits.sort((p, q) => p - q);
+          for (let h = 0; h + 1 < hits.length; h += 2) {
+            const a0 = hits[h] + 0.6, a1 = hits[h + 1] - 0.6; if (a1 - a0 < 6) continue;
+            const m = a0 + (a1 - a0) * (0.3 + 0.4 * hash(k + f)), Q = (a) => [P0[0] + nv[0] * a, P0[1] + nv[1] * a];
+            fenceAlong([Q(a0), Q(m - 1.7)], style, k + 300, { gates: false }); fenceAlong([Q(m + 1.7), Q(a1)], style, k + 400, { gates: false });
+            fieldGate(Q(m - 1.6), Q(m + 1.6), ax, k + 500); muds.push([...Q(m), 2.6]);
+          }
+        }
+      }
+    } else if (L.k === "yard") {
+      // a stable yard: open, cobbled (ground.js), a trough and a mounting block, a cart, a dung heap
+      const P = [cx, cy];
+      trough([cx + 2, cy + 1], [1, 0], k + 1);
+      if (clear(cx - 2, cy - 1.5, 0.6)) { const z = hAt(cx - 2, cy - 1.5); M.stone.box(cx - 2, cy - 1.5, z + 0.25, 0.45, 0.4, 0.25, [1, 0, 0], [0, 1, 0], 1.0, stoneC(k)); M.stone.box(cx - 2.35, cy - 1.5, z + 0.5, 0.12, 0.4, 0.5, [1, 0, 0], [0, 1, 0], 1.0, stoneC(k + 1)); take(cx - 2, cy - 1.5, 0.7); }
+      loadedCart([cx - 1, cy + 3.5], [0.8, 0.6], k + 2);
+      if (clear(cx + 4, cy - 3, 1.2)) { heap([cx + 4, cy - 3], 0.9, k + 4, M.thatch, [0.45, 0.37, 0.26, 1]); take(cx + 4, cy - 3, 1.2); }
+      void P;
+    } else if (L.k === "green" && area > 600) {
+      // a tilting ground: the quintain, a post with its swinging arm, a bench at the side
+      if (clear(cx, cy, 1.5)) { const z = hAt(cx, cy), c = oakC(k); M.oak.box(cx, cy, z + 1.1, 0.09, 0.09, 1.1, [1, 0, 0], [0, 1, 0], 1.2, c); M.oak.box(cx + 0.5, cy, z + 2.1, 0.9, 0.05, 0.05, [1, 0, 0], [0, 1, 0], 1.2, c); M.oak.box(cx - 0.35, cy, z + 2.0, 0.04, 0.22, 0.28, [1, 0, 0], [0, 1, 0], 1.2, oakC(k + 3)); take(cx, cy, 1.5); }
+    }
+    routeEnd();
+  });
+  // the streets by kind
+  if (lanes) lanes.lanes.forEach((ln, li) => {
+    if (!ln.ch || ln.extra) return;
+    const k = 70000 + li * 53, mid = ln.p[Math.floor(ln.p.length / 2)];
+    route(...mid); Mesh.cu = -1;
+    const side = (sd, off) => ln.p.map(([x, y], i) => { const a = ln.p[Math.max(0, i - 1)], b = ln.p[Math.min(ln.p.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], g = Math.hypot(dx, dy) || 1; const o = ln.hw[i] + off; return [x - dy / g * o * sd, y + dx / g * o * sd]; });
+    if (ln.ch === "alley" && !lotAt(...mid)) {
+      // close walls: rubble stone, a cope of flat stones, wherever no house wall already stands
+      for (const sd of [-1, 1]) {
+        const P = side(sd, 0.55); let run = null;
+        const ok = (q) => !onHouse(q[0], q[1], 0.9) && clear(q[0], q[1], 0.2) && !paved(q[0], q[1]) && !lotAt(q[0], q[1], 0.5) && (!lanes || lanes.edge(q[0], q[1]) > 0.25);
+        const wallRun = (a, b) => {
+          if (b - a < 3) return;
+          for (let s = a; s < b; s += 10) {
+            const A = P[s], B = P[Math.min(b, s + 10)], dx = B[0] - A[0], dy = B[1] - A[1], L = Math.hypot(dx, dy); if (L < 0.8) continue;
+            const ex = [dx / L, dy / L], ey = [-ex[1], ex[0]], C = lerp2(A, B, 0.5), z = Math.min(hAt(...A), hAt(...B)) - 0.1, h = 1.55 + hash(k + s) * 0.5, c = stoneC(k + s);
+            M.stone.box(C[0], C[1], z + h / 2, L / 2 + 0.12, 0.22, h / 2, ex, ey, 1.3, [c[0] * 0.92, c[1] * 0.9, c[2] * 0.86, 0.85]);
+            M.stone.box(C[0], C[1], z + h + 0.05, L / 2 + 0.14, 0.27, 0.06, ex, ey, 0.9, [c[0], c[1], c[2] * 0.95, 0.6]);
+            solid(A, B, h, 0.24, z);
+          }
+        };
+        for (let i = 0; i < P.length; i++) { const good = ok(P[i]); if (good && run === null) run = i; if ((!good || i === P.length - 1) && run !== null) { wallRun(run, good ? i : i - 1); run = null; } }
+      }
+    } else if (ln.ch === "track" && !lotAt(...mid)) {
+      // the edge of town: post and rail or a hedge either side, a field gate here and there
+      const hedge = hash(k) < 0.5;
+      for (const sd of [-1, 1]) {
+        const P = side(sd, 1.3);
+        if (hedge) { for (let i = 0; i < P.length; i += 2) { const q = P[i]; if (clear(q[0], q[1], 0.5) && !lotAt(q[0], q[1], 1) && (!lanes || lanes.edge(q[0], q[1]) > 0.9)) { hedges.push(q); take(q[0], q[1], 0.6); } } continue; }
+        // a gate every 30-60 m: the fence broken there and the gate swung back off the track
+        let last = 0; const pieces = [];
+        for (let i = 25 + Math.floor(hash(k + sd) * 20); i < P.length - 6; i += 30 + Math.floor(hash(k + i) * 30)) { pieces.push([last, i]); last = i + 3; }
+        pieces.push([last, P.length - 1]);
+        pieces.forEach(([a, b], pi) => {
+          if (b - a >= 2) fenceAlong(P.slice(a, b + 1), "rail", k + a, { gates: false, ok: (x, y) => !lotAt(x, y, 1) });
+          if (pi < pieces.length - 1) { const A = P[b], B = P[b + 3]; if (clear(A[0], A[1], 0.3) && clear(B[0], B[1], 0.3) && !lotAt(A[0], A[1], 1)) { const dx = B[0] - A[0], dy = B[1] - A[1], g = Math.hypot(dx, dy) || 1; fieldGate(A, B, [-dy / g * -sd, dx / g * -sd], k + b); } }
+        });
+      }
+    } else if (ln.ch === "market") {
+      // the market's approach: stall boards and crates along both sides, a wide apron between
+      for (const sd of [-1, 1]) {
+        const P = side(sd, 1.1);
+        for (let i = 4; i < P.length - 4; i += 6 + Math.floor(hash(k + i + sd) * 4)) {
+          const q = P[i], a = P[i - 1], b = P[i + 1], g = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, e = [(b[0] - a[0]) / g, (b[1] - a[1]) / g], n = [-e[1] * sd, e[0] * sd];
+          if (!clear(q[0], q[1], 1.6)) continue;
+          if (hash(k + i * 3) < 0.6) { trestle(q, e, n, k + i); take(q[0], q[1], 1.5); }
+          else { for (let c = 0; c < 4; c++) prop(c < 3 ? "crate" : "basket", q[0] + e[0] * (c - 1.5) * 0.55 + n[0] * (hash(k + c) - 0.5) * 0.3, q[1] + e[1] * (c - 1.5) * 0.55 + n[1] * (hash(k + c) - 0.5) * 0.3, hash(k + c * 7) * 6, 0.9 + 0.2 * hash(k + c)); }
+        }
+      }
+    } else if (ln.ch === "steps") {
+      // stone steps where the footpath climbs: each tread level, its riser a dressed stone
+      const W = Math.max(0.6, ln.hw0 * 0.95);
+      for (let i = 1; i < ln.p.length - 1; i++) {
+        const [x, y] = ln.p[i], [px2, py2] = ln.p[i - 1], [nx2, ny2] = ln.p[i + 1], gz = (hAt(nx2, ny2) - hAt(px2, py2)) / (Math.hypot(nx2 - px2, ny2 - py2) || 1);
+        if (Math.abs(gz) < 0.07) continue;
+        const e = [(nx2 - px2), (ny2 - py2)], g = Math.hypot(...e) || 1, ex = [e[0] / g, e[1] / g], ey = [-ex[1], ex[0]];
+        for (let t = 0; t < 1; t += 0.34) {
+          const P = [px2 + (x - px2) * t, py2 + (y - py2) * t], zg = hAt(...P), zt = Math.ceil(zg / 0.16) * 0.16;
+          M.stone.box(P[0], P[1], (zt + zg - 0.25) / 2, 0.17, W, (zt - zg + 0.25) / 2, ex, ey, 1.0, stoneC(k + i * 3 + t * 10));
+        }
+      }
+    }
+    routeEnd();
+  });
   // ---- the church on the landmark block: a tall nave of dark rubble under steep slate, lean-to
   // aisles, a lower chancel, stepped buttresses, a gabled porch, and a tower with louvred belfry
   // openings, battlements, corner pinnacles and a tall clay-tiled spire ----
@@ -1545,5 +1827,5 @@ export function buildHouses({ walls, roofs, hAt, art, phone, U, onRoad, onHouse 
   }
   const kinds = {}; for (const r of rects) { const k = r.use || r.castle || r.style; if (k && (!r.k || (r.use && !r.style))) kinds[k] = (kinds[k] || 0) + 1; }
   const structList = rects.map((r, i) => ((r.castle || r.style || r.use) && (!r.k || (r.use && !r.style))) ? { t: r.use || r.castle || r.style, u: i, c: r.c.map((v) => Math.round(v)), a: Math.round(r.a), b: Math.round(r.b) } : null).filter(Boolean);
-  return { group, update, structList, stats: () => ({ structures: kinds, houseTris: tris, liteTris, cellTris, cellsOn: cellList.filter((C) => C.on).length, cells: cellList.length, houseUnits: rects.length }), rects, occBoxes, doors, chimneys, glass: mats.glass, fronts, propSpots, inFront, paved, mats, edge: edgeInfo };
+  return { group, update, structList, stats: () => ({ structures: kinds, houseTris: tris, liteTris, cellTris, cellsOn: cellList.filter((C) => C.on).length, cells: cellList.length, houseUnits: rects.length }), rects, occBoxes, doors, chimneys, glass: mats.glass, fronts, propSpots, inFront, paved, mats, edge: edgeInfo, muds, hedges, fieldGates };
 }
