@@ -103,6 +103,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   const bounce = new THREE.DirectionalLight(0xffc48a, 0.0);
   three.add(bounce, bounce.target);
   const warm = new THREE.Color(1.0, 0.62, 0.34), day = new THREE.Color(1.0, 0.93, 0.84);
+  // how thick the air is, set by hand in the panel (1 = as the hour and weather make it)
+  let hazeK = (() => { try { const v = localStorage.getItem("corner.haze"); return v == null ? 1 : +v; } catch { return 1; } })();
   /// The hour, as the sun's height in degrees: colour and strength follow it (low = deep gold).
   function setSun(elIn) {
     let el = elIn;
@@ -164,6 +166,8 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
         A.uFogD.value += wx.fog * 0.011 + wx.rain * 0.003 + wx.snow * 0.004;
         A.uFogH.value += wx.fog * 20;
         A.uMist.value = Math.max(A.uMist.value, wx.fog * 0.9);
+        const hk = Math.max(0.08, hazeK); A.uFogD.value *= hk; A.uMist.value = Math.min(1.6, A.uMist.value * hk);
+        A.uFogNear.value = hk > 1 ? THREE.MathUtils.lerp(1, 0.1, Math.min(1, hk - 1)) : 1;   // thicker air reaches in toward what you look at
         post.finalMat.uniforms.uRain.value = wx.rain; post.finalMat.uniforms.uSnowFall.value = wx.snow;
         post.finalMat.uniforms.uWet.value = wet;
       }
@@ -465,10 +469,33 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
   }
   if (live && !q.has("heading")) { readSky(); home.heading = now.heading = want.heading = liveHeading(); }
 
+  // the hand-set hour runs along today's real path of the sun, from just before sunrise to just after sunset
+  let dayB = { key: "", rise: 0, set: 0 }, handTime = null;
+  function dayBounds() {
+    const P = where(), now = handTime ?? fixedTime ?? Date.now(), off = (P.lng / 360) * 864e5;
+    const noon = Math.floor((now + off) / 864e5) * 864e5 + 432e5 - off, key = `${noon}|${P.lat.toFixed(2)}`;
+    if (dayB.key === key) return dayB;
+    let rise = noon - 216e5, set = noon + 216e5;
+    for (let t = noon - 432e5; t <= noon; t += 3e5) if (sky(t, P.lat, P.lng).sun.el > -0.8) { rise = t; break; }
+    for (let t = noon + 432e5; t >= noon; t -= 3e5) if (sky(t, P.lat, P.lng).sun.el > -0.8) { set = t; break; }
+    return (dayB = { key, rise: rise - 12e5, set: set + 12e5 });
+  }
+  function dayAt(f) {
+    const B = dayBounds(), ms = B.rise + Math.max(0, Math.min(1, f)) * (B.set - B.rise), P = where(), s = sky(ms, P.lat, P.lng);
+    if (live) { live = false; S("corner.live", "0"); }
+    handTime = ms; liveSun = s.sun; moon = s.moon; sunEl = s.sun.el; setAz(THREE.MathUtils.degToRad(s.sun.az));
+    setSun(sunEl); fitShadow(true); draw();
+    return { time: ms, el: sunEl };
+  }
+  function dayFrac() { const B = dayBounds(), t = handTime ?? fixedTime ?? Date.now(); return Math.max(0, Math.min(1, (t - B.rise) / (B.set - B.rise))); }
   function goManual() { if (!live) return; live = false; S("corner.live", "0"); setAz(artAz); }
   const sheet = makeSheet({
     place: placeField,
     onSun: (el) => { goManual(); sunEl = el; setSun(el); fitShadow(true); if (shot) draw(); },
+    onDay: (f) => dayAt(f),
+    dayFrac: () => dayFrac(),
+    haze: hazeK,
+    onHaze: (k) => { hazeK = k; try { localStorage.setItem("corner.haze", String(k)); } catch {} setSun(sunEl); draw(); },
     sun: sunEl,
     map: { get: () => mapOver.state(), set: (on, op) => { mapOver.set(on, op); if (shot) draw(); } },
   });
@@ -519,7 +546,7 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     live(on) {
       if (on === true || on === false) {
         live = on; S("corner.live", on ? "1" : "0");
-        if (on) { lastSky = -1e9; if (manualWx) { manualWx = false; setWeather({}, "clear", "clock", false); lastFetch = -1e9; } } else setAz(artAz);
+        if (on) { handTime = null; lastSky = -1e9; if (manualWx) { manualWx = false; setWeather({}, "clear", "clock", false); lastFetch = -1e9; } } else setAz(artAz);
         draw(); return true;
       }
       return { on: live, time: new Date(fixedTime ?? Date.now()).toISOString(), sun: { el: +liveSun.el.toFixed(1), az: +liveSun.az.toFixed(1) }, moon: { el: +moon.el.toFixed(1), az: +moon.az.toFixed(1), lit: +moon.lit.toFixed(2) },
@@ -538,7 +565,10 @@ export async function runCorner({ scene, q, base = "/art/real/", say = () => {},
     /// The place for the live sky ({lat, lng}); the weather is asked for again.
     place(p) { if (!p) return where(); livePlace = { lat: +p.lat, lng: +p.lng }; lastSky = -1e9; lastFetch = -1e9; draw(); return true; },
     /// A set moment for the live sky (ms or ISO), or null for the device's clock.
-    time(v) { fixedTime = v == null ? null : typeof v === "number" ? v : Date.parse(v); lastSky = -1e9; draw(); return true; },
+    /// The hand-set hour as a fraction of today from sunrise (0) to sunset (1); haze(k) the air's thickness.
+    day: (f) => (f == null ? dayFrac() : dayAt(f)),
+    haze(k) { if (k == null) return hazeK; hazeK = +k; setSun(sunEl); draw(); return true; },
+    time(v) { handTime = null; fixedTime = v == null ? null : typeof v === "number" ? v : Date.parse(v); lastSky = -1e9; draw(); return true; },
     /// Building (edit.js): edits() the territory's edit list, applyEdits(list) replaces it; edit the editor.
     edits: () => (edit ? edit.edits() : []),
     applyEdits: (l) => { const n = edit ? edit.applyEdits(l) : 0; draw(); return n; },

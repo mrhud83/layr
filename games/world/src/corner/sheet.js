@@ -125,6 +125,9 @@ const CSS = `
 /* the hour: a milled groove with gilded fill */
 .cs-track { display: flex; align-items: center; gap: 4px; margin: 2px -6px 0; }
 .cs-track[hidden] { display: none; }
+.cs-haze { flex-wrap: wrap; margin-top: 10px; }
+.cs-hazelab { width: 100%; padding: 0 8px 2px; font: 600 10px/1.2 "CS Caps", Georgia, serif; letter-spacing: 0.2em; text-transform: uppercase; color: ${GOLD}; opacity: .8; }
+.cs-haze .cs-slide { flex: 1; }
 .cs-end { flex: none; width: 22px; height: 22px; color: ${GOLD}; --cw: 1.7px; --aw: 0.75px; }
 .cs-slide { position: relative; flex: 1; height: 44px; --p: 0.5; }
 .cs-groove { position: absolute; left: 22px; right: 22px; top: 50%; height: 8px; margin-top: -4px; border-radius: 4px; background: #07080a;
@@ -257,7 +260,7 @@ const weatherWord = (w = {}) => {
   }
 };
 
-export function makeSheet({ onSun, sun = 22, place = null, map = null }) {
+export function makeSheet({ onSun, onDay = null, dayFrac = null, haze = 1, onHaze = null, sun = 22, place = null, map = null }) {
   addStyles();
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const api = () => (typeof window !== "undefined" ? window.__corner : null);
@@ -290,12 +293,26 @@ export function makeSheet({ onSun, sun = 22, place = null, map = null }) {
   sh.append(roundel, txt, seg);
 
   const track = el("div", "cs-track"), slide = el("div", "cs-slide"), groove = el("div", "cs-groove"); groove.append(el("div", "cs-fill"));
-  const input = el("input", "cs-range"); Object.assign(input, { type: "range", min: 4, max: 50, step: 1, value: sun });
-  input.setAttribute("aria-label", "Hour");
+  // with onDay the slider runs along today's real sun path: 0 just before sunrise, 1000 just after sunset
+  const byDay = typeof onDay === "function";
+  const input = el("input", "cs-range");
+  Object.assign(input, byDay ? { type: "range", min: 0, max: 1000, step: 1, value: Math.round((dayFrac ? dayFrac() : 0.5) * 1000) } : { type: "range", min: 4, max: 50, step: 1, value: sun });
+  input.setAttribute("aria-label", byDay ? "Time of day, sunrise to sunset" : "Hour");
+  let handT = null, handEl = 20;
   slide.append(groove, input);
   const lo = svg(LOW), hi = svg(HIGH); lo.classList.add("cs-end"); hi.classList.add("cs-end");
   track.append(lo, slide, hi);
   sky.append(sh, track);
+  // the air: how much mist and haze, by hand (also with the live sky)
+  if (typeof onHaze === "function") {
+    const hz = el("div", "cs-track cs-haze"), hs = el("div", "cs-slide"), hg = el("div", "cs-groove"); hg.append(el("div", "cs-fill"));
+    const hi2 = el("input", "cs-range"); Object.assign(hi2, { type: "range", min: 0, max: 200, step: 1, value: Math.round(haze * 100) });
+    hi2.setAttribute("aria-label", "Mist and haze");
+    const lab = el("div", "cs-hazelab");
+    const showHaze = () => { const v = +hi2.value; hs.style.setProperty("--p", (v / 200).toFixed(4)); lab.textContent = v < 15 ? "Haze · clear air" : v > 150 ? "Haze · thick mist" : `Haze · ${v}%`; hi2.setAttribute("aria-valuetext", lab.textContent); };
+    hi2.addEventListener("input", () => { showHaze(); onHaze(+hi2.value / 100); });
+    hs.append(hg, hi2); hz.append(lab, hs); sky.append(hz); showHaze();
+  }
 
   const placeSun = (el) => {
     const a = Math.max(0, Math.min(1, el / 50)) * Math.PI / 2;
@@ -303,6 +320,16 @@ export function makeSheet({ onSun, sun = 22, place = null, map = null }) {
   };
   let mode = "set"; // "live" when the scene's live sky is on
   const showSet = () => {
+    if (byDay) {
+      const f = +input.value / 1000;
+      const word = f < 0.04 ? "sunrise" : f > 0.96 ? "sunset" : f < 0.3 ? "morning" : f < 0.6 ? "midday" : f < 0.85 ? "afternoon" : "evening";
+      const a = handT != null ? clock(handT) : "";
+      val.replaceChildren(document.createTextNode(`${a} `), el("i", "", word));
+      slide.style.setProperty("--p", f.toFixed(4));
+      input.setAttribute("aria-valuetext", `${a} ${word}`);
+      placeSun(handEl); cloudG.style.display = "none";
+      return;
+    }
     const v = +input.value, [a, b] = hourOf(v);
     val.replaceChildren(document.createTextNode(`${a} `), el("i", "", b));
     slide.style.setProperty("--p", ((v - 4) / 46).toFixed(4));
@@ -325,13 +352,15 @@ export function makeSheet({ onSun, sun = 22, place = null, map = null }) {
       const grey = L.weather && (L.weather.cloud ?? 0) > 0.55;
       cloudG.style.display = grey ? "" : "none";
     } else {
-      if (L && L.sun && Number.isFinite(L.sun.el) && document.activeElement !== input) input.value = Math.max(4, Math.min(50, Math.round(L.sun.el)));
+      if (byDay) { if (document.activeElement !== input && dayFrac) input.value = Math.round(dayFrac() * 1000); }
+      else if (L && L.sun && Number.isFinite(L.sun.el) && document.activeElement !== input) input.value = Math.max(4, Math.min(50, Math.round(L.sun.el)));
       showSet();
     }
   };
   input.addEventListener("input", () => {
     const A = api();
     if (mode === "live" && A && typeof A.live === "function") { try { A.live(false); } catch {} mode = "set"; bLive.classList.remove("on"); bSet.classList.add("on"); }
+    if (byDay) { const r = onDay(+input.value / 1000); if (r) { handT = r.time; handEl = r.el; } showSet(); return; }
     showSet(); onSun && onSun(+input.value);
   });
   bLive.addEventListener("click", () => { const A = api(); if (A && A.live) { try { A.live(true); } catch {} } refreshSky(); });

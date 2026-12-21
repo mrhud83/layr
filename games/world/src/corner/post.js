@@ -23,7 +23,7 @@ export class Post {
     this.air = {
       uViewInv: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() }, uSunW: { value: new THREE.Vector3(0, 1, 0) },
       uSunC: { value: new THREE.Color(1, 0.8, 0.6) }, uFogC: { value: new THREE.Color(0.55, 0.6, 0.68) }, uFogD: { value: 0.0035 },
-      uFogH: { value: 28 }, uFogBase: { value: 0 }, uMist: { value: 0 }, uCloud: { value: 0.5 }, uWindT: { value: new THREE.Vector2() },
+      uFogH: { value: 28 }, uFogNear: { value: 1 }, uFogBase: { value: 0 }, uMist: { value: 0 }, uCloud: { value: 0.5 }, uWindT: { value: new THREE.Vector2() },
     };
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.quad.frustumCulled = false;
     this.flat = new THREE.Scene(); this.flat.add(this.quad);
@@ -99,7 +99,7 @@ export class Post {
       fragmentShader: `uniform sampler2D tScene, tAO, tRays, tBloom; uniform float uExposure, uAO, uAspect, uRays, uTime, uBloom, uTimeA; uniform vec3 uSun; varying vec2 vUv;
         uniform float uInk; uniform vec2 uInkD, uFull; uniform float uTorchN, uMoonAmb, uSnow, uTorchK, uRain, uSnowFall, uWet, uFlash, uSlant, uShade, uMood, uFocus; uniform vec4 uTorch[8];
         ${VIEWPOS}
-        uniform mat4 uViewInv; uniform vec3 uCamPos, uSunW, uSunC, uFogC; uniform float uFogD, uFogH, uFogBase, uMist, uCloud; uniform vec2 uWindT;
+        uniform mat4 uViewInv; uniform vec3 uCamPos, uSunW, uSunC, uFogC; uniform float uFogD, uFogH, uFogNear, uFogBase, uMist, uCloud; uniform vec2 uWindT;
         float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
           float a = fract(sin(dot(i, vec2(127.1, 311.7))) * 43758.5), b = fract(sin(dot(i + vec2(1, 0), vec2(127.1, 311.7))) * 43758.5);
           float c = fract(sin(dot(i + vec2(0, 1), vec2(127.1, 311.7))) * 43758.5), d = fract(sin(dot(i + vec2(1, 1), vec2(127.1, 311.7))) * 43758.5);
@@ -195,7 +195,7 @@ export class Post {
           float sunAmt = max(dot(rd, uSunW), 0.0);
           vec3 inscat = uFogC * (1.0 + 0.25 * rd.y) + uSunC * (pow(sunAmt, 2.0) * 0.3 + pow(sunAmt, 6.0) * 0.8 + pow(sunAmt, 48.0) * 0.9);
           // the first 45 m of air stay clear: haze gathers beyond, over the far town
-          float fog = hazeAlong(max(dist - max(32.0, min(uFocus * 1.15, 420.0)), 0.0), uCamPos.y, max(y1, uFogBase - 18.0), uFogD * mix(1.0, 0.32, smoothstep(uFogBase - 25.0, uFogBase - 110.0, y1)), uFogH, uFogBase);   // (the land far below the cliffs is hazed by its distance, not by the depth of air over it)
+          float fog = hazeAlong(max(dist - max(32.0, min(uFocus * 1.15, 420.0)) * uFogNear, 0.0), uCamPos.y, max(y1, uFogBase - 18.0), uFogD * mix(1.0, 0.32, smoothstep(uFogBase - 25.0, uFogBase - 110.0, y1)), uFogH, uFogBase);   // (the land far below the cliffs is hazed by its distance, not by the depth of air over it)
           if (dz >= 1.0) fog *= 0.55;
           float mist = dz < 1.0 ? hazeAlong(max(dist - 40.0, 0.0), uCamPos.y, max(y1, uFogBase - 1.5), 0.02 * uMist, 1.6, uFogBase + 0.3) * (1.0 - smoothstep(uFogBase - 0.5, uFogBase + 4.0, Wp.y)) * smoothstep(uFogBase - 20.0, uFogBase - 6.0, Wp.y) : 0.0;
           c = mix(c, inscat, clamp(fog, 0.0, 1.0));
